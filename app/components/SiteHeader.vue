@@ -19,6 +19,14 @@ defineProps<{ step?: 1 | 2 | 3 }>()
       <li :class="step === 3 ? 'now' : ''">3 · Pay</li>
     </ol>
     <div v-else class="head__right">
+      <NuxtLink to="/me" class="head__link" aria-label="My frames">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="12" cy="10" r="3" /><path d="M6.5 19c1-2.6 3-4 5.5-4s4.5 1.4 5.5 4" /></svg>
+        <span>My frames</span>
+      </NuxtLink>
+      <NuxtLink :to="{ path: '/immortalize', query: { gift: '1' } }" class="btn btn--ghost head__gift" aria-label="Gift a spot">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2" /><path d="M12 8v13M3 12h18M12 8c-1.5-3-5-4-5-1.5S10 8 12 8zm0 0c1.5-3 5-4 5-1.5S14 8 12 8z" /></svg>
+        <span>Gift a spot</span>
+      </NuxtLink>
       <NuxtLink to="/immortalize" class="btn">Immortalize yourself</NuxtLink>
     </div>
   </header>
@@ -54,7 +62,10 @@ defineProps<{ step?: 1 | 2 | 3 }>()
   letter-spacing: -0.01em;
 }
 .head__name b { font-weight: 600; color: var(--heart); }
-.head__right { display: flex; align-items: center; }
+.head__right { display: flex; align-items: center; gap: 10px; }
+.head__link { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-2); text-decoration: none; padding: 0 6px; }
+.head__link:hover { color: var(--ink); }
+.head__gift { gap: 6px; color: #FFD27A; }
 .head__steps { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .head__steps li { padding: 6px 12px; border-radius: 999px; background: var(--line-soft); color: var(--muted); }
 .head__steps li.now { background: var(--accent); color: #fff; font-weight: 500; }
@@ -72,6 +83,9 @@ defineProps<{ step?: 1 | 2 | 3 }>()
   .head { padding: 8px 12px; flex-wrap: nowrap; }
   .head__name { font-size: 16px; white-space: nowrap; }
   .head__right .btn { min-height: 38px; padding: 0 14px; font-size: 14px; }
+  .head__right { gap: 6px; }
+  .head__gift { padding: 0 10px; }
+  .head__gift span, .head__link span { display: none; }
   .head__steps { font-size: 12px; }
 }
 </style>

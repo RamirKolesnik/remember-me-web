@@ -2,6 +2,7 @@
 import { fromApi, type ApiFrame, type WallFrame } from '~/composables/useWall'
 import { ApiError } from '~/composables/useApi'
 import { rememberMine } from '~/shared/mine'
+import { giftLink, readGifts } from '~/shared/gifts'
 
 useHead({ title: 'You are on the wall — The Living Wall' })
 
@@ -13,6 +14,40 @@ const frame = ref<WallFrame | null>(null)
 const storyUrl = ref('')
 const state = ref<'loading' | 'ok' | 'missing'>('loading')
 const paid = ref(route.query.status !== 'expired')
+const config = useRuntimeConfig()
+// A gift: the link to send, from this browser or the owner key.
+const giftUrl = ref<string | null>(null)
+const copied = ref(false)
+async function copyGift() {
+  if (!giftUrl.value) return
+  try {
+    await navigator.clipboard.writeText(giftUrl.value)
+    copied.value = true
+    setTimeout(() => { copied.value = false }, 2500)
+  } catch {
+    window.prompt('Copy the gift link', giftUrl.value)
+  }
+}
+async function shareGift() {
+  if (!giftUrl.value) return
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title: 'A gift for you', text: "You've got a spot on The Living Wall. Forever. Open your gift:", url: giftUrl.value })
+    } catch { /* closed the sheet */ }
+    return
+  }
+  copyGift()
+}
+async function findGiftLink(id: number) {
+  let token = readGifts()[id] ?? null
+  if (!token) {
+    try {
+      const res = await api.get<{ gifts: (ApiFrame & { giftToken: string | null })[] }>('/me/frames', api.ownerIfAny())
+      token = res.gifts.find((g) => g.id === id)?.giftToken ?? null
+    } catch { /* no key in this browser */ }
+  }
+  giftUrl.value = token ? giftLink(window.location.origin, config.app.baseURL, token) : null
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -54,9 +89,11 @@ async function openFrame(id: number, status: unknown) {
   }
   state.value = frame.value ? 'ok' : 'missing'
   if (frame.value) {
-    draft.value = { name: '', note: '', photo: null, photoKey: null }
+    draft.value = { name: '', note: '', photo: null, photoKey: null, gift: false }
+    // A gift is not yours: it's the recipient's once they open it.
+    if (frame.value.gift === 'wrapped') await findGiftLink(frame.value.id)
     // Remember it in this browser, so the wall can mark it "You".
-    rememberMine(frame.value.id)
+    else rememberMine(frame.value.id)
     // Refresh the wall so "See it on the wall" shows the new frame.
     load(true)
   }
@@ -75,6 +112,33 @@ async function openFrame(id: number, status: unknown) {
       <template v-else-if="state === 'loading'">
         <h1>Putting you on the wall…</h1>
       </template>
+      <template v-else-if="state === 'ok' && frame && frame.gift === 'wrapped'">
+        <span class="pill pill--ok">Payment received</span>
+        <div class="gifthead">
+          <GiftBox class="gifthead__box" />
+          <div>
+            <h1>Your gift is on the wall.</h1>
+            <p class="muted">
+              Heartbeat #{{ frame.number?.toLocaleString('en-US') }}, wrapped, at cell ({{ frame.x }}, {{ frame.y }}).
+              Send the link below: whoever opens it adds their photo, name and note, and the spot is theirs forever.
+            </p>
+          </div>
+        </div>
+        <div v-if="giftUrl" class="giftlink">
+          <input class="input" :value="giftUrl" readonly aria-label="Gift link" @focus="($event.target as HTMLInputElement).select()">
+          <div class="giftlink__actions">
+            <button type="button" class="btn btn--lg" @click="shareGift">Send the gift</button>
+            <button type="button" class="btn btn--ghost btn--lg" @click="copyGift">{{ copied ? 'Copied' : 'Copy link' }}</button>
+          </div>
+          <p class="muted small">Keep it private until you send it: anyone with the link can open the gift. You can find it again under My frames.</p>
+        </div>
+        <p v-else class="muted">We couldn't find the gift link in this browser. Open My frames on the device you paid with.</p>
+        <div class="actions">
+          <NuxtLink :to="frame.number ? `/?n=${frame.number}` : `/?frame=${frame.id}`" class="btn btn--ghost btn--lg">See it on the wall</NuxtLink>
+          <NuxtLink to="/me" class="btn btn--ghost btn--lg">My frames</NuxtLink>
+        </div>
+        <SaveKey />
+      </template>
       <template v-else-if="state === 'ok' && frame">
         <span class="pill pill--ok">Payment received</span>
         <h1>You're on the wall. Forever.</h1>
@@ -82,7 +146,9 @@ async function openFrame(id: number, status: unknown) {
         <div class="actions">
           <NuxtLink :to="frame.number ? `/?n=${frame.number}&mine=1` : `/?frame=${frame.id}&mine=1`" class="btn btn--ghost btn--lg">See it on the wall</NuxtLink>
           <NuxtLink to="/immortalize" class="btn btn--ghost btn--lg">Add another frame</NuxtLink>
+          <NuxtLink to="/me" class="btn btn--ghost btn--lg">My frames</NuxtLink>
         </div>
+        <SaveKey />
       </template>
       <template v-else>
         <h1>We couldn't find that frame</h1>
@@ -106,6 +172,13 @@ async function openFrame(id: number, status: unknown) {
 .main--wide { max-width: 760px; }
 h1 { margin: 0; font-family: var(--font-display); font-size: 34px; font-weight: 600; letter-spacing: -0.02em; }
 .muted { margin: 0; color: var(--muted); line-height: 1.5; }
+.gifthead { display: flex; gap: 18px; align-items: flex-start; }
+.gifthead__box { width: 88px; height: 88px; flex: none; }
+.gifthead > div { display: flex; flex-direction: column; gap: 8px; }
+.giftlink { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.giftlink .input { width: 100%; font-size: 14px; }
+.giftlink__actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.small { font-size: 13px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 8px; border-top: 1px solid var(--line-soft); width: 100%; }
 @media (max-width: 640px) {
   .main { padding: 32px 16px; }

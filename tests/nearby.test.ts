@@ -26,3 +26,9 @@ test('parse a cell from the address', () => {
   assert.deepEqual(parseCell(' 0,1001 '), { x: 0, y: 1001 })
   for (const s of ['300', 'a,b', '1,2,3', '-1,2', undefined, 5]) assert.equal(parseCell(s), null)
 })
+
+test('the spot step keeps near, at and gift from the details step', async () => {
+  const { spotQuery } = await import('../app/shared/nearby.ts')
+  assert.deepEqual(spotQuery({ near: '10,12', at: '400,401', gift: '1', x: 'y' }), { near: '10,12', at: '400,401', gift: '1' })
+  assert.deepEqual(spotQuery({ at: 'nope', gift: '0' }), {})
+})

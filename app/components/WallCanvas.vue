@@ -50,6 +50,8 @@ const emit = defineEmits<{
   /** A tap on the heart while nobody owns it. */
   heart: []
   pick: [cell: { x: number; y: number }]
+  /** A tap on a free cell of the wall (not in placement mode). */
+  empty: [cell: { x: number; y: number }]
   hover: [cell: { x: number; y: number } | null]
   nudge: [delta: { dx: number; dy: number }]
   view: [view: WallView]
@@ -104,6 +106,45 @@ function requestDraw() {
     frameRequested = false
     draw()
   })
+}
+
+/** A wrapped gift, seen from above: a red box, a gold ribbon cross and a bow. */
+const GIFT_BOX = '#D8283F'
+const GIFT_RIBBON = '#FFD27A'
+function drawGiftBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, r: number) {
+  ctx.save()
+  roundRectPath(ctx, x, y, w, w, r)
+  ctx.clip()
+  // The lid: lighter towards the top left.
+  const g = ctx.createLinearGradient(x, y, x + w, y + w)
+  g.addColorStop(0, '#F0485C')
+  g.addColorStop(1, '#B01E33')
+  ctx.fillStyle = g
+  ctx.fillRect(x, y, w, w)
+  const band = Math.max(1, w * 0.16)
+  const mid = x + w / 2, midY = y + w / 2
+  ctx.fillStyle = GIFT_RIBBON
+  ctx.fillRect(mid - band / 2, y, band, w)
+  ctx.fillRect(x, midY - band / 2, w, band)
+  if (w >= 14) {
+    // The bow: two loops and a knot.
+    const lw = w * 0.2, lh = w * 0.13
+    ctx.fillStyle = '#FFE3A3'
+    ctx.strokeStyle = '#C8902E'
+    ctx.lineWidth = Math.max(0.8, w / 48)
+    for (const side of [-1, 1]) {
+      ctx.beginPath()
+      ctx.ellipse(mid + side * lw * 0.75, midY - lh * 0.15, lw * 0.8, lh, side * -0.5, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+    }
+    ctx.beginPath()
+    ctx.arc(mid, midY, Math.max(1.5, w * 0.08), 0, Math.PI * 2)
+    ctx.fillStyle = GIFT_RIBBON
+    ctx.fill()
+    ctx.stroke()
+  }
+  ctx.restore()
 }
 
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -656,15 +697,18 @@ function draw() {
     const px = sx(f.x), py = sy(f.y), size = f.size * s
     const fx = px + inset, fy = py + inset, fs = size - inset * 2
     const rr = Math.min(3, size / 8)
-    ctx.fillStyle = f.color
+    const wrapped = f.gift === 'wrapped'
+    ctx.fillStyle = wrapped ? GIFT_BOX : f.color
     if (size >= 6) {
       roundRectPath(ctx, fx, fy, fs, fs, rr)
       ctx.fill()
     } else {
       ctx.fillRect(px, py, Math.max(size, 0.8), Math.max(size, 0.8))
     }
-    const img = f.photoUrl && size >= 8 ? photo(f.photoUrl) : null
-    if (img) {
+    const img = !wrapped && f.photoUrl && size >= 8 ? photo(f.photoUrl) : null
+    if (wrapped) {
+      if (size >= 6) drawGiftBox(ctx, fx, fy, fs, rr)
+    } else if (img) {
       ctx.save()
       roundRectPath(ctx, fx, fy, fs, fs, rr)
       ctx.clip()
@@ -1063,11 +1107,12 @@ function onPointerUp(e: PointerEvent) {
     } else {
       const cell = { x: Math.floor(fx), y: Math.floor(fy) }
       const frame = props.frameAt(cell.x, cell.y)
+      const inWall = cell.x >= 0 && cell.y >= 0 && cell.x < WALL_SIZE && cell.y < WALL_SIZE
       if (!frame && isHeartCell(cell.x, cell.y)) emit('heart')
       else emit('select', frame)
+      if (!frame && inWall && !isHeartCell(cell.x, cell.y)) emit('empty', cell)
       if (!frame && e.pointerType !== 'mouse') {
         const z = zoneOfCell(cell.x, cell.y)
-        const inWall = cell.x >= 0 && cell.y >= 0 && cell.x < WALL_SIZE && cell.y < WALL_SIZE
         zoneTip = inWall && !isHeartCell(cell.x, cell.y) && props.closed.some((c) => c.id === z.id)
           ? { id: z.id, x: p.x, y: p.y, until: performance.now() + 4000 }
           : null

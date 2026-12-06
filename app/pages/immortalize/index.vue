@@ -4,13 +4,17 @@ import { tierOf } from '~/shared/tiers'
 import { nextStepText } from '~/shared/news'
 import { squarePhoto } from '~/composables/useDraft'
 import { ApiError } from '~/composables/useApi'
-import { parseCell } from '~/shared/nearby'
+import { spotQuery } from '~/shared/nearby'
 
 const route = useRoute()
 
-useHead({ title: 'Immortalize yourself — The Living Wall' })
-
 const draft = useDraft()
+useHead({ title: () => draft.value.gift ? 'Gift a spot — The Living Wall' : 'Immortalize yourself — The Living Wall' })
+
+// ?gift=1 (from "Gift this spot" or "Gift a spot") opens the form as a gift.
+// The query is watched: on a direct load it only appears after hydration.
+// The address is the one source: the switch below rewrites it.
+watch(() => route.query.gift, (g) => { draft.value.gift = g === '1' }, { immediate: true })
 const photoState = ref<'empty' | 'checking' | 'ok' | 'error'>(draft.value.photo ? 'ok' : 'empty')
 const photoError = ref('')
 const touched = reactive({ name: false, note: false })
@@ -23,8 +27,9 @@ const nameError = computed(() => {
   return ''
 })
 const noteError = computed(() => (noteHasLink.value ? "Links aren't allowed — an @handle is fine." : ''))
-const ready = computed(() => photoState.value === 'ok' && (!api.live || !!draft.value.photoKey) &&
-  !nameError.value && !noteError.value)
+// A gift needs nothing here: its recipient adds the photo, name and note.
+const ready = computed(() => draft.value.gift || (photoState.value === 'ok' && (!api.live || !!draft.value.photoKey) &&
+  !nameError.value && !noteError.value))
 
 const MAX_BYTES = 10 * 1024 * 1024
 const api = useApi()
@@ -73,9 +78,12 @@ function next() {
   touched.name = true
   touched.note = true
   if (!ready.value) return
-  // "Claim a spot nearby" from a frame card: the spot step opens next to it.
-  const near = parseCell(route.query.near)
-  navigateTo({ path: '/immortalize/spot', query: near ? { near: `${near.x},${near.y}` } : {} })
+  navigateTo({ path: '/immortalize/spot', query: spotQuery(route.query) })
+}
+
+function setGift(on: boolean) {
+  const { gift: _gift, ...rest } = route.query
+  navigateTo({ query: on ? { ...rest, gift: '1' } : rest }, { replace: true })
 }
 
 const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase() || '?')
@@ -86,11 +94,27 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
     <SiteHeader :step="1" />
     <main class="main">
       <form class="form" novalidate @submit.prevent="next">
-        <div class="intro">
+        <div class="mode" role="radiogroup" aria-label="Who is the frame for">
+          <button type="button" role="radio" class="mode__opt" :aria-checked="!draft.gift" @click="setGift(false)">For me</button>
+          <button type="button" role="radio" class="mode__opt" :aria-checked="draft.gift" @click="setGift(true)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2" /><path d="M12 8v13M3 12h18M12 8c-1.5-3-5-4-5-1.5S10 8 12 8zm0 0c1.5-3 5-4 5-1.5S14 8 12 8z" /></svg>
+            As a gift
+          </button>
+        </div>
+
+        <div v-if="draft.gift" class="intro">
+          <h1>Gift a spot on the wall</h1>
+          <p>
+            You pick the spot and pay. It goes on the wall wrapped, as a gift box, with its own heartbeat number.
+            You get a gift link to send — whoever opens it adds their photo, name and note, and the spot is theirs forever.
+          </p>
+        </div>
+        <div v-else class="intro">
           <h1>Immortalize yourself</h1>
           <p>Your frame stays on the wall forever and can't be edited later — take a second to get it right.</p>
         </div>
 
+        <template v-if="!draft.gift">
         <div class="field">
           <label class="field__label" for="photo">Photo</label>
           <div class="photo">
@@ -143,6 +167,7 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
           <span v-if="noteError" class="field__error">{{ noteError }}</span>
           <span v-else class="field__hint">A quote, a hello, your @handle. Links aren't allowed.</span>
         </div>
+        </template>
 
         <div class="field">
           <span class="field__label">Price</span>
@@ -170,15 +195,25 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
         </div>
 
         <button type="submit" class="btn btn--lg next" :aria-disabled="!ready">
-          Choose your spot
+          {{ draft.gift ? 'Choose the spot' : 'Choose your spot' }}
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
         </button>
-        <span v-if="!ready && touched.name && photoState !== 'ok'" class="field__error">Add a photo to continue.</span>
+        <span v-if="!ready && !draft.gift && touched.name && photoState !== 'ok'" class="field__error">Add a photo to continue.</span>
       </form>
 
       <aside class="aside">
         <span class="aside__label">How people will see it</span>
-        <div class="preview">
+        <div v-if="draft.gift" class="preview">
+          <div class="preview__top">
+            <GiftBox class="preview__avatar preview__avatar--gift" />
+            <div class="preview__who">
+              <span class="preview__name">A gift</span>
+              <span class="preview__meta">Waiting to be unwrapped</span>
+            </div>
+          </div>
+          <p class="preview__note">A gift box on the wall until its new owner opens the link. Then it shows their photo, name and note.</p>
+        </div>
+        <div v-else class="preview">
           <div class="preview__top">
             <div class="preview__avatar">
               <img v-if="draft.photo" :src="draft.photo" alt="">
@@ -260,6 +295,24 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
 .price--closed .price__swatch { opacity: 0.5; }
 .founders { font-size: 13px; font-weight: 600; color: var(--heart); }
 .next { align-self: flex-start; }
+.mode { display: inline-flex; align-self: flex-start; padding: 4px; gap: 4px; border-radius: 999px; background: var(--line-soft); }
+.mode__opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.mode__opt[aria-checked='true'] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.preview__avatar--gift { background: none; }
 .aside { flex: 1 1 300px; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 24px; }
 .aside__label { font-size: 13px; font-weight: 500; color: var(--muted); }
 .preview {

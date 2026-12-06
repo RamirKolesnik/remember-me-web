@@ -4,11 +4,11 @@ import { tierOf } from '~/shared/tiers'
 import { nextStepText, unlockText } from '~/shared/news'
 import type { ClosedZone, Ghost } from '~/components/WallCanvas.vue'
 import { ApiError } from '~/composables/useApi'
-import { nearestFree, parseCell } from '~/shared/nearby'
-
-useHead({ title: 'Choose your spot — The Living Wall' })
+import { nearestFree, parseCell, spotQuery } from '~/shared/nearby'
+import { rememberGift } from '~/shared/gifts'
 
 const draft = useDraft()
+useHead({ title: () => draft.value.gift ? "Choose the gift's spot — The Living Wall" : 'Choose your spot — The Living Wall' })
 const api = useApi()
 const route = useRoute()
 const { frames, frameAt, isFree, load, status } = useWall()
@@ -35,9 +35,12 @@ const reserveError = ref<string | null>(null)
 const heldCheckout = ref<string | null>(null)
 const cancelled = computed(() => route.query.cancelled === '1')
 
+// The query is watched: on a direct load it only appears after hydration.
+watch(() => route.query.gift, (g) => { if (g === '1') draft.value.gift = true }, { immediate: true })
+
 onMounted(() => {
-  if (!draft.value.name || !draft.value.photo) {
-    navigateTo({ path: '/immortalize', query: route.query.near ? { near: route.query.near } : {} })
+  if (!draft.value.gift && (!draft.value.name || !draft.value.photo)) {
+    navigateTo({ path: '/immortalize', query: spotQuery(route.query) })
     return
   }
   // Fresh data: other people may have bought or held spots meanwhile.
@@ -79,16 +82,22 @@ const suggestions = computed(() => {
   if (!c || status.value !== 'ready') return []
   return nearestFree(c.x, c.y, (x, y) => placementError(x, y) === null && openCell(x, y) && isFree(x, y, size), 8)
 })
+// A free cell tapped on the wall ("Claim this spot", "Gift this spot"): picked already.
+const at = computed(() => parseCell(route.query.at))
 let flown = false
 watch([wall, status, suggestions], ([w, st, list]) => {
-  const c = near.value
+  const c = at.value ?? near.value
   if (flown || !w || !c || st !== 'ready') return
   flown = true
   w.centerOn(c.x + 0.5, c.y + 0.5, 40)
+  if (at.value) {
+    if (!spot.value) onPick(at.value)
+    return
+  }
   // The closest free spot is picked for you; any marked one is a tap away.
   if (!spot.value && list[0]) onPick(list[0])
 }, { immediate: true })
-const nearLink = computed(() => ({ path: '/immortalize', query: route.query.near ? { near: route.query.near } : {} }))
+const nearLink = computed(() => ({ path: '/immortalize', query: spotQuery(route.query) }))
 
 const zone = computed(() => (spot.value ? zoneOfCell(spot.value.x, spot.value.y) : null))
 /** Where the chosen spot's zone stands: price now, next price, how many left. */
@@ -143,11 +152,17 @@ async function reserve() {
   }
   busy.value = true
   try {
-    const res = await api.post<{ checkoutUrl: string }>('/reservations', {
-      x: spot.value.x, y: spot.value.y,
-      name: draft.value.name.trim(), note: draft.value.note.trim(),
-      ...(draft.value.photoKey ? { photoKey: draft.value.photoKey } : {}),
-    })
+    // The owner key goes with every purchase: the frame (or the gift) is the key's.
+    const body = draft.value.gift
+      ? { x: spot.value.x, y: spot.value.y, gift: true }
+      : {
+          x: spot.value.x, y: spot.value.y,
+          name: draft.value.name.trim(), note: draft.value.note.trim(),
+          ...(draft.value.photoKey ? { photoKey: draft.value.photoKey } : {}),
+        }
+    const res = await api.post<{ id: number; checkoutUrl: string; giftToken?: string | null }>('/reservations', body, api.owner())
+    // The gift link works once it's paid; the done page shows it from here.
+    if (res.giftToken) rememberGift(res.id, res.giftToken)
     window.location.href = res.checkoutUrl
   } catch (err) {
     busy.value = false
@@ -194,7 +209,10 @@ const fmt = formatUsd
       <aside class="side">
         <p v-if="cancelled" class="held" role="status">Payment cancelled — the spot is free again. Pick any spot to try again.</p>
         <div class="panel">
-          <h1>Your spot</h1>
+          <h1>{{ draft.gift ? "The gift's spot" : 'Your spot' }}</h1>
+          <p v-if="draft.gift" class="near near--gift">
+            A gift: it goes on the wall wrapped, and you get a link to send. Whoever opens it names the frame.
+          </p>
           <p v-if="near" class="near" role="status">
             <template v-if="nearFrame">Next to <b>{{ nearFrame.name }}</b><template v-if="nearFrame.number"> (#{{ nearFrame.number.toLocaleString('en-US') }})</template>.</template>
             <template v-else>Next to the frame you picked.</template>
@@ -272,6 +290,7 @@ const fmt = formatUsd
   line-height: 1.45;
 }
 .near b { color: var(--ink); }
+.near--gift { background: rgba(255, 210, 122, 0.16); }
 .page { min-height: 100dvh; display: flex; flex-direction: column; }
 .main { flex: 1; display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; }
 .wallbox {

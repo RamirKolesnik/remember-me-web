@@ -26,6 +26,14 @@ const heartOpen = ref(false)
 const mine = ref<number[]>([])
 const celebrate = ref<number | null>(null)
 const notice = ref<string | null>(null)
+// A free cell tapped on the wall: its card offers to buy it or gift it.
+const emptyCell = ref<{ x: number; y: number } | null>(null)
+const emptyGhost = computed(() => emptyCell.value ? { ...emptyCell.value, size: 1, valid: true } : null)
+function onEmpty(cell: { x: number; y: number }) {
+  emptyCell.value = cell
+  heartOpen.value = false
+  openWidget.value = null
+}
 
 // Widgets: on phones they fold into icons, one open at a time.
 const openWidget = useState<string | null>('wall-widget', () => null)
@@ -100,6 +108,10 @@ function applyCountry(code: string | null) {
 }
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'Escape' || selected.value) return
+  if (emptyCell.value) {
+    emptyCell.value = null
+    return
+  }
   if (filter.value) filter.value = null
   else if (countryFilter.value) countryFilter.value = null
   else if (myFilter.value) myFilter.value = false
@@ -156,6 +168,7 @@ onMounted(() => {
   try { effects.value = localStorage.getItem(EFFECTS_KEY) !== '0' } catch { /* private mode */ }
   document.documentElement.classList.toggle('rm-calm', !effects.value)
   mine.value = readMine()
+  loadMine()
   // A frame bought in another tab of this browser becomes "You" here too.
   window.addEventListener('storage', onStorage)
   window.addEventListener('keydown', onKey)
@@ -184,6 +197,17 @@ async function goToNumber(n: number): Promise<boolean> {
   show(f)
   if (route.query.mine === '1') celebrateFrame(f)
   return true
+}
+
+// Frames of this visitor's owner key, from any device that used the key.
+async function loadMine() {
+  const headers = api.ownerIfAny()
+  if (!api.live || !Object.keys(headers).length) return
+  try {
+    const res = await api.get<{ frames: ApiFrame[] }>('/me/frames', headers)
+    const ids = res.frames.map((f) => f.id)
+    if (ids.length) mine.value = [...new Set([...mine.value, ...ids])]
+  } catch { /* the browser's own list still works */ }
 }
 
 function onStorage(e: StorageEvent) {
@@ -217,6 +241,7 @@ watch([status, wall, () => route.query.n, () => route.query.frame], ([s, w, n, i
 
 function onSelect(frame: WallFrame | null) {
   selected.value = frame
+  emptyCell.value = null
   if (frame) openWidget.value = null
   heartOpen.value = false
   reported.value = null
@@ -255,7 +280,9 @@ async function onReport(frame: WallFrame) {
           :heart-active="heartActive"
           :highlight-zone="highlightZone"
           :spotlight="spotlight"
+          :ghost="emptyGhost"
           @select="onSelect"
+          @empty="onEmpty"
           @heart="onSelect(null); heartOpen = true; openWidget = null"
           @view="view = $event"
         />
@@ -324,6 +351,12 @@ async function onReport(frame: WallFrame) {
 
       <div v-if="heartOpen" class="selected">
         <HeartCard @close="heartOpen = false" />
+      </div>
+      <div v-else-if="emptyCell" class="selected">
+        <SpotCard :cell="emptyCell" @close="emptyCell = null" />
+      </div>
+      <div v-else-if="selected?.gift === 'wrapped'" class="selected">
+        <GiftCard :frame="selected" @close="onSelect(null)" />
       </div>
       <div v-else-if="selected" class="selected">
         <FrameCard :frame="selected" :mine="mine.includes(selected.id)" @close="onSelect(null)" @report="onReport" @filter="applyFilter" />
@@ -444,7 +477,7 @@ async function onReport(frame: WallFrame) {
     bottom: 0;
     align-items: stretch;
   }
-  .selected :deep(.card), .selected :deep(.heart) {
+  .selected :deep(.card), .selected :deep(.heart), .selected :deep(.spot), .selected :deep(.gift) {
     width: 100%;
     border-radius: 16px 16px 0 0;
     padding-bottom: max(16px, env(safe-area-inset-bottom));
