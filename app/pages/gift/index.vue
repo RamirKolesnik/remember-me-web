@@ -178,7 +178,7 @@ const initials = computed(() => name.value.trim().split(/\s+/).map((w) => w[0] ?
         <h1>You're on the wall. Forever.</h1>
         <ShareStory :frame="frame" :story-url="storyUrl" />
         <div class="actions">
-          <NuxtLink :to="frame.number ? `/?n=${frame.number}&mine=1` : `/?frame=${frame.id}&mine=1`" class="btn btn--ghost btn--lg">See it on the wall</NuxtLink>
+          <NuxtLink :to="frame.number ? `/?n=${frame.number}&mine=1&unwrapped=1` : `/?frame=${frame.id}&mine=1&unwrapped=1`" class="btn btn--ghost btn--lg">See it on the wall</NuxtLink>
           <NuxtLink to="/me" class="btn btn--ghost btn--lg">My frames</NuxtLink>
         </div>
         <SaveKey />
