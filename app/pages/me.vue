@@ -15,6 +15,7 @@ const config = useRuntimeConfig()
 const hasKey = ref(false)
 const state = ref<'idle' | 'loading' | 'ok' | 'error'>('idle')
 const frames = ref<WallFrame[]>([])
+// Gifts given and not opened yet: once opened, a gift is the recipient's.
 const gifts = ref<(WallFrame & { link: string | null })[]>([])
 
 async function load() {
@@ -24,7 +25,7 @@ async function load() {
   try {
     const res = await api.get<{ frames: ApiFrame[]; gifts: (ApiFrame & { giftToken: string | null })[] }>('/me/frames', api.ownerIfAny())
     frames.value = res.frames.map(fromApi)
-    gifts.value = res.gifts.map((g) => ({
+    gifts.value = res.gifts.filter((g) => g.gift === 'wrapped').map((g) => ({
       ...fromApi(g),
       link: g.giftToken ? giftLink(window.location.origin, config.app.baseURL, g.giftToken) : null,
     }))
@@ -105,23 +106,21 @@ const wallLink = (f: WallFrame) => f.number ? `/?n=${f.number}` : `/?frame=${f.i
 
         <p v-if="shownLink" class="muted">Couldn't copy. Select the gift link and copy it: <input class="input shown" :value="shownLink" readonly @focus="($event.target as HTMLInputElement).select()"></p>
         <section class="list" aria-labelledby="given">
-          <h2 id="given">Gifts you gave</h2>
+          <h2 id="given">Gifts waiting to be opened</h2>
           <p v-if="!gifts.length" class="muted">
-            None yet. <NuxtLink :to="{ path: '/immortalize', query: { gift: '1' } }">Gift a spot</NuxtLink> — it waits on the wall, wrapped, until they open it.
+            None right now. <NuxtLink :to="{ path: '/immortalize', query: { gift: '1' } }">Gift a spot</NuxtLink> — it waits on the wall, wrapped, until they open it.
+            Once opened, a gift is theirs and leaves this list.
           </p>
           <ul v-else>
             <li v-for="g in gifts" :key="g.id" class="row">
               <div class="row__pic row__pic--gift">
-                <GiftBox v-if="g.gift === 'wrapped'" />
-                <img v-else-if="g.photoUrl" :src="g.photoUrl" alt="">
-                <span v-else>{{ g.initials }}</span>
+                <GiftBox />
               </div>
               <div class="row__main">
-                <b>{{ g.gift === 'wrapped' ? 'Not opened yet' : `Opened by ${g.name}` }}</b>
+                <b>Not opened yet</b>
                 <span>Heartbeat {{ num(g) }} · {{ zoneName(g) }} · cell ({{ g.x }}, {{ g.y }})</span>
               </div>
               <button v-if="g.link" type="button" class="btn" @click="copy(g.id, g.link)">{{ copiedId === g.id ? 'Copied' : 'Copy gift link' }}</button>
-              <NuxtLink v-else :to="wallLink(g)" class="btn btn--ghost">On the wall</NuxtLink>
             </li>
           </ul>
         </section>
