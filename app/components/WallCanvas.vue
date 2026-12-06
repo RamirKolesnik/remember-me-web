@@ -2,6 +2,7 @@
 import { CELL_PX, HEART, HEART_PRICE_FROM, isHeartCell, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
 import { makeVessels } from '~/shared/vessels'
+import { easeInOut, pointAt, routeTo, routeUpTo, smoothZoom, type Route } from '~/shared/flight'
 import { beatStep, heartbeatLabel, purchasesLastHour } from '~/shared/heartbeat'
 import { readMine } from '~/shared/mine'
 import { frameAccent } from '~/shared/tags'
@@ -486,6 +487,7 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
   const now = performance.now()
+  stepFlight(now)
   while (beatQueue.length && beatQueue[0]! <= now) lastBeat = beatQueue.shift()!
   if (!still() && now - lastBeat >= beatEvery * 1000) lastBeat = now
   const dt = (now - lastBeat) / 1000
@@ -697,7 +699,11 @@ function draw() {
     const px = sx(f.x), py = sy(f.y), size = f.size * s
     const fx = px + inset, fy = py + inset, fs = size - inset * 2
     const rr = Math.min(3, size / 8)
-    const wrapped = f.gift === 'wrapped'
+    // The frame a flight is heading to may wait for its finale.
+    const fin = (flight || arrival) ? finaleState(f.id, now) : null
+    if (fin?.hide) continue
+    const wrapped = f.gift === 'wrapped' || !!fin?.box
+    if (fin?.kind === 'birth') ctx.globalAlpha = fin.k!
     ctx.fillStyle = wrapped ? GIFT_BOX : f.color
     if (size >= 6) {
       roundRectPath(ctx, fx, fy, fs, fs, rr)
@@ -830,6 +836,8 @@ function draw() {
       ctx.restore()
     }
   }
+
+  drawFlight(ctx, now, sx, sy)
 
   // The heart: always beating.
   const hx = sx(HEART.x), hy = sy(HEART.y), hs = Math.max(HEART.size * s, 6)
@@ -976,7 +984,9 @@ function draw() {
     clearTimeout(sleepTimer)
     sleepTimer = null
   }
-  if (still()) {
+  if (flight || arrival) {
+    requestDraw()
+  } else if (still()) {
     if ((!calm() && fresh.size) || ceremony || zoneTip) sleepTimer = setTimeout(requestDraw, 1000)
   } else if (pulses.length || fresh.size || ceremony || zoneTip || (heartVisible && dt < BEAT_SHOW)) {
     requestDraw()
@@ -1006,11 +1016,276 @@ function zoomBy(factor: number) {
 }
 
 function centerOn(x: number, y: number, cellPx?: number) {
+  skipFlight()
   cx = x
   cy = y
   if (cellPx) s = clamp(cellPx, MIN_CELL_PX, MAX_CELL_PX)
   clampCenter()
   requestDraw()
+}
+
+/**
+ * The flight to a frame (search, its link, "See it on the wall"): the view
+ * closes in on the heart, the heart beats and sends a drop of blood along the
+ * vessels to the frame; the view follows it, zooming out on long ways. Then
+ * the arrival: a ring from the cell and, for a frame just bought, the photo
+ * comes out of the light ("birth"); for a gift just opened, the lid flies off
+ * the box ("unwrap"). Esc, Space, Enter, a tap or the wheel skip to the end.
+ */
+export type Finale = 'select' | 'birth' | 'unwrap'
+interface Flight {
+  id: number | null
+  x: number; y: number; size: number
+  finale: Finale
+  route: Route
+  t0: number
+  /** Phase ends, in ms from t0: the view reaches the heart, the beat, the drop arrives. */
+  aEnd: number; beatEnd: number; bEnd: number
+  zoomToHeart: ReturnType<typeof smoothZoom>
+  /** Cell size at the heart and at the frame. */
+  sHeart: number; sEnd: number
+  /** How far the view zooms out half way (natural log of the factor). */
+  dip: number
+  done: (arrived: boolean) => void
+}
+let flight: Flight | null = null
+/** After the arrival: the lit way fades, the ring spreads, the finale plays. */
+let arrival: { id: number | null; x: number; y: number; size: number; finale: Finale; route: Route; at: number } | null = null
+const S_HEART = 22
+const ARRIVE_MS = 1800
+const FINALE_MS = { select: 0, birth: 1000, unwrap: 1100 }
+
+function flyTo(target: { id?: number | null; x: number; y: number; size: number }, finale: Finale = 'select'): Promise<boolean> {
+  skipFlight(false)
+  arrival = null
+  const sEnd = clamp(Math.min(48, (Math.min(width, height) * 0.6) / target.size), MIN_CELL_PX, MAX_CELL_PX)
+  const tx = target.x + target.size / 2, ty = target.y + target.size / 2
+  if (still() || !width) {
+    cx = tx; cy = ty; s = sEnd
+    clampCenter()
+    requestDraw()
+    return Promise.resolve(true)
+  }
+  const route = routeTo(target.x, target.y, target.size)
+  const hc = HEART.x + HEART.size / 2
+  const sHeart = Math.min(S_HEART, sEnd)
+  const zoomToHeart = smoothZoom({ x: cx, y: cy, w: width / s }, { x: hc, y: hc, w: width / sHeart })
+  const aEnd = clamp(450 + zoomToHeart.S * 260, 500, 1400)
+  const beatEnd = aEnd + 450
+  const bEnd = beatEnd + (route.length ? clamp(1500 + route.length * 2.2, 1800, 3200) : 0)
+  // Half way, zoom out enough to see a good part of a long way.
+  const chord = Math.hypot(tx - hc, ty - hc)
+  const sFit = (Math.min(width, height) * 0.55) / Math.max(chord, 1)
+  const dip = Math.max(0, (Math.log(sHeart) + Math.log(sEnd)) / 2 - Math.log(sFit))
+  return new Promise((resolve) => {
+    flight = {
+      id: target.id ?? null, x: target.x, y: target.y, size: target.size, finale, route,
+      t0: performance.now(), aEnd, beatEnd, bEnd, zoomToHeart, sHeart, sEnd, dip,
+      done: resolve,
+    }
+    window.addEventListener('keydown', onFlightKey, true)
+    requestDraw()
+  })
+}
+
+/** Ends the flight now: the view jumps to the frame. `arrived` false: a new flight replaces it. */
+function skipFlight(arrived = true) {
+  const f = flight
+  if (!f) return
+  flight = null
+  window.removeEventListener('keydown', onFlightKey, true)
+  if (arrived) {
+    cx = f.x + f.size / 2; cy = f.y + f.size / 2; s = f.sEnd
+    clampCenter()
+  }
+  arrival = null
+  requestDraw()
+  f.done(arrived)
+}
+
+function onFlightKey(e: KeyboardEvent) {
+  if (!flight) return
+  // The Enter that started a search flight reaches here too: let it pass.
+  if (performance.now() - flight.t0 < 150) return
+  // Typing a space in a field is not a skip.
+  const el = e.target as HTMLElement | null
+  if (e.key === ' ' && el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+  if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+    e.preventDefault()
+    e.stopPropagation()
+    skipFlight()
+  }
+}
+
+/** Moves the view along the flight; true while the flight goes on. */
+function stepFlight(now: number) {
+  const f = flight
+  if (!f) return
+  const t = now - f.t0
+  if (t < f.aEnd) {
+    const v = f.zoomToHeart.at(easeInOut(t / f.aEnd))
+    cx = v.x; cy = v.y; s = width / v.w
+  } else if (t < f.beatEnd) {
+    const hc = HEART.x + HEART.size / 2
+    cx = hc; cy = hc; s = f.sHeart
+    if (lastBeat < f.t0 + f.aEnd - 1) lastBeat = f.t0 + f.aEnd
+  } else if (t < f.bEnd) {
+    const e = easeInOut((t - f.beatEnd) / (f.bEnd - f.beatEnd))
+    s = Math.exp(Math.log(f.sHeart) + (Math.log(f.sEnd) - Math.log(f.sHeart)) * e - f.dip * Math.sin(Math.PI * e))
+    // The view follows the drop, smoothed over the stair steps.
+    const l = e * f.route.length
+    const span = (120 / s) * Math.min(1, e * 4, (1 - e) * 4)
+    let ax = 0, ay = 0
+    for (let k = -4; k <= 4; k++) {
+      const p = pointAt(f.route, l + (span * k) / 4)
+      ax += p.x; ay += p.y
+    }
+    cx = ax / 9; cy = ay / 9
+  } else {
+    flight = null
+    window.removeEventListener('keydown', onFlightKey, true)
+    cx = f.x + f.size / 2; cy = f.y + f.size / 2; s = f.sEnd
+    arrival = { id: f.id, x: f.x, y: f.y, size: f.size, finale: f.finale, route: f.route, at: now }
+    // A plain arrival opens the card at once; a birth or an unwrap after it plays.
+    if (f.finale === 'select') f.done(true)
+    else setTimeout(() => f.done(true), FINALE_MS[f.finale])
+  }
+  clampCenter()
+}
+
+/** How the flight's frame shows now: hidden before a birth, still wrapped before an unwrap. */
+function finaleState(id: number, now: number): { hide?: boolean; box?: boolean; k?: number; kind?: Finale } | null {
+  if (flight && flight.id === id) {
+    if (flight.finale === 'birth') return { hide: true }
+    if (flight.finale === 'unwrap') return { box: true }
+    return null
+  }
+  if (arrival && arrival.id === id && arrival.finale !== 'select') {
+    const k = (now - arrival.at) / FINALE_MS[arrival.finale]
+    if (k < 1) return { k: Math.max(0, k), kind: arrival.finale }
+  }
+  return null
+}
+
+/** The drop, the way it lit, the ring of the arrival and the finale on top of the frame. */
+function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) => number, sy: (y: number) => number) {
+  const f = flight
+  const a = arrival
+  if (!f && !a) return
+  const route = f ? f.route : a!.route
+  let l = 0, fade = 1, dropR = 0
+  if (f) {
+    const t = now - f.t0
+    if (t >= f.beatEnd) l = easeInOut(Math.min(1, (t - f.beatEnd) / Math.max(1, f.bEnd - f.beatEnd))) * route.length
+    // The drop swells out of the heart on its beat.
+    dropR = t < f.aEnd ? 0 : Math.min(1, (t - f.aEnd) / (f.beatEnd - f.aEnd))
+  } else {
+    l = route.length
+    fade = 1 - (now - a!.at) / ARRIVE_MS
+    if (fade <= 0) {
+      arrival = null
+      return
+    }
+  }
+  const w = clamp(s * 0.1, 2, 5)
+  ctx.save()
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  if (l > 0) {
+    const way = routeUpTo(route, l)
+    ctx.beginPath()
+    ctx.moveTo(sx(way[0]!), sy(way[1]!))
+    for (let i = 2; i < way.length; i += 2) ctx.lineTo(sx(way[i]!), sy(way[i + 1]!))
+    ctx.shadowColor = 'rgba(255, 60, 90, 0.9)'
+    ctx.shadowBlur = 12
+    ctx.strokeStyle = `rgba(255, 95, 115, ${0.95 * fade})`
+    ctx.lineWidth = w
+    ctx.stroke()
+    // A brighter stretch right behind the drop.
+    if (f) {
+      const tail = routeUpTo(route, l, Math.max(0, l - 140 / s))
+      ctx.beginPath()
+      ctx.moveTo(sx(tail[0]!), sy(tail[1]!))
+      for (let i = 2; i < tail.length; i += 2) ctx.lineTo(sx(tail[i]!), sy(tail[i + 1]!))
+      ctx.strokeStyle = 'rgba(255, 200, 208, 0.9)'
+      ctx.lineWidth = w * 0.7
+      ctx.stroke()
+    }
+  }
+  if (f && dropR > 0) {
+    const p = pointAt(route, l)
+    const r = clamp(s * 0.22, 4, 9) * (0.4 + 0.6 * dropR)
+    ctx.shadowColor = 'rgba(255, 50, 80, 1)'
+    ctx.shadowBlur = 20
+    ctx.fillStyle = '#FF3B52'
+    ctx.beginPath()
+    ctx.arc(sx(p.x), sy(p.y), r, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.shadowBlur = 0
+    ctx.fillStyle = 'rgba(255, 225, 230, 0.95)'
+    ctx.beginPath()
+    ctx.arc(sx(p.x) - r * 0.25, sy(p.y) - r * 0.25, r * 0.4, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+
+  if (!a) return
+  const age = (now - a.at) / 1000
+  const size = Math.max(a.size * s, 4)
+  const px = sx(a.x), py = sy(a.y), fcx = px + size / 2, fcy = py + size / 2
+  ctx.save()
+  // The ring of the arrival, and a bright rim that fades.
+  if (age < 1.2) {
+    const k = age / 1.2
+    ctx.beginPath()
+    ctx.arc(fcx, fcy, size / 2 + k * 160, 0, Math.PI * 2)
+    ctx.strokeStyle = `rgba(255, 120, 140, ${0.8 * (1 - k)})`
+    ctx.lineWidth = 3
+    ctx.stroke()
+  }
+  ctx.shadowColor = 'rgba(255, 80, 105, 0.9)'
+  ctx.shadowBlur = 16
+  ctx.strokeStyle = `rgba(255, 226, 220, ${fade})`
+  ctx.lineWidth = 2.5
+  roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 4)
+  ctx.stroke()
+  ctx.restore()
+
+  const k = (now - a.at) / (FINALE_MS[a.finale] || 1)
+  if (a.finale === 'birth' && k < 1) {
+    // Light that the photo comes out of.
+    ctx.save()
+    ctx.globalAlpha = 1 - k
+    ctx.shadowColor = 'rgba(255, 230, 200, 1)'
+    ctx.shadowBlur = 30 * (1 - k)
+    ctx.fillStyle = '#FFF4E6'
+    const g = size * (1 - 0.4 * k)
+    roundRectPath(ctx, fcx - g / 2, fcy - g / 2, g, g, Math.min(4, g / 6))
+    ctx.fill()
+    ctx.restore()
+  } else if (a.finale === 'unwrap' && k < 1) {
+    // The lid flies up and away, turning, and the photo shows under it.
+    const e = 1 - (1 - k) ** 2
+    ctx.save()
+    ctx.globalAlpha = Math.max(0, 1 - k * 1.2)
+    ctx.translate(fcx + e * size * 0.25, fcy - e * size * 1.1)
+    ctx.rotate(e * 0.6)
+    const g = size * (1 + 0.25 * e)
+    drawGiftBox(ctx, -g / 2, -g / 2, g, Math.min(3, g / 8))
+    ctx.restore()
+    // Gold sparks from the box.
+    ctx.save()
+    ctx.fillStyle = GIFT_RIBBON
+    ctx.globalAlpha = 1 - k
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2 + 0.3
+      const r = size * 0.4 + e * (40 + (i % 3) * 18)
+      ctx.beginPath()
+      ctx.arc(fcx + Math.cos(ang) * r, fcy + Math.sin(ang) * r, 2.2, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
 }
 
 /** Zoom out (or in) so a whole zone fits on screen, centered on the heart. */
@@ -1021,7 +1296,7 @@ function fitZone(id: number) {
   centerOn(HEART.x + HEART.size / 2, HEART.y + HEART.size / 2, (Math.min(width, height) * 0.9) / size)
 }
 
-defineExpose({ zoomBy, centerOn, fitZone })
+defineExpose({ zoomBy, centerOn, fitZone, flyTo })
 
 // Pointer input: one pointer pans, two pinch-zoom, a short tap selects.
 const pointers = new Map<number, { x: number; y: number }>()
@@ -1042,6 +1317,7 @@ function startPinch() {
 }
 
 function onPointerDown(e: PointerEvent) {
+  skipFlight()
   try {
     canvas.value!.setPointerCapture(e.pointerId)
   } catch {
@@ -1157,6 +1433,7 @@ function onPointerLeave() {
 
 function onWheel(e: WheelEvent) {
   e.preventDefault()
+  skipFlight()
   const p = localPos(e)
   if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
     zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)))
@@ -1168,6 +1445,10 @@ function onWheel(e: WheelEvent) {
 }
 
 function onKey(e: KeyboardEvent) {
+  if (flight) {
+    skipFlight()
+    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') return
+  }
   const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
   if (step) {
     e.preventDefault()
@@ -1210,11 +1491,14 @@ onMounted(() => {
   resize()
   // Webfonts arrive after the first paint; redraw so initials use them.
   document.fonts?.ready.then(() => requestDraw())
+  // Build the vessel network ahead of the first flight (a few dozen ms).
+  setTimeout(() => routeTo(0, 0), 1500)
 })
 
 onBeforeUnmount(() => {
   if (recount) clearInterval(recount)
   if (sleepTimer) clearTimeout(sleepTimer)
+  skipFlight(false)
   observer?.disconnect()
   canvas.value?.removeEventListener('wheel', onWheel)
 })

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { HEART, ZONES } from '~/shared/wall'
 import { fromApi, type ApiFrame, type WallFrame } from '~/composables/useWall'
-import type { ClosedZone, WallView } from '~/components/WallCanvas.vue'
+import type { ClosedZone, Finale, WallView } from '~/components/WallCanvas.vue'
 import { unlockText } from '~/shared/news'
 import { tierOf } from '~/shared/tiers'
 import { countryName } from '~/shared/countries'
@@ -16,6 +16,7 @@ const wall = ref<{
   zoomBy: (f: number) => void
   centerOn: (x: number, y: number, s?: number) => void
   fitZone: (id: number) => void
+  flyTo: (f: { id?: number | null; x: number; y: number; size: number }, finale?: Finale) => Promise<boolean>
 } | null>(null)
 const selected = ref<WallFrame | null>(null)
 const view = ref<WallView | null>(null)
@@ -181,10 +182,24 @@ function show(f: WallFrame) {
 }
 
 /**
- * Opens frame #n. The wall loaded at page open may not have it yet (bought
+ * The flight from the heart to a frame (search, /f/<n>, "See it on the wall"):
+ * its card opens when the drop arrives. A frame just bought is born out of
+ * the light, a gift just opened loses its lid; both then get the gold rings.
+ */
+async function fly(f: WallFrame, finale: Finale = 'select') {
+  onSelect(null)
+  if (mobile.value) openWidget.value = null
+  const arrived = wall.value ? await wall.value.flyTo(f, finale) : true
+  if (!arrived) return
+  onSelect(f)
+  if (finale !== 'select') celebrateFrame(f)
+}
+
+/**
+ * Flies to frame #n. The wall loaded at page open may not have it yet (bought
  * since), so the API is asked too. False when there is no such frame.
  */
-async function goToNumber(n: number): Promise<boolean> {
+async function goToNumber(n: number, finale: Finale = 'select'): Promise<boolean> {
   let f = byNumber(n)
   if (!f && api.live) {
     try {
@@ -194,8 +209,7 @@ async function goToNumber(n: number): Promise<boolean> {
     }
   }
   if (!f) return false
-  show(f)
-  if (route.query.mine === '1') celebrateFrame(f)
+  void fly(f, finale)
   return true
 }
 
@@ -248,16 +262,23 @@ function celebrateFrame(f: WallFrame) {
 
 // /?n=4812 (from /f/4812) and /?frame=123 open the wall on that frame. The
 // query is watched: on a direct load it only appears after hydration.
+// &mine=1: back from the payment, the frame is born; &unwrapped=1 too: a gift
+// just opened, its lid flies off.
+let flownFor = ''
 watch([status, wall, () => route.query.n, () => route.query.frame], ([s, w, n, id]) => {
   if (s !== 'ready' || !w) return
+  const finale: Finale = route.query.mine !== '1' ? 'select' : route.query.unwrapped === '1' ? 'unwrap' : 'birth'
+  const key = `${n ?? ''}|${id ?? ''}|${finale}`
+  if (key === flownFor) return
   if (Number(n) > 0) {
-    goToNumber(Number(n))
+    flownFor = key
+    goToNumber(Number(n), finale)
     return
   }
   const f = Number(id) > 0 ? byId(Number(id)) : null
   if (f) {
-    show(f)
-    if (route.query.mine === '1') celebrateFrame(f)
+    flownFor = key
+    void fly(f, finale)
   }
 }, { immediate: true })
 
