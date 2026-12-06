@@ -163,6 +163,21 @@ function addFrames(incoming: WallFrame[]): WallFrame[] {
   return added
 }
 
+/**
+ * Swaps frames the wall already shows for a newer version of them (a gift
+ * box that was just unwrapped). Unknown frames are left to addFrames.
+ * Returns the ones replaced.
+ */
+function updateFrames(incoming: WallFrame[]): WallFrame[] {
+  const changed = incoming.filter((f) => state.ids.has(f.id))
+  if (!changed.length) return []
+  const byId = new Map(changed.map((f) => [f.id, f]))
+  // Same positions in the list, so the occupancy index stays right.
+  state.frames.value = state.frames.value.map((f) => byId.get(f.id) ?? f)
+  for (const f of changed) state.ids.set(f.id, f)
+  return changed
+}
+
 export function useWall() {
   const api = useApi()
 
@@ -211,7 +226,7 @@ export function useWall() {
   const byNumber = (n: number) => state.frames.value.find((f) => f.number === n) ?? null
 
   return {
-    frames: state.frames, status: state.status, load, frameAt, isFree, cellsTaken, byId, byNumber, addFrames,
+    frames: state.frames, status: state.status, load, frameAt, isFree, cellsTaken, byId, byNumber, addFrames, updateFrames,
     isDemo: !api.live,
   }
 }

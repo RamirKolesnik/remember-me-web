@@ -9,7 +9,7 @@ import { readMine } from '~/shared/mine'
 import { hasTag, SPOTLIGHT_COLOR, tagCounts } from '~/shared/tags'
 import type { TagId } from '~/shared/wall'
 
-const { frames, frameAt, status, load, byId, byNumber } = useWall()
+const { frames, frameAt, status, load, byId, byNumber, updateFrames } = useWall()
 const api = useApi()
 const route = useRoute()
 const wall = ref<{
@@ -198,6 +198,28 @@ async function goToNumber(n: number): Promise<boolean> {
   if (route.query.mine === '1') celebrateFrame(f)
   return true
 }
+
+// Gifts opened while the wall is open: the box turns into the recipient's
+// frame (and an open gift card into their frame card) without a reload.
+let unwrappedSince = 0
+let unwrapTimer: ReturnType<typeof setInterval> | null = null
+async function pollUnwrapped() {
+  if (!api.live || status.value !== 'ready' || document.hidden) return
+  try {
+    const res = await api.get<{ now: number; frames: ApiFrame[] }>(`/wall/unwrapped?since=${unwrappedSince}`)
+    unwrappedSince = res.now
+    const changed = updateFrames(res.frames.map(fromApi))
+    const sel = selected.value
+    if (sel) selected.value = changed.find((f) => f.id === sel.id) ?? sel
+  } catch { /* try again next time */ }
+}
+// The first look asks from 0: the API answers the last day, which covers a
+// wall loaded earlier in this tab.
+watch(status, (st) => { if (st === 'ready' && !unwrappedSince) pollUnwrapped() }, { immediate: true })
+onMounted(() => {
+  if (api.live) unwrapTimer = setInterval(pollUnwrapped, 15_000)
+})
+onBeforeUnmount(() => { if (unwrapTimer) clearInterval(unwrapTimer) })
 
 // Frames of this visitor's owner key, from any device that used the key.
 async function loadMine() {
