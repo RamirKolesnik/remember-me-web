@@ -5,6 +5,8 @@ import { isHeart, isFounder, luckyKind, tagsOf, type TagId } from '~/shared/wall
 import { frameAccent } from '~/shared/tags'
 import { frameLink, shareText, storyFileName } from '~/shared/share'
 import { beatStep, purchasesLastHour } from '~/shared/heartbeat'
+import { profileRoute } from '~/shared/pulse'
+import type { FrameProfile } from '~/composables/useProfile'
 
 const props = withDefaults(defineProps<{
   frame: WallFrame
@@ -86,6 +88,15 @@ async function downloadStory() {
   }
 }
 
+// The owner's public profile, if they made one and show this frame on it.
+const profile = ref<FrameProfile | null>(null)
+watch(() => props.frame.id, async (id) => {
+  profile.value = null
+  if (!api.live || props.frame.gift === 'wrapped' || heart.value) return
+  const p = await profileOf(api, id)
+  if (props.frame.id === id) profile.value = p
+}, { immediate: true })
+
 const nearby = () => navigateTo({ path: '/immortalize', query: { near: `${props.frame.x},${props.frame.y}` } })
 </script>
 
@@ -128,6 +139,14 @@ const nearby = () => navigateTo({ path: '/immortalize', query: { near: `${props.
         </span>
       </div>
     </div>
+    <NuxtLink v-if="profile" class="card__profile" :to="profileRoute(profile.handle)">
+      <svg class="card__pulse" width="44" height="20" viewBox="0 0 44 20" aria-hidden="true"><path d="M0,12 L8,12 L11,15 L14,2 L17,18 L20,12 L26,12 L28,14 L30,4 L32,16 L34,12 L44,12" /></svg>
+      <span class="card__prof">
+        <b>@{{ profile.handle }}</b>
+        <span>{{ profile.frames }} {{ profile.frames === 1 ? 'heartbeat' : 'heartbeats' }}<template v-if="profile.giftsGiven"> · {{ profile.giftsGiven }} {{ profile.giftsGiven === 1 ? 'gift' : 'gifts' }} given</template></span>
+      </span>
+      <span class="card__go">Profile<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></span>
+    </NuxtLink>
     <FrameTags :frame="frame" clickable @filter="emit('filter', $event)" />
     <p v-if="frame.note" class="card__note">{{ frame.note }}</p>
     <div class="card__actions">
@@ -154,6 +173,18 @@ const nearby = () => navigateTo({ path: '/immortalize', query: { near: `${props.
     </div>
   </section>
 </template>
+
+<script lang="ts">
+// Profiles a card has looked up, by frame id (null: none), for a minute.
+const profiles = new Map<number, { at: number; p: Promise<FrameProfile | null> }>()
+function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FrameProfile | null> {
+  const hit = profiles.get(id)
+  if (hit && Date.now() - hit.at < 60_000) return hit.p
+  const p = api.get<FrameProfile>(`/frames/${id}/profile`).catch(() => null)
+  profiles.set(id, { at: Date.now(), p })
+  return p
+}
+</script>
 
 <style scoped>
 .card {
@@ -204,6 +235,26 @@ const nearby = () => navigateTo({ path: '/immortalize', query: { near: `${props.
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 .card__meta { font-size: 12px; color: var(--muted); }
+.card__profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--amber-soft);
+  border: 1px solid color-mix(in srgb, var(--amber-ink) 30%, transparent);
+  color: var(--ink);
+  text-decoration: none;
+  transition: background 0.15s;
+}
+.card__profile:hover { color: var(--ink); background: color-mix(in srgb, var(--amber) 22%, transparent); }
+.card__pulse { flex: none; }
+.card__pulse path { fill: none; stroke: var(--amber-ink); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.card__prof { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.card__prof b { font-size: 14px; color: var(--amber-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card__prof span { font-size: 12px; color: var(--ink-2); }
+.card__go { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; color: var(--amber-ink); }
 .card__note { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
 
 /* 1. Founder: the Founder tag's look on the whole card (its red, softly

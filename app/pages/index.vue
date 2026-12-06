@@ -282,6 +282,35 @@ watch([status, wall, () => route.query.n, () => route.query.frame], ([s, w, n, i
   }
 }, { immediate: true })
 
+// /?tour=212,777,1004 (a profile's "Fly through all"): the flight from the
+// heart to each frame in turn, its card open for a moment at every stop.
+// Closing the card or picking something else ends the tour.
+let tourFor = ''
+watch([status, wall, () => route.query.tour], ([s, w, t]) => {
+  if (s !== 'ready' || !w || typeof t !== 'string' || t === tourFor) return
+  tourFor = t
+  const numbers = t.split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50)
+  void tour(numbers)
+}, { immediate: true })
+
+async function tour(numbers: number[]) {
+  for (const [i, n] of numbers.entries()) {
+    let f = byNumber(n)
+    if (!f && api.live) {
+      try { f = fromApi(await api.get<ApiFrame>(`/frames/by-number/${n}`)) } catch { f = null }
+    }
+    if (!f) continue
+    onSelect(null)
+    if (mobile.value) openWidget.value = null
+    const arrived = wall.value ? await wall.value.flyTo(f) : true
+    if (!arrived) return
+    onSelect(f)
+    if (i === numbers.length - 1) return
+    await new Promise((r) => setTimeout(r, 2200))
+    if (selected.value?.id !== f.id) return
+  }
+}
+
 function onSelect(frame: WallFrame | null) {
   selected.value = frame
   emptyCell.value = null

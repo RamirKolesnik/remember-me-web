@@ -104,6 +104,8 @@ const wallLink = (f: WallFrame) => f.number ? `/?n=${f.number}` : `/?frame=${f.i
           </ul>
         </section>
 
+        <ProfileEditor v-if="frames.length" :key="keyVersion" :frames="frames" />
+
         <p v-if="shownLink" class="muted">Couldn't copy. Select the gift link and copy it: <input class="input shown" :value="shownLink" readonly @focus="($event.target as HTMLInputElement).select()"></p>
         <section class="list" aria-labelledby="given">
           <h2 id="given">Gifts waiting to be opened</h2>
