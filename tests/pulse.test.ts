@@ -19,6 +19,11 @@ test('beats run in time order from the first one to now, gifts included', () => 
   assert.deepEqual(beats.map((b) => b.gold), [false, true, false])
 })
 
+test('gifts given on one day are one beat with a count', () => {
+  const beats = beatsOf([], ['2026-12-06', '2026-12-06', '2026-12-06', '2026-12-08'], day('2026-12-09'), () => false)
+  assert.deepEqual(beats.map((b) => b.count), [3, 1])
+})
+
 test('beats close together are pushed apart and their labels take turns', () => {
   const t = day('2026-12-06')
   const frames = [f(1, 1, 0, 0, t), f(2, 2, 0, 0, t + 1000), f(3, 3, 0, 0, t + 2000)]

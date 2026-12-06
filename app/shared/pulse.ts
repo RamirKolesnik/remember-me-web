@@ -25,6 +25,8 @@ export interface Beat<F extends Numbered = Numbered> {
   row: 0 | 1
   /** Founder or lucky number: drawn in gold. */
   gold: boolean
+  /** Gifts given that day (gift beats: one per day). */
+  count: number
   frame: F | null
 }
 
@@ -40,11 +42,14 @@ export function beatsOf<F extends Numbered>(
   gold: (f: F) => boolean,
   gap = 0.06,
 ): Beat<F>[] {
+  // One gift beat per day, however many were given.
+  const perDay = new Map<string, number>()
+  for (const d of giftDays) perDay.set(d, (perDay.get(d) ?? 0) + 1)
   const raw: Omit<Beat<F>, 'at' | 'row'>[] = [
-    ...frames.filter((f) => f.beatAt !== null).map((f) => ({ kind: 'frame' as const, t: f.beatAt!, gold: gold(f), frame: f })),
+    ...frames.filter((f) => f.beatAt !== null).map((f) => ({ kind: 'frame' as const, t: f.beatAt!, gold: gold(f), count: 1, frame: f })),
     // A gift day counts from its middle (UTC noon), so it sorts sensibly against frames.
-    ...giftDays.map((d) => Date.parse(`${d}T12:00:00Z`)).filter(Number.isFinite)
-      .map((t) => ({ kind: 'gift' as const, t: Math.min(t, now), gold: false, frame: null })),
+    ...[...perDay].map(([d, count]) => ({ t: Date.parse(`${d}T12:00:00Z`), count })).filter((g) => Number.isFinite(g.t))
+      .map((g) => ({ kind: 'gift' as const, t: Math.min(g.t, now), gold: false, count: g.count, frame: null })),
   ].sort((a, b) => a.t - b.t || (a.kind === b.kind ? 0 : a.kind === 'frame' ? -1 : 1))
   if (!raw.length) return []
   const start = raw[0]!.t
@@ -122,7 +127,9 @@ export function constellationOf(frames: readonly { id: number; x: number; y: num
   const hc = HEART.x + HEART.size / 2
   let half = 50 + 6
   for (const f of frames) {
-    half = Math.max(half, Math.abs(f.x + f.size / 2 - hc) + 8, Math.abs(f.y + f.size / 2 - hc) + 8)
+    // A fifth of room past the farthest frame, so it and its label sit inside.
+    const d = Math.max(Math.abs(f.x + f.size / 2 - hc), Math.abs(f.y + f.size / 2 - hc))
+    half = Math.max(half, d * 1.2 + 6)
   }
   half = Math.min(Math.ceil(half), wall / 2)
   const x0 = Math.max(0, Math.min(wall - 2 * half, Math.round(hc - half)))

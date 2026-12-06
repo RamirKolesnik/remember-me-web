@@ -44,7 +44,7 @@ const first = computed(() => props.beats[0]?.t ?? null)
             <span>{{ day(b.t) }}</span>
           </NuxtLink>
           <span v-else-if="b.kind === 'gift'" class="beat beat--gift" :class="{ 'beat--low': b.row === 1 }" :style="{ left: left(b) }">
-            <b>Gift given</b>
+            <b>{{ b.count === 1 ? 'Gift given' : `${b.count} gifts given` }}</b>
             <span>{{ day(b.t) }}</span>
           </span>
         </template>
@@ -76,7 +76,7 @@ const first = computed(() => props.beats[0]?.t ?? null)
 h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 600; }
 .beats__hint { font-size: 13px; color: var(--muted); }
 .beats__scroll { overflow-x: auto; margin: 0 -8px; padding: 0 8px; }
-.beats__box { position: relative; height: 250px; min-width: 620px; }
+.beats__box { position: relative; height: 290px; min-width: 620px; }
 .beats__line { position: absolute; left: 0; top: 80px; width: 100%; height: 150px; overflow: visible; animation: beats-draw 1.8s ease-out both; }
 .beats__line path { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .beats__path {
@@ -126,7 +126,7 @@ h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 
 .beat--gold { border-color: color-mix(in srgb, var(--amber-ink) 45%, transparent); background: var(--amber-soft); color: var(--amber-ink); }
 .beat--gold:hover { background: color-mix(in srgb, var(--amber) 26%, transparent); color: var(--amber-ink); }
 .beat--gift { top: 206px; border-style: dashed; border-color: color-mix(in srgb, var(--accent-ink) 45%, transparent); background: none; }
-.beat--gift.beat--low { top: 206px; }
+.beat--gift.beat--low { top: 248px; }
 .beat--gift b { font-family: var(--font); font-size: 12px; }
 .beats__axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {

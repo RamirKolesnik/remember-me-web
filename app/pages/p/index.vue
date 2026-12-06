@@ -170,7 +170,7 @@ const day = (t: number | null) => t ? new Date(t).toLocaleDateString('en-US', { 
             <div><dt>Heartbeats</dt><dd>{{ frames.length }}</dd></div>
             <div><dt>Gifts given</dt><dd>{{ profile.giftsGiven.length }}</dd></div>
             <div><dt>Tags</dt><dd>{{ tagsHeld }}<small> / 6</small></dd></div>
-            <div v-if="closest !== null"><dt>From the heart</dt><dd>{{ closest }}<small> {{ closest === 1 ? 'cell' : 'cells' }}</small></dd></div>
+            <div v-if="closest !== null"><dt>From the heart</dt><dd>{{ closest }}<small>&nbsp;{{ closest === 1 ? 'cell' : 'cells' }}</small></dd></div>
           </dl>
         </section>
 
