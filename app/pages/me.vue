@@ -38,6 +38,8 @@ onMounted(load)
 const typed = ref('')
 const keyError = ref('')
 const switched = ref(false)
+// Re-reads the key in Save your key after a switch.
+const keyVersion = ref(0)
 async function useKey() {
   keyError.value = ''
   if (!setOwnerKey(typed.value)) {
@@ -46,6 +48,7 @@ async function useKey() {
   }
   typed.value = ''
   switched.value = true
+  keyVersion.value++
   await load()
 }
 
@@ -121,7 +124,7 @@ const wallLink = (f: WallFrame) => f.number ? `/?n=${f.number}` : `/?frame=${f.i
         </section>
       </template>
 
-      <SaveKey v-if="api.live" />
+      <SaveKey v-if="api.live" :key="keyVersion" />
 
       <form v-if="api.live" class="other" @submit.prevent="useKey">
         <label class="field__label" for="otherkey">Use a key from another device</label>
