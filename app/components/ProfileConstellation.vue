@@ -49,6 +49,7 @@ const zoneStyle = (z: { id: number; left: number; top: number; width: number; he
         <NuxtLink
           v-if="frames[i]?.number"
           class="star"
+          :class="{ 'star--west': p.left > 70 }"
           :style="{ left: `${p.left}%`, top: `${p.top}%` }"
           :to="`/?n=${frames[i]!.number}`"
           :aria-label="`Fly to Heartbeat ${num(frames[i]!)}`"
@@ -129,6 +130,7 @@ h2 { margin: 0 0 2px; font-family: var(--font-display); font-size: 18px; font-we
   text-decoration: none;
 }
 .star:focus-visible { outline: 2px solid var(--amber-ink); }
+.star--west .star__label { left: auto; right: 26px; }
 .star__dot {
   width: 12px;
   height: 12px;
@@ -136,7 +138,8 @@ h2 { margin: 0 0 2px; font-family: var(--font-display); font-size: 18px; font-we
   background: var(--amber-ink);
   box-shadow: 0 0 0 6px rgba(255, 210, 122, 0.18), 0 0 12px var(--amber-ink);
 }
-.star:hover .star__dot { transform: scale(1.3); }
+.star:hover .star--west .star__label { left: auto; right: 26px; }
+.star__dot { transform: scale(1.3); }
 .star__label {
   position: absolute;
   left: 26px;
