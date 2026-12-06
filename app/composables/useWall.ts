@@ -1,5 +1,6 @@
 import { demoCountry } from '~/shared/countries'
 import { overlapsHeart, WALL_SIZE, type FrameSize } from '~/shared/wall'
+import { wallWindows } from '~/shared/windows'
 
 export interface WallFrame {
   id: number
@@ -158,7 +159,7 @@ export function useWall() {
       if (!api.live) {
         index(buildDemoFrames(), [])
       } else {
-        const windows = [[0, 0, 499, 499], [500, 0, 999, 499], [0, 500, 499, 999], [500, 500, 999, 999]]
+        const windows = wallWindows(WALL_SIZE)
         const parts = await Promise.all(windows.map(([x0, y0, x1, y1]) =>
           api.get<{ frames: ApiFrame[] }>(`/wall/frames?x0=${x0}&y0=${y0}&x1=${x1}&y1=${y1}`)))
         const { holds } = await api.get<{ holds: { x: number; y: number; size: number }[] }>('/wall/holds')
