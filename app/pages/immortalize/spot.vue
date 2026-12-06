@@ -3,13 +3,10 @@ import { formatUsd, FRAME_SIZE, HEART, isOpenCell, placementError, zoneOfCell, z
 import { tierOf } from '~/shared/tiers'
 import { nextStepText, unlockText } from '~/shared/news'
 import type { ClosedZone, Ghost } from '~/components/WallCanvas.vue'
-import { ApiError } from '~/composables/useApi'
 import { nearestFree, parseCell, spotQuery } from '~/shared/nearby'
-import { rememberGift } from '~/shared/gifts'
 
 const draft = useDraft()
 useHead({ title: () => draft.value.gift ? "Choose the gift's spot — The Living Wall" : 'Choose your spot — The Living Wall' })
-const api = useApi()
 const route = useRoute()
 const { frames, frameAt, isFree, load, status } = useWall()
 const size = FRAME_SIZE
@@ -29,10 +26,6 @@ const openCell = (x: number, y: number) => !pricing.value || isOpenCell(x, y, pr
 const spot = ref<{ x: number; y: number } | null>(null)
 const hover = ref<{ x: number; y: number } | null>(null)
 const human = ref(false)
-const reserved = ref(false)
-const busy = ref(false)
-const reserveError = ref<string | null>(null)
-const heldCheckout = ref<string | null>(null)
 const cancelled = computed(() => route.query.cancelled === '1')
 
 // The query is watched: on a direct load it only appears after hydration.
@@ -131,50 +124,10 @@ function onNudge(d: { dx: number; dy: number }) {
   hover.value = null
 }
 
-const RESERVE_ERRORS: Record<string, string> = {
-  spot_taken: 'Someone just took that spot. Pick another one.',
-  out_of_bounds: 'That spot is off the wall.',
-  heart_not_for_sale: "The heart isn't sold on the site — pick a spot around it.",
-  zone_closed: "This ring isn't on sale yet — pick a spot in the open part of the wall.",
-  links_not_allowed: "Links aren't allowed in the name or note.",
-  unknown_photo: 'Your photo expired. Go back and upload it again.',
-  captcha_failed: "Captcha check failed. Try again.",
-  payments_unavailable: "Payments aren't available right now.",
-}
-
-async function reserve() {
-  if (!canReserve.value || busy.value || !spot.value) return
-  reserveError.value = null
-  heldCheckout.value = null
-  if (!api.live) {
-    reserved.value = true
-    return
-  }
-  busy.value = true
-  try {
-    // The owner key goes with every purchase: the frame (or the gift) is the key's.
-    const body = draft.value.gift
-      ? { x: spot.value.x, y: spot.value.y, gift: true }
-      : {
-          x: spot.value.x, y: spot.value.y,
-          name: draft.value.name.trim(), note: draft.value.note.trim(),
-          ...(draft.value.photoKey ? { photoKey: draft.value.photoKey } : {}),
-        }
-    const res = await api.post<{ id: number; checkoutUrl: string; giftToken?: string | null }>('/reservations', body, api.owner())
-    // The gift link works once it's paid; the done page shows it from here.
-    if (res.giftToken) rememberGift(res.id, res.giftToken)
-    window.location.href = res.checkoutUrl
-  } catch (err) {
-    busy.value = false
-    if (err instanceof ApiError && err.body.error === 'hold_exists') {
-      reserveError.value = 'You already have a spot on hold. Finish paying for it or cancel it first.'
-      heldCheckout.value = typeof err.body.checkoutUrl === 'string' ? err.body.checkoutUrl : null
-      return
-    }
-    const code = err instanceof ApiError ? String(err.body.error ?? '') : ''
-    reserveError.value = RESERVE_ERRORS[code] ?? "Couldn't reserve the spot. Try again."
-    if (code === 'spot_taken') load(true)
-  }
+const { reserve: hold, busy, error: reserveError, heldCheckout, demoHeld: reserved } = useReserve()
+function reserve() {
+  if (!canReserve.value || !spot.value) return
+  hold(spot.value)
 }
 
 const fmt = formatUsd
@@ -182,7 +135,7 @@ const fmt = formatUsd
 
 <template>
   <div class="page">
-    <SiteHeader :step="2" />
+    <SiteHeader :step="at ? 1 : 2" :steps="at ? ['Spot', 'Details', 'Pay'] : undefined" />
     <main class="main">
       <section class="wallbox" aria-label="Pick a spot on the wall">
         <ClientOnly>

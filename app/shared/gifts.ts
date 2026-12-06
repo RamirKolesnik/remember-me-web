@@ -41,14 +41,18 @@ export function rememberGift(id: number, token: string): void {
   } catch { /* private mode: the link is still on the done page */ }
 }
 
-/** The link the giver sends: /gift/<token> on this site. */
+/**
+ * The link the giver sends: /gift/?t=<token> on this site. The gift page is a
+ * real (prerendered) page, so the link answers 200 everywhere — messengers and
+ * link previews give up on GitHub Pages' 404 fallback that /gift/<token> needs.
+ */
 export function giftLink(origin: string, base: string, token: string): string {
-  return `${origin}${base.replace(/\/+$/, '')}/gift/${token}`
+  return `${origin}${base.replace(/\/+$/, '')}/gift/?t=${token}`
 }
 
-/** The token from a pasted gift link or the bare token. */
+/** The token from a gift link (either form) or the bare token. */
 export function parseGiftToken(raw: string | null | undefined): string | null {
   const s = String(raw ?? '').trim()
-  const m = s.match(/(?:^|\/gift\/)([A-Za-z0-9_-]{32,64})(?:[/?#]|$)/)
+  const m = s.match(/(?:^|\/gift\/|[?&]t=)([A-Za-z0-9_-]{32,64})(?:[/?#&]|$)/)
   return m ? m[1]! : null
 }

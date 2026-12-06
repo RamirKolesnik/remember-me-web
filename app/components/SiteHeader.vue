@@ -1,5 +1,9 @@
 <script setup lang="ts">
-defineProps<{ step?: 1 | 2 | 3 }>()
+withDefaults(defineProps<{
+  step?: 1 | 2 | 3
+  /** The purchase steps in order: a spot picked on the wall first comes first. */
+  steps?: readonly string[]
+}>(), { steps: () => ['Details', 'Spot', 'Pay'] })
 </script>
 
 <template>
@@ -14,9 +18,7 @@ defineProps<{ step?: 1 | 2 | 3 }>()
       <span class="head__name">The <b>Living</b> Wall</span>
     </NuxtLink>
     <ol v-if="step" class="head__steps" aria-label="Purchase steps">
-      <li :class="step > 1 ? 'done' : 'now'">1 · Details</li>
-      <li :class="step > 2 ? 'done' : step === 2 ? 'now' : ''">2 · Spot</li>
-      <li :class="step === 3 ? 'now' : ''">3 · Pay</li>
+      <li v-for="(label, i) in steps" :key="label" :class="step > i + 1 ? 'done' : step === i + 1 ? 'now' : ''">{{ i + 1 }} · {{ label }}</li>
     </ol>
     <div v-else class="head__right">
       <NuxtLink to="/me" class="head__link" aria-label="My frames">

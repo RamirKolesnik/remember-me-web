@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from '~/shared/clipboard'
 import { fromApi, type ApiFrame, type WallFrame } from '~/composables/useWall'
 import { ApiError } from '~/composables/useApi'
 import { rememberMine } from '~/shared/mine'
@@ -20,12 +21,12 @@ const giftUrl = ref<string | null>(null)
 const copied = ref(false)
 async function copyGift() {
   if (!giftUrl.value) return
-  try {
-    await navigator.clipboard.writeText(giftUrl.value)
+  if (await copyText(giftUrl.value)) {
     copied.value = true
     setTimeout(() => { copied.value = false }, 2500)
-  } catch {
-    window.prompt('Copy the gift link', giftUrl.value)
+  } else {
+    // Refused: the link is in the box above, selected for copying by hand.
+    document.querySelector<HTMLInputElement>('input[aria-label="Gift link"]')?.select()
   }
 }
 async function shareGift() {
