@@ -1187,7 +1187,7 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
       return
     }
   }
-  const w = clamp(s * 0.1, 2, 5)
+  const w = clamp(s * 0.12, 3, 6)
   ctx.save()
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
@@ -1207,14 +1207,22 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
       ctx.beginPath()
       ctx.moveTo(sx(tail[0]!), sy(tail[1]!))
       for (let i = 2; i < tail.length; i += 2) ctx.lineTo(sx(tail[i]!), sy(tail[i + 1]!))
-      ctx.strokeStyle = 'rgba(255, 200, 208, 0.9)'
-      ctx.lineWidth = w * 0.7
+      ctx.strokeStyle = 'rgba(255, 225, 230, 0.95)'
+      ctx.lineWidth = w * 0.6
       ctx.stroke()
     }
   }
   if (f && dropR > 0) {
     const p = pointAt(route, l)
-    const r = clamp(s * 0.22, 4, 9) * (0.4 + 0.6 * dropR)
+    const r = clamp(s * 0.22, 6, 10) * (0.4 + 0.6 * dropR)
+    // A soft halo, so the drop is easy to follow when the view is far out.
+    const halo = ctx.createRadialGradient(sx(p.x), sy(p.y), 0, sx(p.x), sy(p.y), r * 4)
+    halo.addColorStop(0, 'rgba(255, 80, 105, 0.55)')
+    halo.addColorStop(1, 'rgba(255, 80, 105, 0)')
+    ctx.fillStyle = halo
+    ctx.beginPath()
+    ctx.arc(sx(p.x), sy(p.y), r * 4, 0, Math.PI * 2)
+    ctx.fill()
     ctx.shadowColor = 'rgba(255, 50, 80, 1)'
     ctx.shadowBlur = 20
     ctx.fillStyle = '#FF3B52'
