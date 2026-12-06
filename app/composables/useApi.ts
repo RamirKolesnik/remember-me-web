@@ -26,7 +26,8 @@ export function useApi() {
       const res = await fetch(`${base}${path}`, {
         ...init,
         signal: ctrl.signal,
-        headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
+        // A JSON content type only with a body: the API refuses an empty JSON body.
+        headers: { ...(init?.body ? { 'content-type': 'application/json' } : {}), ...(init?.headers ?? {}) },
       })
       const text = await res.text()
       const body = text ? JSON.parse(text) : {}
@@ -53,5 +54,8 @@ export function useApi() {
     get: <T>(path: string, headers?: Record<string, string>) => request<T>(path, { headers }),
     post: <T>(path: string, body: unknown, headers?: Record<string, string>) =>
       request<T>(path, { method: 'POST', body: JSON.stringify(body), headers }),
+    put: <T>(path: string, body: unknown, headers?: Record<string, string>) =>
+      request<T>(path, { method: 'PUT', body: JSON.stringify(body), headers }),
+    del: <T>(path: string, headers?: Record<string, string>) => request<T>(path, { method: 'DELETE', headers }),
   }
 }
