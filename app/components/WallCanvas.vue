@@ -491,7 +491,8 @@ function draw() {
   while (beatQueue.length && beatQueue[0]! <= now) lastBeat = beatQueue.shift()!
   if (!still() && now - lastBeat >= beatEvery * 1000) lastBeat = now
   const dt = (now - lastBeat) / 1000
-  const b = still() ? 0 : beatShape(dt)
+  // The heart still beats once for a flight with the effects off.
+  const b = still() && !flight ? 0 : beatShape(dt)
   const sx = (x: number) => (x - cx) * s + width / 2
   const sy = (y: number) => (y - cy) * s + height / 2
   const W = WALL_SIZE * s
@@ -1060,7 +1061,9 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
   arrival = null
   const sEnd = clamp(Math.min(48, (Math.min(width, height) * 0.6) / target.size), MIN_CELL_PX, MAX_CELL_PX)
   const tx = target.x + target.size / 2, ty = target.y + target.size / 2
-  if (still() || !width) {
+  // The flight answers the visitor's own action: it plays with the effects
+  // off too. Only the system's "reduce motion" skips it.
+  if (prefersStill || !width) {
     cx = tx; cy = ty; s = sEnd
     clampCenter()
     requestDraw()
