@@ -91,7 +91,8 @@ function onEscape() {
       <p v-else-if="missed === n" class="search__hint">No frame #{{ fmt(n) }} on the wall yet.</p>
       <button v-else-if="match" type="button" class="search__hit" @click="go">
         <span class="search__avatar" :style="{ background: match.color, color: match.ink }">
-          <img v-if="match.photoUrl" :src="match.photoUrl" alt="">
+          <GiftBox v-if="match.gift === 'wrapped'" class="giftpic" />
+          <img v-else-if="match.photoUrl" :src="match.photoUrl" alt="">
           <template v-else>{{ match.initials }}</template>
         </span>
         <span class="search__who">
@@ -196,4 +197,5 @@ function onEscape() {
   .search { width: auto; max-width: none; }
   .search__kbd { display: none; }
 }
+.giftpic { width: 100%; height: 100%; display: block; }
 </style>

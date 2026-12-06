@@ -1,3 +1,5 @@
+import { OWNER_HEADER, ownerKey, readOwnerKey } from '~/shared/owner'
+
 export class ApiError extends Error {
   status: number
   body: Record<string, unknown>
@@ -35,10 +37,21 @@ export function useApi() {
     }
   }
 
+  /** The owner key header (see shared/owner.ts): made on first use. */
+  const owner = (): Record<string, string> => ({ [OWNER_HEADER]: ownerKey() })
+  /** The owner key header only if this browser already has a key. */
+  const ownerIfAny = (): Record<string, string> => {
+    const k = readOwnerKey()
+    return k ? { [OWNER_HEADER]: k } : {}
+  }
+
   return {
     live,
     base,
-    get: <T>(path: string) => request<T>(path),
-    post: <T>(path: string, body: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body) }),
+    owner,
+    ownerIfAny,
+    get: <T>(path: string, headers?: Record<string, string>) => request<T>(path, { headers }),
+    post: <T>(path: string, body: unknown, headers?: Record<string, string>) =>
+      request<T>(path, { method: 'POST', body: JSON.stringify(body), headers }),
   }
 }

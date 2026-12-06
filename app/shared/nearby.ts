@@ -33,3 +33,17 @@ export function parseCell(s: unknown): Cell | null {
   const m = /^(\d{1,4}),(\d{1,4})$/.exec(s.trim())
   return m ? { x: Number(m[1]), y: Number(m[2]) } : null
 }
+
+/**
+ * The query the spot step opens with, carried over from the details step:
+ * near (next to a frame), at (a free cell picked on the wall), gift.
+ */
+export function spotQuery(q: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {}
+  const near = parseCell(q.near)
+  if (near) out.near = `${near.x},${near.y}`
+  const at = parseCell(q.at)
+  if (at) out.at = `${at.x},${at.y}`
+  if (q.gift === '1') out.gift = '1'
+  return out
+}

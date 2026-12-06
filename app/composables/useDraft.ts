@@ -5,6 +5,8 @@ export interface Draft {
   photo: string | null
   /** Key of the uploaded photo on the API (live mode only). */
   photoKey: string | null
+  /** Bought as a gift: no name, note or photo — the recipient adds them. */
+  gift: boolean
 }
 
 const STORAGE_KEY = 'rm-draft'
@@ -16,7 +18,7 @@ let restored = false
  */
 export function useDraft() {
   const draft = useState<Draft>('draft', () => ({
-    name: '', note: '', photo: null, photoKey: null,
+    name: '', note: '', photo: null, photoKey: null, gift: false,
   }))
   if (import.meta.client && !restored) {
     restored = true

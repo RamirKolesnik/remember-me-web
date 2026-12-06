@@ -142,7 +142,8 @@ const stack = computed(() => items.value.slice(0, 3))
       <span class="feed__title">Just immortalized</span>
       <span v-if="collapsed && stack.length" class="feed__stack" aria-hidden="true">
         <span v-for="f in stack" :key="f.id" class="feed__mini" :style="{ background: f.color, color: f.ink }">
-          <img v-if="f.photoUrl" :src="f.photoUrl" alt="">
+          <GiftBox v-if="f.gift === 'wrapped'" class="giftpic" />
+          <img v-else-if="f.photoUrl" :src="f.photoUrl" alt="">
           <template v-else>{{ f.initials }}</template>
         </span>
       </span>
@@ -158,7 +159,8 @@ const stack = computed(() => items.value.slice(0, 3))
         <li v-for="f in items" :key="f.id">
           <button type="button" class="feed__item" :class="{ 'feed__item--fresh': fresh.has(f.id) }" @click="pick(f)">
             <span class="feed__avatar" :style="{ background: f.color, color: f.ink }">
-              <img v-if="f.photoUrl" :src="f.photoUrl" alt="" loading="lazy">
+              <GiftBox v-if="f.gift === 'wrapped'" class="giftpic" />
+              <img v-else-if="f.photoUrl" :src="f.photoUrl" alt="" loading="lazy">
               <template v-else>{{ f.initials }}</template>
             </span>
             <span class="feed__who">
@@ -313,4 +315,5 @@ const stack = computed(() => items.value.slice(0, 3))
   .feed--collapsed { width: auto; }
   .feed__item { min-height: 48px; }
 }
+.giftpic { width: 100%; height: 100%; display: block; }
 </style>

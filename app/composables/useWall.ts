@@ -1,5 +1,9 @@
 import { demoCountry } from '~/shared/countries'
 import { overlapsHeart, WALL_SIZE, type FrameSize } from '~/shared/wall'
+import type { GiftState } from '~/shared/gifts'
+
+/** What a wrapped gift is called until its recipient names it. */
+export const GIFT_NAME = 'A gift'
 import { wallWindows } from '~/shared/windows'
 
 export interface WallFrame {
@@ -20,6 +24,8 @@ export interface WallFrame {
   photoUrl: string | null
   /** ISO country code of the buyer, null when unknown. */
   country: string | null
+  /** 'wrapped': a paid gift nobody has opened yet, shown as a gift box. */
+  gift: GiftState
 }
 
 export interface ApiFrame {
@@ -33,6 +39,7 @@ export interface ApiFrame {
   photoUrl: string | null
   country?: string | null
   placedAt: string | null
+  gift?: GiftState
 }
 
 /** Swatches shown while a photo loads, or when there is none. */
@@ -50,9 +57,13 @@ const monthOf = (iso: string | null) =>
 
 export function fromApi(f: ApiFrame): WallFrame {
   const [color, ink] = PALETTE[f.id % PALETTE.length]!
+  const gift: GiftState = f.gift === 'wrapped' || f.gift === 'unwrapped' ? f.gift : null
+  // A wrapped gift has no name yet: it reads "A gift" everywhere.
+  const name = gift === 'wrapped' ? GIFT_NAME : f.name
   return {
-    id: f.id, number: f.number ?? null, x: f.x, y: f.y, size: f.size as FrameSize, name: f.name, note: f.note,
-    color, ink, initials: initialsOf(f.name), placedAt: monthOf(f.placedAt),
+    id: f.id, number: f.number ?? null, x: f.x, y: f.y, size: f.size as FrameSize, name, note: gift === 'wrapped' ? '' : f.note,
+    gift,
+    color, ink, initials: gift === 'wrapped' ? '' : initialsOf(f.name), placedAt: monthOf(f.placedAt),
     liveAt: f.placedAt ? Date.parse(f.placedAt) : null, photoUrl: f.photoUrl,
     country: typeof f.country === 'string' && /^[A-Z]{2}$/.test(f.country) ? f.country : null,
   }
@@ -89,15 +100,19 @@ function buildDemoFrames(): WallFrame[] {
     if (!fits(x, y, n)) continue
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) taken[(y + j) * WALL_SIZE + x + i] = 1
     const [color, ink] = PALETTE[Math.floor(rnd() * PALETTE.length)]!
+    // About one in forty demo frames is a gift nobody has opened yet.
+    const wrapped = rnd() < 0.025
     const first = FIRST[Math.floor(rnd() * FIRST.length)]!
     const last = LAST[Math.floor(rnd() * LAST.length)]!
     const handle = `${first.toLowerCase()}.${Math.floor(rnd() * 90 + 10)}`
+    const note = NOTES[Math.floor(rnd() * NOTES.length)]!.replace('{h}', handle).replace('{n}', first)
     frames.push({
-      id: frames.length + 1, number: frames.length + 1, x, y, size: n, name: `${first} ${last}`,
-      note: NOTES[Math.floor(rnd() * NOTES.length)]!.replace('{h}', handle).replace('{n}', first),
-      color, ink, initials: first[0]! + last[0]!,
+      id: frames.length + 1, number: frames.length + 1, x, y, size: n,
+      name: wrapped ? GIFT_NAME : `${first} ${last}`, note: wrapped ? '' : note,
+      color, ink, initials: wrapped ? '' : first[0]! + last[0]!,
       placedAt: `${['Sep', 'Oct', 'Nov'][Math.floor(rnd() * 3)]} 2026`, liveAt: null, photoUrl: null,
-      country: demoCountry(frames.length + 1),
+      country: wrapped ? null : demoCountry(frames.length + 1),
+      gift: wrapped ? 'wrapped' : null,
     })
   }
   return frames
