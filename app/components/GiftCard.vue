@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from '~/shared/clipboard'
 // The card of a wrapped gift: a paid spot nobody has opened yet. Its giver
 // (who has the gift link in this browser) can copy the link again.
 import type { WallFrame } from '~/composables/useWall'
@@ -16,17 +17,12 @@ const token = ref<string | null>(null)
 onMounted(() => { token.value = readGifts()[props.frame.id] ?? null })
 watch(() => props.frame.id, (id) => { token.value = readGifts()[id] ?? null })
 
-const copied = ref(false)
+const url = computed(() => token.value ? giftLink(window.location.origin, config.app.baseURL, token.value) : '')
+const copied = ref<'yes' | 'no' | null>(null)
 async function copy() {
-  if (!token.value) return
-  const url = giftLink(window.location.origin, config.app.baseURL, token.value)
-  try {
-    await navigator.clipboard.writeText(url)
-    copied.value = true
-    setTimeout(() => { copied.value = false }, 2500)
-  } catch {
-    window.prompt('Copy the gift link', url)
-  }
+  if (!url.value) return
+  copied.value = (await copyText(url.value)) ? 'yes' : 'no'
+  setTimeout(() => { copied.value = null }, 3000)
 }
 const near = computed(() => `${props.frame.x},${props.frame.y}`)
 </script>
@@ -48,10 +44,15 @@ const near = computed(() => `${props.frame.x},${props.frame.y}`)
       Someone gave this spot as a gift. It gets a photo, a name and a note once its new owner opens the gift link.
     </p>
     <div class="gift__actions">
-      <button v-if="token" type="button" class="btn" @click="copy">{{ copied ? 'Link copied' : 'Copy the gift link' }}</button>
+      <button v-if="token" type="button" class="btn" @click="copy">{{ copied === 'yes' ? 'Link copied' : 'Copy the gift link' }}</button>
       <NuxtLink :to="{ path: '/immortalize', query: { near, gift: '1' } }" class="btn btn--ghost">Gift a spot nearby</NuxtLink>
     </div>
-    <p v-if="token" class="gift__mine">You gave this gift. Only people with the link can open it.</p>
+    <template v-if="token">
+      <input class="input gift__link" :value="url" readonly aria-label="Gift link" @focus="($event.target as HTMLInputElement).select()">
+      <p class="gift__mine">
+        {{ copied === 'no' ? "Couldn't copy — select the link above and copy it." : 'You gave this gift. Send this link: it opens the gift form. Only people with the link can open it.' }}
+      </p>
+    </template>
   </section>
 </template>
 
@@ -82,5 +83,6 @@ const near = computed(() => `${props.frame.x},${props.frame.y}`)
 .gift__note { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
 .gift__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .gift__actions .btn { flex: 1 1 120px; }
+.gift__link { width: 100%; font-size: 12px; min-height: 36px; }
 .gift__mine { margin: 0; font-size: 12px; color: var(--muted); }
 </style>

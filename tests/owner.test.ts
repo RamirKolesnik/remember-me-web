@@ -28,8 +28,9 @@ test('gift links are remembered by frame id, valid ones only', () => {
 })
 
 test('gift links and tokens', () => {
-  assert.equal(giftLink('https://a.io', '/remember-me-web/', tok), `https://a.io/remember-me-web/gift/${tok}`)
-  assert.equal(giftLink('http://localhost:3000', '/', tok), `http://localhost:3000/gift/${tok}`)
+  assert.equal(giftLink('https://a.io', '/remember-me-web/', tok), `https://a.io/remember-me-web/gift/?t=${tok}`)
+  assert.equal(giftLink('http://localhost:3000', '/', tok), `http://localhost:3000/gift/?t=${tok}`)
+  assert.equal(parseGiftToken(giftLink('https://a.io', '/x/', tok)), tok)
   assert.equal(parseGiftToken(`https://a.io/remember-me-web/gift/${tok}`), tok)
   assert.equal(parseGiftToken(`https://a.io/gift/${tok}?x=1`), tok)
   assert.equal(parseGiftToken(tok), tok)

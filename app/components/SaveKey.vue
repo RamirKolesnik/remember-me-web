@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from '~/shared/clipboard'
 // "Save your key": the owner key is the only proof that frames and gifts are
 // yours (there are no accounts), so it is shown after a purchase and on /me.
 import { readOwnerKey } from '~/shared/owner'
@@ -10,12 +11,9 @@ onMounted(() => { key.value = readOwnerKey() })
 const copied = ref(false)
 async function copy() {
   if (!key.value) return
-  try {
-    await navigator.clipboard.writeText(key.value)
+  if (await copyText(key.value)) {
     copied.value = true
     setTimeout(() => { copied.value = false }, 2500)
-  } catch {
-    window.prompt('Copy your key', key.value)
   }
 }
 function download() {

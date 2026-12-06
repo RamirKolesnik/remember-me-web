@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { containsLink, formatUsd, NAME_MAX, NOTE_MAX } from '~/shared/wall'
+import { containsLink, formatUsd, isOpenCell, NAME_MAX, NOTE_MAX, placementError, zoneOfCell, zonePrice } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
-import { nextStepText } from '~/shared/news'
+import { nextStepText, unlockText } from '~/shared/news'
 import { squarePhoto } from '~/composables/useDraft'
 import { ApiError } from '~/composables/useApi'
-import { spotQuery } from '~/shared/nearby'
+import { parseCell, spotQuery } from '~/shared/nearby'
 
 const route = useRoute()
 
@@ -74,12 +74,43 @@ async function onPhoto(e: Event) {
   }
 }
 
+// A spot picked on the wall first ("Claim this spot", "Gift this spot"):
+// the form is then the last step — details, captcha and pay, all here.
+const at = computed(() => parseCell(route.query.at))
+const { load: loadWall, isFree, status: wallStatus, frames } = useWall()
+onMounted(() => { if (at.value) loadWall() })
+watch(at, (c) => { if (c) loadWall() })
+const atZone = computed(() => at.value ? zoneOfCell(at.value.x, at.value.y) : null)
+const atNow = computed(() => atZone.value && pricing.value ? zonePrice(pricing.value, atZone.value.id) : null)
+const atProblem = computed(() => {
+  const c = at.value
+  if (!c) return null
+  const err = placementError(c.x, c.y)
+  if (err === 'out_of_bounds') return 'That spot is off the wall.'
+  if (err === 'heart_not_for_sale') return "The heart isn't sold on the site."
+  if (pricing.value && !isOpenCell(c.x, c.y, pricing.value)) return `This ring isn't on sale yet. ${unlockText(pricing.value, zoneOfCell(c.x, c.y).wave)}.`
+  // isFree reads an index that is not reactive: depend on the loaded frames too.
+  void frames.value
+  if (wallStatus.value === 'ready' && !isFree(c.x, c.y, 1)) return 'Someone took this spot meanwhile.'
+  return null
+})
+const spotLink = computed(() => ({ path: '/immortalize/spot', query: spotQuery(route.query) }))
+const human = ref(false)
+const { reserve, busy, error: payError, code: payCode, heldCheckout, demoHeld } = useReserve()
+const canPay = computed(() => ready.value && !!atNow.value && !atProblem.value && human.value)
+
 function next() {
   touched.name = true
   touched.note = true
   if (!ready.value) return
+  if (at.value) {
+    if (canPay.value) reserve(at.value)
+    return
+  }
   navigateTo({ path: '/immortalize/spot', query: spotQuery(route.query) })
 }
+
+const steps = computed(() => at.value ? ['Spot', 'Details', 'Pay'] : ['Details', 'Spot', 'Pay'])
 
 function setGift(on: boolean) {
   const { gift: _gift, ...rest } = route.query
@@ -91,7 +122,7 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
 
 <template>
   <div class="page">
-    <SiteHeader :step="1" />
+    <SiteHeader :step="at ? 2 : 1" :steps="steps" />
     <main class="main">
       <form class="form" novalidate @submit.prevent="next">
         <div class="mode" role="radiogroup" aria-label="Who is the frame for">
@@ -113,6 +144,18 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
           <h1>Immortalize yourself</h1>
           <p>Your frame stays on the wall forever and can't be edited later — take a second to get it right.</p>
         </div>
+
+        <section v-if="at" class="chosen" :style="{ '--zone': atZone ? tierOf(atZone.id).accent : 'var(--line)' }" aria-label="The spot you picked">
+          <div class="chosen__cell" aria-hidden="true" />
+          <div class="chosen__info">
+            <span class="chosen__label">{{ draft.gift ? "The gift's spot" : 'Your spot' }}</span>
+            <b>Cell ({{ at.x }}, {{ at.y }}) · {{ atZone ? tierOf(atZone.id).name : '' }}</b>
+            <span v-if="atProblem" class="chosen__problem">{{ atProblem }}</span>
+            <span v-else-if="atNow" class="chosen__next">{{ nextStepText(atNow) }}</span>
+          </div>
+          <b v-if="atNow && !atProblem" class="chosen__price">{{ formatUsd(atNow.priceCents) }}</b>
+          <NuxtLink :to="spotLink" class="chosen__change">{{ atProblem ? 'Pick another spot' : 'Change' }}</NuxtLink>
+        </section>
 
         <template v-if="!draft.gift">
         <div class="field">
@@ -169,7 +212,7 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
         </div>
         </template>
 
-        <div class="field">
+        <div v-if="!at" class="field">
           <span class="field__label">Price</span>
           <ul v-if="pricing" class="prices">
             <li v-for="z in pricing.zones" :key="z.zone.id" class="price" :class="{ 'price--closed': !z.open }">
@@ -194,7 +237,24 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
           </span>
         </div>
 
-        <button type="submit" class="btn btn--lg next" :aria-disabled="!ready">
+        <template v-if="at">
+          <label class="captcha">
+            <input v-model="human" type="checkbox">
+            <span>Verify you're human</span>
+            <small>captcha</small>
+          </label>
+          <button type="submit" class="btn btn--lg next" :aria-disabled="!canPay || busy">
+            {{ busy ? 'Reserving…' : atNow && !atProblem ? `Reserve & pay ${formatUsd(atNow.priceCents)}` : 'Reserve & pay' }}
+          </button>
+          <p v-if="payError" class="pill pill--danger pay-error" role="alert">
+            {{ payError }}
+            <NuxtLink v-if="payCode === 'spot_taken' || payCode === 'zone_closed'" :to="spotLink">Pick another spot</NuxtLink>
+          </p>
+          <a v-if="heldCheckout" :href="heldCheckout" class="btn btn--ghost next">Go to my held spot</a>
+          <p v-if="demoHeld" class="pill pill--wait" role="status">Demo: payments aren't live, so nothing is held.</p>
+          <span class="field__hint">We hold the spot for 15 minutes while you pay.</span>
+        </template>
+        <button v-else type="submit" class="btn btn--lg next" :aria-disabled="!ready">
           {{ draft.gift ? 'Choose the spot' : 'Choose your spot' }}
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
         </button>
@@ -221,7 +281,7 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
             </div>
             <div class="preview__who">
               <span class="preview__name">{{ draft.name || 'Your name' }}</span>
-              <span class="preview__meta">Zone set in step 2</span>
+              <span class="preview__meta">{{ atZone ? `${tierOf(atZone.id).name} · cell (${at!.x}, ${at!.y})` : 'Zone set in step 2' }}</span>
             </div>
           </div>
           <p class="preview__note">{{ draft.note || 'Your note will appear here.' }}</p>
@@ -295,6 +355,40 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
 .price--closed .price__swatch { opacity: 0.5; }
 .founders { font-size: 13px; font-weight: 600; color: var(--heart); }
 .next { align-self: flex-start; }
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--zone) 50%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--zone) 8%, var(--paper));
+}
+.chosen__cell { width: 40px; height: 40px; flex: none; border-radius: 8px; border: 2px dashed var(--zone); }
+.chosen__info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chosen__label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.chosen__info b { font-size: 15px; }
+.chosen__next { font-size: 12px; color: var(--muted); }
+.chosen__problem { font-size: 13px; color: var(--danger, #E24B4A); }
+.chosen__price { font-family: var(--font-display); font-size: 24px; font-weight: 600; }
+.chosen__change { font-size: 14px; white-space: nowrap; }
+.captcha {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+  font-size: 14px;
+  cursor: pointer;
+  align-self: stretch;
+  max-width: 420px;
+}
+.captcha input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.captcha span { flex: 1; }
+.captcha small { font-size: 11px; color: var(--muted); }
+.pay-error { align-self: flex-start; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .mode { display: inline-flex; align-self: flex-start; padding: 4px; gap: 4px; border-radius: 999px; background: var(--line-soft); }
 .mode__opt {
   display: inline-flex;

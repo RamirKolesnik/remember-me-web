@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { copyText } from '~/shared/clipboard'
 // My frames: the frames and gifts of this browser's owner key, the key itself
 // (to save), and a way to use a key from another device.
 import { fromApi, type ApiFrame, type WallFrame } from '~/composables/useWall'
@@ -53,13 +54,14 @@ async function useKey() {
 }
 
 const copiedId = ref<number | null>(null)
+// Shown under the list when copying is refused, to copy by hand.
+const shownLink = ref<string | null>(null)
 async function copy(id: number, link: string) {
-  try {
-    await navigator.clipboard.writeText(link)
+  if (await copyText(link)) {
     copiedId.value = id
     setTimeout(() => { if (copiedId.value === id) copiedId.value = null }, 2500)
-  } catch {
-    window.prompt('Copy the gift link', link)
+  } else {
+    shownLink.value = link
   }
 }
 
@@ -101,6 +103,7 @@ const wallLink = (f: WallFrame) => f.number ? `/?n=${f.number}` : `/?frame=${f.i
           </ul>
         </section>
 
+        <p v-if="shownLink" class="muted">Couldn't copy. Select the gift link and copy it: <input class="input shown" :value="shownLink" readonly @focus="($event.target as HTMLInputElement).select()"></p>
         <section class="list" aria-labelledby="given">
           <h2 id="given">Gifts you gave</h2>
           <p v-if="!gifts.length" class="muted">
@@ -183,6 +186,7 @@ h2 { margin: 0; font-size: 17px; font-weight: 600; }
 .row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .row__main b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row__main span { font-size: 13px; color: var(--muted); }
+.shown { width: 100%; margin-top: 6px; font-size: 13px; }
 .other { display: flex; flex-direction: column; gap: 8px; }
 .other__row { display: flex; gap: 8px; flex-wrap: wrap; }
 .other__row .input { flex: 1 1 280px; font-family: ui-monospace, monospace; font-size: 14px; }
