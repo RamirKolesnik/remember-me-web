@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeVessels } from '../app/shared/vessels.ts'
-import { isHeartArea, WALL_SIZE } from '../app/shared/wall.ts'
+import { isHeartCell, WALL_SIZE } from '../app/shared/wall.ts'
 
-// A grid node is inside the heart when the four cells around it are the heart or its glow.
+// A grid node is inside the heart when the four cells around it are the heart's drawing.
 const inside = (x: number, y: number) =>
-  isHeartArea(x - 1, y - 1) && isHeartArea(x, y - 1) && isHeartArea(x - 1, y) && isHeartArea(x, y)
+  isHeartCell(x - 1, y - 1) && isHeartCell(x, y - 1) && isHeartCell(x - 1, y) && isHeartCell(x, y)
 const touches = (x: number, y: number) =>
-  isHeartArea(x - 1, y - 1) || isHeartArea(x, y - 1) || isHeartArea(x - 1, y) || isHeartArea(x, y)
+  isHeartCell(x - 1, y - 1) || isHeartCell(x, y - 1) || isHeartCell(x - 1, y) || isHeartCell(x, y)
 
 const vessels = makeVessels()
 
@@ -21,7 +21,10 @@ test('fourteen main vessels leave the heart, with branches', () => {
   assert.ok(vessels.length > main.length)
   for (const v of main) {
     const [x, y] = v.points as [number, number]
-    assert.ok(touches(x, y) && !inside(x, y), `starts on the edge of the heart's glow: ${x},${y}`)
+    assert.ok(touches(x, y) && !inside(x, y), `starts on the edge of the heart's drawing: ${x},${y}`)
+    // and leaves it straight away: its first segment goes out, not along the heart
+    const [x1, y1] = v.points.slice(2, 4) as [number, number]
+    assert.ok(!touches(x1, y1), `first step leaves the heart: ${x1},${y1}`)
   }
 })
 
