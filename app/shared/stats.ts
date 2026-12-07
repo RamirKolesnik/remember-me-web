@@ -1,7 +1,7 @@
 // How full the wall and each of its zones are. Zones are rings: zone 2 is its
 // square minus zone 1, and so on, so the four totals add up to the whole wall.
 
-import { WALL_SIZE, ZONES, zoneOfCell, type Zone } from './wall.ts'
+import { cellsOf, WALL_SIZE, ZONES, zoneOfCell, type Zone } from './wall.ts'
 
 export interface ZoneFill {
   zone: Zone
@@ -28,9 +28,8 @@ export const ZONE_CELLS: readonly number[] = ZONES.map((z, i) =>
 export function wallFill(frames: readonly { x: number; y: number; size: number }[]): WallFill {
   const taken = ZONES.map(() => 0)
   for (const f of frames) {
-    for (let a = 0; a < f.size; a++) {
-      for (let b = 0; b < f.size; b++) taken[zoneOfCell(f.x + a, f.y + b).id - 1]!++
-    }
+    // The heart's frame holds only the cells of its drawing, not its whole box.
+    for (const c of cellsOf(f)) taken[zoneOfCell(c.x, c.y).id - 1]!++
   }
   return {
     taken: taken.reduce((s, n) => s + n, 0),
