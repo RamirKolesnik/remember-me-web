@@ -1,10 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { formatShare, wallFill, ZONE_CELLS } from '../app/shared/stats.ts'
+import { HEART, HEART_CELLS } from '../app/shared/wall.ts'
 
 test('zone rings add up to the whole wall', () => {
   assert.deepEqual(ZONE_CELLS, [10_000, 80_000, 270_000, 644_004])
   assert.equal(ZONE_CELLS.reduce((s, n) => s + n, 0), 1002 * 1002)
+})
+
+test('the heart takes the cells of its drawing, not its whole box', () => {
+  const fill = wallFill([{ x: HEART.x, y: HEART.y, size: HEART.size }])
+  assert.equal(fill.taken, HEART_CELLS)
+  assert.deepEqual(fill.zones.map((z) => z.taken), [HEART_CELLS, 0, 0, 0])
 })
 
 test('an empty wall is empty everywhere', () => {
