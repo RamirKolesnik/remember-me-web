@@ -6,7 +6,7 @@
 // horizontal and vertical segments. `width` is relative: 1 for a main vessel,
 // less for its branches.
 
-import { HEART, WALL_SIZE } from './wall.ts'
+import { HEART, isHeartArea, WALL_SIZE } from './wall.ts'
 
 export interface Vessel {
   /** Flat list of grid nodes: x0, y0, x1, y1, ... */
@@ -27,10 +27,10 @@ const clampNode = (v: number) => Math.min(WALL_SIZE, Math.max(0, v))
 export function makeVessels(seed = 4812): Vessel[] {
   const r = rng(seed)
   const out: Vessel[] = []
-  const c = HEART.x + HEART.size / 2
-  const half = HEART.size / 2
+  // A node is inside the heart when all four cells around it are the heart
+  // or its glow; vessels may run along its edge but never through it.
   const inHeart = (x: number, y: number) =>
-    x > HEART.x && x < HEART.x + HEART.size && y > HEART.y && y < HEART.y + HEART.size
+    isHeartArea(x - 1, y - 1) && isHeartArea(x, y - 1) && isHeartArea(x - 1, y) && isHeartArea(x, y)
 
   // A stair-step walk that heads towards `angle`, wandering a little, like a
   // vessel finding its way between the photos.
@@ -63,12 +63,16 @@ export function makeVessels(seed = 4812): Vessel[] {
     if (pts.length >= 4) out.push({ points: pts, width })
   }
 
-  // Main vessels leave the heart in every direction, from its border.
+  // Main vessels leave the heart in every direction, from the edge of its glow.
   const MAIN = 14
   for (let i = 0; i < MAIN; i++) {
     const angle = (i / MAIN) * Math.PI * 2 + (r() - 0.5) * 0.3
-    const t = half / Math.max(Math.abs(Math.cos(angle)), Math.abs(Math.sin(angle)))
-    const x = Math.round(c + Math.cos(angle) * t), y = Math.round(c + Math.sin(angle) * t)
+    let t = 0, x = Math.round(HEART.cx), y = Math.round(HEART.cy)
+    while (inHeart(x, y)) {
+      t += 0.25
+      x = Math.round(HEART.cx + Math.cos(angle) * t)
+      y = Math.round(HEART.cy + Math.sin(angle) * t)
+    }
     grow(x, y, angle, 1, 0, WALL_SIZE * 0.75)
   }
   return out

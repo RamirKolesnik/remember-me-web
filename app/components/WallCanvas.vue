@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CELL_PX, HEART, HEART_PRICE_FROM, isHeartCell, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
+import { CELL_PX, cellsOf, HEART, HEART_ART, HEART_COLORS, HEART_PRICE_FROM, isHeart, isHeartArea, isHeartGlow, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
 import { makeVessels } from '~/shared/vessels'
 import { easeInOut, pointAt, routeTo, routeUpTo, smoothZoom, type Route } from '~/shared/flight'
@@ -44,7 +44,9 @@ const props = withDefaults(defineProps<{
    * for (the selected frame, the filter, zones) still shows.
    */
   effects?: boolean
-}>(), { effects: true, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, initialCellPx: 32, showZones: false, closed: () => [] })
+  /** Open on the heart, zoomed so all of it fits on screen (the wall's front page). */
+  fitHeart?: boolean
+}>(), { fitHeart: false, effects: true, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, initialCellPx: 32, showZones: false, closed: () => [] })
 
 const emit = defineEmits<{
   select: [frame: WallFrame | null]
@@ -66,8 +68,8 @@ const wrap = ref<HTMLDivElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 
 // View state: the cell at the center of the screen and the size of a cell in CSS px.
-let cx = HEART.x + HEART.size / 2
-let cy = HEART.y + HEART.size / 2
+let cx = HEART.cx
+let cy = HEART.cy
 let s = props.initialCellPx
 let width = 0
 let height = 0
@@ -236,72 +238,107 @@ function heartPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: num
   ctx.closePath()
 }
 
-/**
- * The heart of the wall. It beats (lub-dub) with a red glow. Once someone owns
- * it, their photo shows through and the beat stays on the border.
- */
-function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, taken: boolean, b: number) {
-  const r = Math.min(size * 0.08, 8)
+/** A cell of the heart: once someone owns it, frameAt finds them there. */
+const HEART_CELL0 = cellsOf(HEART)[0]!
+/** Once someone owns the heart, their photo hangs on it in a gold locket, over the ventricles. */
+const LOCKET = { x: HEART.x + 7, y: HEART.y + 17, size: 10 }
+/** Where a frame shows: the heart's owner in the locket, everyone else in their cell. */
+const boxOf = (f: { x: number; y: number; size: number }) => (isHeart(f.x, f.y, f.size) ? LOCKET : f)
+/** The view's center for a frame: the heart's own center for the heart. */
+const centerOf = (f: { x: number; y: number; size: number }) =>
+  isHeart(f.x, f.y, f.size) ? { x: HEART.cx, y: HEART.cy } : { x: f.x + f.size / 2, y: f.y + f.size / 2 }
 
-  // Glow, stronger on each beat (none with the effects off).
+// The heart is pixel art, one pixel per cell: drawn once into a small canvas
+// (its glow into another) and scaled up without smoothing, so it stays crisp.
+let heartImgs: { art: HTMLCanvasElement; glow: HTMLCanvasElement } | null = null
+function heartImages() {
+  if (heartImgs) return heartImgs
+  const art = document.createElement('canvas')
+  art.width = HEART.w
+  art.height = HEART.h
+  const a = art.getContext('2d')!
+  HEART_ART.forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) {
+      const c = HEART_COLORS[row[i]!]
+      if (!c) continue
+      a.fillStyle = c
+      a.fillRect(i, j, 1, 1)
+    }
+  })
+  const glow = document.createElement('canvas')
+  glow.width = HEART.w + 2
+  glow.height = HEART.h + 2
+  const g = glow.getContext('2d')!
+  g.fillStyle = '#FF3B52'
+  for (let j = -1; j <= HEART.h; j++) {
+    for (let i = -1; i <= HEART.w; i++) if (isHeartGlow(HEART.x + i, HEART.y + j)) g.fillRect(i + 1, j + 1, 1, 1)
+  }
+  heartImgs = { art, glow }
+  return heartImgs
+}
+
+/**
+ * The heart of the wall, its top-left corner at (x, y) on screen. It beats
+ * (lub-dub): the ring of glow around it brightens and the drawing lights up.
+ */
+function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, b: number) {
+  const { art, glow } = heartImages()
+  const w = HEART.w * s, h = HEART.h * s
+  ctx.save()
+  ctx.imageSmoothingEnabled = false
+  ctx.globalAlpha = calm() ? 0.14 : 0.14 + 0.16 * b
+  ctx.drawImage(glow, x - s, y - s, w + 2 * s, h + 2 * s)
+  ctx.globalAlpha = 1
+  if (!calm()) {
+    ctx.shadowColor = `rgba(255, 50, 80, ${0.35 + 0.4 * b})`
+    ctx.shadowBlur = clamp(s * (1.5 + 1.5 * b), 8, 60)
+  }
+  ctx.drawImage(art, x, y, w, h)
+  ctx.shadowBlur = 0
+  if (b > 0.02) {
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.globalAlpha = 0.22 * Math.min(1, b)
+    ctx.drawImage(art, x, y, w, h)
+  }
+  ctx.restore()
+}
+
+/** The owner's photo in a gold locket on the heart. */
+function drawLocket(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, owner: WallFrame, selected: boolean) {
+  const pad = Math.max(1.5, size * 0.06)
   ctx.save()
   if (!calm()) {
-    ctx.shadowColor = `rgba(255, 50, 80, ${0.4 + 0.45 * b})`
-    ctx.shadowBlur = clamp(size * (0.3 + 0.25 * b), 10, 90)
+    ctx.shadowColor = 'rgba(255, 200, 100, 0.7)'
+    ctx.shadowBlur = clamp(size * 0.12, 4, 24)
   }
-  roundRectPath(ctx, x, y, size, size, r)
-  if (taken) {
-    ctx.strokeStyle = COLORS.heart
-    ctx.lineWidth = 2
-    ctx.stroke()
-  } else {
-    ctx.fillStyle = '#3A0A14'
-    ctx.fill()
-  }
+  roundRectPath(ctx, x, y, size, size, Math.min(8, size * 0.08))
+  ctx.fillStyle = MINE_COLOR
+  ctx.fill()
   ctx.restore()
-
-  if (!taken && !calm()) {
-    const core = ctx.createRadialGradient(x + size / 2, y + size / 2, 0, x + size / 2, y + size / 2, size * 0.75)
-    core.addColorStop(0, `rgba(255, 70, 95, ${0.35 + 0.35 * b})`)
-    core.addColorStop(1, 'rgba(255, 70, 95, 0)')
-    ctx.fillStyle = core
-    roundRectPath(ctx, x, y, size, size, r)
-    ctx.fill()
-    if (size >= 28) {
-      const w = size * (0.5 + 0.07 * b)
-      heartPath(ctx, x + size / 2, y + size / 2 + size * 0.03, w)
-      ctx.fillStyle = '#FF3B52'
-      ctx.fill()
-    }
-  } else if (!taken && size >= 28) {
-    heartPath(ctx, x + size / 2, y + size / 2 + size * 0.03, size * 0.5)
-    ctx.fillStyle = '#FF3B52'
-    ctx.fill()
-  }
-
+  const ix = x + pad, iy = y + pad, is = size - pad * 2
+  const img = owner.photoUrl && is >= 4 ? photo(owner.photoUrl) : null
   ctx.save()
-  ctx.strokeStyle = `rgba(255, ${74 + Math.round(60 * b)}, ${94 + Math.round(40 * b)}, 1)`
-  ctx.lineWidth = Math.max(2, size * (taken ? 0.05 : 0.035))
-  roundRectPath(ctx, x, y, size, size, r)
-  ctx.stroke()
+  roundRectPath(ctx, ix, iy, is, is, Math.min(6, is * 0.06))
+  ctx.clip()
+  ctx.fillStyle = owner.color
+  ctx.fillRect(ix, iy, is, is)
+  if (img) {
+    ctx.drawImage(img, ix, iy, is, is)
+  } else if (is >= 28) {
+    ctx.fillStyle = owner.ink
+    ctx.font = `600 ${Math.round(Math.min(is * 0.36, 48))}px 'Space Grotesk', Inter, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(owner.initials, ix + is / 2, iy + is / 2 + 1)
+  }
   ctx.restore()
-
-  // Zoomed out, the block is too small for its icon: a heart marker of a
-  // fixed size stays on top, so the heart can be found at any zoom.
-  if (size < 28) {
-    const w = (20 + 3 * b)
+  if (selected) {
     ctx.save()
-    if (!calm()) {
-      ctx.shadowColor = `rgba(255, 50, 80, ${0.6 + 0.3 * b})`
-      ctx.shadowBlur = 14
-    }
-    heartPath(ctx, x + size / 2, y + size / 2 + 1, w)
-    ctx.fillStyle = '#FF3B52'
-    ctx.fill()
-    ctx.shadowBlur = 0
-    ctx.lineWidth = 1.5
-    ctx.strokeStyle = 'rgba(255, 220, 226, 0.9)'
-    ctx.stroke()
+    ctx.strokeStyle = frameAccent(owner)
+    ctx.shadowColor = ctx.strokeStyle
+    ctx.shadowBlur = 10
+    ctx.lineWidth = 2.5
+    ctx.strokeRect(x - 3, y - 3, size + 6, size + 6)
     ctx.restore()
   }
 }
@@ -509,7 +546,7 @@ function draw() {
 
   const open = openArea()
   const ox = sx(open.min), oy = sy(open.min), ow = (open.max - open.min + 1) * s
-  const hcx = sx(HEART.x + HEART.size / 2), hcy = sy(HEART.y + HEART.size / 2)
+  const hcx = sx(HEART.cx), hcy = sy(HEART.cy)
   // How far the warmth of the heart reaches, in screen px.
   const reach = Math.max(ow * 0.75, 220)
   const clipOpen = () => { ctx.beginPath(); ctx.rect(ox, oy, ow, ow); ctx.clip() }
@@ -696,6 +733,8 @@ function draw() {
   const spot = props.spotlight
   for (const f of props.frames) {
     if (f.x + f.size < x0 || f.x > x1 || f.y + f.size < y0 || f.y > y1) continue
+    // The heart's owner shows in the locket, drawn with the heart.
+    if (isHeart(f.x, f.y, f.size)) continue
     ctx.globalAlpha = spot && !spot.ids.has(f.id) ? 0.15 : 1
     const px = sx(f.x), py = sy(f.y), size = f.size * s
     const fx = px + inset, fy = py + inset, fs = size - inset * 2
@@ -791,8 +830,9 @@ function draw() {
     ctx.lineWidth = 2
     for (const f of props.frames) {
       if (!spot.ids.has(f.id)) continue
-      if (f.x + f.size < x0 || f.x > x1 || f.y + f.size < y0 || f.y > y1) continue
-      const px = sx(f.x), py = sy(f.y), size = f.size * s
+      const q = boxOf(f)
+      if (q.x + q.size < x0 || q.x > x1 || q.y + q.size < y0 || q.y > y1) continue
+      const px = sx(q.x), py = sy(q.y), size = q.size * s
       if (size >= 6) {
         roundRectPath(ctx, px - 1, py - 1, size + 2, size + 2, Math.min(4, size / 6))
         ctx.stroke()
@@ -807,7 +847,8 @@ function draw() {
   // New frames: a bright rim for a few seconds and, close enough, their heartbeat number.
   for (const { f, k } of lit) {
     if (k <= 0) continue
-    const px = sx(f.x), py = sy(f.y), size = Math.max(f.size * s, 4)
+    const q = boxOf(f)
+    const px = sx(q.x), py = sy(q.y), size = Math.max(q.size * s, 4)
     ctx.save()
     ctx.globalAlpha = Math.min(1, k * 1.5)
     ctx.shadowColor = 'rgba(255, 80, 105, 0.9)'
@@ -840,17 +881,21 @@ function draw() {
 
   drawFlight(ctx, now, sx, sy)
 
-  // The heart: always beating.
-  const hx = sx(HEART.x), hy = sy(HEART.y), hs = Math.max(HEART.size * s, 6)
-  const heartTaken = !!props.frameAt(HEART.x, HEART.y)
-  const heartVisible = hx + hs > -100 && hy + hs > -100 && hx < width + 100 && hy < height + 100
-  if (heartVisible) drawHeart(ctx, hx, hy, hs, heartTaken, b)
+  // The heart: always beating. Its owner, once there is one, in the locket on it.
+  const hx = sx(HEART.x), hy = sy(HEART.y), hw = HEART.w * s, hh = HEART.h * s
+  const owner = props.frameAt(HEART_CELL0.x, HEART_CELL0.y)
+  const heartTaken = !!owner
+  const heartVisible = hx + hw > -100 && hy + hh > -100 && hx < width + 100 && hy < height + 100
+  if (heartVisible) {
+    drawHeart(ctx, hx, hy, b)
+    if (owner) drawLocket(ctx, sx(LOCKET.x), sy(LOCKET.y), LOCKET.size * s, owner, owner.id === props.selectedId)
+  }
   const heartLabels = heartHover || props.heartActive
   if (s >= 3 && heartLabels) {
     const label = heartTaken ? 'The heart' : `The heart · from $${HEART_PRICE_FROM.toLocaleString('en-US')}`
     ctx.font = "500 12px Inter, system-ui, sans-serif"
     const tw = ctx.measureText(label).width + 24
-    const lx = hx + hs / 2 - tw / 2, ly = hy - 40
+    const lx = hx + hw / 2 - tw / 2, ly = hy - 40
     ctx.fillStyle = COLORS.heart
     roundRectPath(ctx, lx, ly, tw, 26, 13)
     ctx.fill()
@@ -866,8 +911,9 @@ function draw() {
   if (ceremony && now - ceremony.at > CEREMONY_MS) ceremony = null
   for (const f of props.frames) {
     if (spot || ceremony?.id !== f.id) continue
-    if (f.x + f.size < x0 || f.x > x1 || f.y + f.size < y0 || f.y > y1) continue
-    const px = sx(f.x), py = sy(f.y), size = Math.max(f.size * s, 3)
+    const q = boxOf(f)
+    if (q.x + q.size < x0 || q.x > x1 || q.y + q.size < y0 || q.y > y1) continue
+    const px = sx(q.x), py = sy(q.y), size = Math.max(q.size * s, 3)
     const fcx = px + size / 2, fcy = py + size / 2
     // The ceremony: three gold rings leave the frame itself, clearly not from the heart.
     if (ceremony?.id === f.id && !still()) {
@@ -915,7 +961,7 @@ function draw() {
     ctx.save()
     ctx.font = '500 12px Inter, system-ui, sans-serif'
     const tw = ctx.measureText(label).width + 30
-    const lx = hx + hs / 2 - tw / 2, ly = hy + hs + 14
+    const lx = hx + hw / 2 - tw / 2, ly = hy + hh + 14
     ctx.fillStyle = 'rgba(42, 10, 16, 0.9)'
     roundRectPath(ctx, lx, ly, tw, 24, 12)
     ctx.fill()
@@ -1052,7 +1098,6 @@ interface Flight {
 let flight: Flight | null = null
 /** After the arrival: the lit way fades, the ring spreads, the finale plays. */
 let arrival: { id: number | null; x: number; y: number; size: number; finale: Finale; route: Route; at: number } | null = null
-const S_HEART = 22
 const ARRIVE_MS = 1800
 const FINALE_MS = { select: 0, birth: 1000, unwrap: 1100 }
 
@@ -1060,7 +1105,7 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
   skipFlight(false)
   arrival = null
   const sEnd = clamp(Math.min(48, (Math.min(width, height) * 0.6) / target.size), MIN_CELL_PX, MAX_CELL_PX)
-  const tx = target.x + target.size / 2, ty = target.y + target.size / 2
+  const { x: tx, y: ty } = centerOf(target)
   // The flight answers the visitor's own action: it plays with the effects
   // off too. Only the system's "reduce motion" skips it.
   if (prefersStill || !width) {
@@ -1070,14 +1115,13 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
     return Promise.resolve(true)
   }
   const route = routeTo(target.x, target.y, target.size)
-  const hc = HEART.x + HEART.size / 2
-  const sHeart = Math.min(S_HEART, sEnd)
-  const zoomToHeart = smoothZoom({ x: cx, y: cy, w: width / s }, { x: hc, y: hc, w: width / sHeart })
+  const sHeart = Math.min(heartFitPx(), sEnd)
+  const zoomToHeart = smoothZoom({ x: cx, y: cy, w: width / s }, { x: HEART.cx, y: HEART.cy, w: width / sHeart })
   const aEnd = clamp(450 + zoomToHeart.S * 260, 500, 1400)
   const beatEnd = aEnd + 450
   const bEnd = beatEnd + (route.length ? clamp(1500 + route.length * 2.2, 1800, 3200) : 0)
   // Half way, zoom out enough to see a good part of a long way.
-  const chord = Math.hypot(tx - hc, ty - hc)
+  const chord = Math.hypot(tx - HEART.cx, ty - HEART.cy)
   const sFit = (Math.min(width, height) * 0.55) / Math.max(chord, 1)
   const dip = Math.max(0, (Math.log(sHeart) + Math.log(sEnd)) / 2 - Math.log(sFit))
   return new Promise((resolve) => {
@@ -1098,7 +1142,8 @@ function skipFlight(arrived = true) {
   flight = null
   window.removeEventListener('keydown', onFlightKey, true)
   if (arrived) {
-    cx = f.x + f.size / 2; cy = f.y + f.size / 2; s = f.sEnd
+    const c = centerOf(f)
+    cx = c.x; cy = c.y; s = f.sEnd
     clampCenter()
   }
   arrival = null
@@ -1129,8 +1174,7 @@ function stepFlight(now: number) {
     const v = f.zoomToHeart.at(easeInOut(t / f.aEnd))
     cx = v.x; cy = v.y; s = width / v.w
   } else if (t < f.beatEnd) {
-    const hc = HEART.x + HEART.size / 2
-    cx = hc; cy = hc; s = f.sHeart
+    cx = HEART.cx; cy = HEART.cy; s = f.sHeart
     if (lastBeat < f.t0 + f.aEnd - 1) lastBeat = f.t0 + f.aEnd
   } else if (t < f.bEnd) {
     const e = easeInOut((t - f.beatEnd) / (f.bEnd - f.beatEnd))
@@ -1147,7 +1191,8 @@ function stepFlight(now: number) {
   } else {
     flight = null
     window.removeEventListener('keydown', onFlightKey, true)
-    cx = f.x + f.size / 2; cy = f.y + f.size / 2; s = f.sEnd
+    const c = centerOf(f)
+    cx = c.x; cy = c.y; s = f.sEnd
     arrival = { id: f.id, x: f.x, y: f.y, size: f.size, finale: f.finale, route: f.route, at: now }
     // A plain arrival opens the card at once; a birth or an unwrap after it plays.
     if (f.finale === 'select') f.done(true)
@@ -1304,10 +1349,19 @@ function fitZone(id: number) {
   const z = ZONES.find((q) => q.id === id)
   if (!z) return
   const size = z.max - z.min + 1
-  centerOn(HEART.x + HEART.size / 2, HEART.y + HEART.size / 2, (Math.min(width, height) * 0.9) / size)
+  centerOn(HEART.cx, HEART.cy, (Math.min(width, height) * 0.9) / size)
 }
 
-defineExpose({ zoomBy, centerOn, fitZone, flyTo })
+/** Cell size at which the whole heart sits comfortably on screen. */
+function heartFitPx() {
+  return clamp(Math.min((width * 0.5) / HEART.w, (height * 0.62) / HEART.h), MIN_CELL_PX, 32)
+}
+
+function centerOnHeart() {
+  centerOn(HEART.cx, HEART.cy, heartFitPx())
+}
+
+defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, flyTo })
 
 // Pointer input: one pointer pans, two pinch-zoom, a short tap selects.
 const pointers = new Map<number, { x: number; y: number }>()
@@ -1353,7 +1407,7 @@ function onPointerMove(e: PointerEvent) {
       emit('hover', topLeftFor(fx, fy))
     } else if (canvas.value) {
       const x = Math.floor(fx), y = Math.floor(fy)
-      canvas.value.style.cursor = props.frameAt(x, y) || isHeartCell(x, y) ? 'pointer' : 'grab'
+      canvas.value.style.cursor = props.frameAt(x, y) || isHeartArea(x, y) ? 'pointer' : 'grab'
       updateHover(p, x, y)
     }
     return
@@ -1393,14 +1447,16 @@ function onPointerUp(e: PointerEvent) {
       emit('pick', topLeftFor(fx, fy))
     } else {
       const cell = { x: Math.floor(fx), y: Math.floor(fy) }
-      const frame = props.frameAt(cell.x, cell.y)
+      const onHeart = isHeartArea(cell.x, cell.y)
+      // The glow belongs to the heart: a tap on it opens the heart (or its owner).
+      const frame = props.frameAt(cell.x, cell.y) ?? (onHeart ? props.frameAt(HEART_CELL0.x, HEART_CELL0.y) : null)
       const inWall = cell.x >= 0 && cell.y >= 0 && cell.x < WALL_SIZE && cell.y < WALL_SIZE
-      if (!frame && isHeartCell(cell.x, cell.y)) emit('heart')
+      if (!frame && onHeart) emit('heart')
       else emit('select', frame)
-      if (!frame && inWall && !isHeartCell(cell.x, cell.y)) emit('empty', cell)
+      if (!frame && inWall && !onHeart) emit('empty', cell)
       if (!frame && e.pointerType !== 'mouse') {
         const z = zoneOfCell(cell.x, cell.y)
-        zoneTip = inWall && !isHeartCell(cell.x, cell.y) && props.closed.some((c) => c.id === z.id)
+        zoneTip = inWall && !onHeart && props.closed.some((c) => c.id === z.id)
           ? { id: z.id, x: p.x, y: p.y, until: performance.now() + 4000 }
           : null
         requestDraw()
@@ -1421,7 +1477,7 @@ function onPointerUp(e: PointerEvent) {
 
 /** Hover on a desktop: the heart shows its labels, a closed ring its label. */
 function updateHover(p: { x: number; y: number }, x: number, y: number) {
-  const onHeart = isHeartCell(x, y)
+  const onHeart = isHeartArea(x, y)
   const inWall = x >= 0 && y >= 0 && x < WALL_SIZE && y < WALL_SIZE
   const zone = inWall && !onHeart && !props.frameAt(x, y) ? zoneOfCell(x, y) : null
   const closedId = zone && props.closed.some((c) => c.id === zone.id) ? zone.id : null
@@ -1491,8 +1547,15 @@ function resize() {
   c.height = Math.round(height * dpr)
   c.style.width = `${width}px`
   c.style.height = `${height}px`
+  // The wall's front page opens with the whole heart on screen.
+  if (props.fitHeart && !fitted && width && height) {
+    fitted = true
+    s = heartFitPx()
+    clampCenter()
+  }
   draw()
 }
+let fitted = false
 
 onMounted(() => {
   recount = setInterval(countPurchases, 60_000)

@@ -54,10 +54,10 @@ test('the line has a spike per beat; gold and gift spikes are drawn again on top
 })
 
 test('cells from the heart', () => {
-  assert.equal(cellsFromHeart({ x: 494, y: 494, size: 1 }), 0, 'touching, corner')
-  assert.equal(cellsFromHeart({ x: 507, y: 500, size: 1 }), 0)
-  assert.equal(cellsFromHeart({ x: 470, y: 481, size: 1 }), 24)
-  assert.equal(cellsFromHeart({ x: 0, y: 0, size: 1 }), 494)
+  assert.equal(cellsFromHeart({ x: 486, y: 500, size: 1 }), 0, 'right outside its glow')
+  assert.equal(cellsFromHeart({ x: 514, y: 505, size: 1 }), 0)
+  assert.equal(cellsFromHeart({ x: 470, y: 481, size: 1 }), 16)
+  assert.equal(cellsFromHeart({ x: 0, y: 0, size: 1 }), 488)
 })
 
 test('the constellation is a square around the heart that holds every frame', () => {
@@ -77,7 +77,7 @@ test('the constellation is a square around the heart that holds every frame', ()
 })
 
 test('the collection lists every tag, with the frames that have it', () => {
-  const frames = [f(1, 212, 470, 481, 0), f(2, 777, 602, 433, 0), f(3, 1004, 494, 500, 0)]
+  const frames = [f(1, 212, 470, 481, 0), f(2, 777, 602, 433, 0), f(3, 1004, 486, 500, 0)]
   const c = collectionOf(frames, null)
   assert.deepEqual(c.map((t) => t.id), ['founder', 'lucky', 'heart-neighbour', 'first-wave', 'first-in-zone', 'last-spot'])
   assert.deepEqual(c.find((t) => t.id === 'founder')!.numbers, [212, 777])

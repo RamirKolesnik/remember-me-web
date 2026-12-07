@@ -2,10 +2,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { pointAt, routeTo, routeUpTo, smoothZoom } from '../app/shared/flight.ts'
 import { makeVessels } from '../app/shared/vessels.ts'
-import { HEART, WALL_SIZE } from '../app/shared/wall.ts'
+import { HEART, isHeartArea, WALL_SIZE } from '../app/shared/wall.ts'
 
 const vessels = makeVessels()
-const hc = HEART.x + HEART.size / 2
+const hx = Math.round(HEART.cx), hy = Math.round(HEART.cy)
+/** A grid node on or inside the heart (or its glow). */
+const touches = (x: number, y: number) =>
+  isHeartArea(x - 1, y - 1) || isHeartArea(x, y - 1) || isHeartArea(x - 1, y) || isHeartArea(x, y)
 
 /** Every vessel segment, cut into unit steps, as a set of "x,y|x,y" keys. */
 const steps = new Set<string>()
@@ -24,7 +27,7 @@ for (const v of vessels) {
 function check(x: number, y: number) {
   const r = routeTo(x, y, 1, vessels)
   const p = r.points
-  assert.deepEqual([p[0], p[1]], [hc, hc], 'starts in the heart')
+  assert.deepEqual([p[0], p[1]], [hx, hy], 'starts in the heart')
   assert.deepEqual([p.at(-2), p.at(-1)], [x + 0.5, y + 0.5], 'ends in the cell')
   // Every segment but the last (into the cell's center) runs along a seam.
   for (let i = 2; i < p.length - 2; i += 2) {
@@ -37,8 +40,8 @@ function check(x: number, y: number) {
     const bx = p[i]!, by = p[i + 1]!
     while (ax !== bx || ay !== by) {
       const nx = ax + Math.sign(bx - ax), ny = ay + Math.sign(by - ay)
-      const inHeart = ax >= HEART.x && ax <= HEART.x + HEART.size && ay >= HEART.y && ay <= HEART.y + HEART.size
-        && nx >= HEART.x && nx <= HEART.x + HEART.size && ny >= HEART.y && ny <= HEART.y + HEART.size
+      // Inside the heart the drop makes its own way out to the first vessel.
+      const inHeart = touches(ax, ay) || touches(nx, ny)
       if (!inHeart && walked + 1 <= r.capillaryFrom - 1e-9) {
         assert.ok(steps.has(`${ax},${ay}|${nx},${ny}`), `step ${ax},${ay} → ${nx},${ny} is on a vessel`)
       }
@@ -51,7 +54,7 @@ function check(x: number, y: number) {
 }
 
 test('routes go from the heart along the vessels to the cell', () => {
-  for (const [x, y] of [[0, 0], [1001, 1001], [0, 1001], [600, 480], [480, 520], [507, 500], [300, 700], [999, 3]]) {
+  for (const [x, y] of [[0, 0], [1001, 1001], [0, 1001], [600, 480], [480, 520], [486, 500], [520, 470], [300, 700], [999, 3]]) {
     check(x!, y!)
   }
 })
@@ -74,7 +77,7 @@ test('the heart itself needs no travel', () => {
 
 test('pointAt and routeUpTo walk the route', () => {
   const r = routeTo(800, 200, 1, vessels)
-  assert.deepEqual(pointAt(r, 0), { x: hc, y: hc })
+  assert.deepEqual(pointAt(r, 0), { x: hx, y: hy })
   assert.deepEqual(pointAt(r, r.length + 5), { x: 800.5, y: 200.5 })
   const half = routeUpTo(r, r.length / 2)
   const end = pointAt(r, r.length / 2)
