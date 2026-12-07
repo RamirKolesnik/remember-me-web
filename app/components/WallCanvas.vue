@@ -299,7 +299,7 @@ const DROP_ART = [
   '..ooooooo..',
 ]
 const DROP_COLORS: Readonly<Record<string, string>> = { ...HEART_COLORS, w: '#FFEEEE' }
-const DROP_PX = 0.75
+const DROP_PX = 0.6
 /** Where the drop lands: on the heart's upper body, a little above its middle. */
 const IMPACT = { x: HEART.cx, y: HEART.y + 14 }
 /** Bits of the drop thrown up on impact: (sideways, upwards) speeds. */
@@ -340,7 +340,7 @@ function drawFall(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
     const k = (t - f.aEnd) / (f.fallEnd - f.aEnd)
     const drop = dropImage()
     // Falling, it speeds up and stretches a little.
-    const stretch = 1 + 0.25 * k * k
+    const stretch = 1 + 0.18 * k * k
     const w = (drop.width * DROP_PX * s) / Math.sqrt(stretch), h = drop.height * DROP_PX * s * stretch
     const from = -h - 10
     const bottom = from + (iy - from) * k * k
