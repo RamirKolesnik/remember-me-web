@@ -1,8 +1,17 @@
 <script setup lang="ts">
-import { HEART, HEART_PRICE_FROM } from '~/shared/wall'
+import { HEART, HEART_ART, HEART_CELLS, HEART_COLORS, HEART_PRICE_FROM } from '~/shared/wall'
 
 const emit = defineEmits<{ close: [] }>()
 const price = `from $${HEART_PRICE_FROM.toLocaleString('en-US')}`
+
+// The heart's own drawing, one path per colour.
+const art = Object.entries(HEART_COLORS).map(([ch, fill]) => {
+  let d = ''
+  HEART_ART.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) if (row[x] === ch) d += `M${x} ${y}h1v1h-1z`
+  })
+  return { fill, d }
+})
 </script>
 
 <template>
@@ -12,7 +21,7 @@ const price = `from $${HEART_PRICE_FROM.toLocaleString('en-US')}`
     </button>
     <div class="heart__top">
       <div class="heart__badge" aria-hidden="true">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="#FF3B52"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.4h2c.7-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" /></svg>
+        <svg :width="HEART.w * 2" :height="HEART.h * 2" :viewBox="`0 0 ${HEART.w} ${HEART.h}`" shape-rendering="crispEdges"><path v-for="p in art" :key="p.fill" :d="p.d" :fill="p.fill" /></svg>
       </div>
       <div class="heart__who">
         <span class="heart__tag">The heart · one of one</span>
@@ -21,7 +30,7 @@ const price = `from $${HEART_PRICE_FROM.toLocaleString('en-US')}`
       </div>
     </div>
     <p class="heart__note">
-      The {{ HEART.size }}×{{ HEART.size }} block at the very center, where every visit begins.
+      A living heart drawn in {{ HEART_CELLS }} cells at the very center, where every visit begins.
       One owner, forever. The heart isn't sold on the site — it goes to one person, by arrangement.
     </p>
   </section>

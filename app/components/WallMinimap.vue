@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatUsd, WALL_SIZE, ZONES } from '~/shared/wall'
+import { formatUsd, HEART, WALL_SIZE, ZONES } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
 import type { WallView } from '~/components/WallCanvas.vue'
 
@@ -45,7 +45,7 @@ function onClick(e: MouseEvent) {
         :class="{ 'mini__zone--closed': isClosed(z.id) }"
         :style="{ left: `${z.min * k}px`, top: `${z.min * k}px`, width: `${(z.max - z.min + 1) * k}px`, height: `${(z.max - z.min + 1) * k}px`, background: tierOf(z.id).map }"
       />
-      <span class="mini__heart" />
+      <span class="mini__heart" :style="{ left: `${HEART.x * k}px`, top: `${HEART.y * k}px`, width: `${HEART.w * k}px`, height: `${HEART.h * k}px` }" />
       <span v-if="viewBox" class="mini__view" :style="viewBox" />
     </button>
     <div class="mini__legend">
@@ -78,7 +78,7 @@ function onClick(e: MouseEvent) {
   background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 4px) !important;
   background-color: #120C0F !important;
 }
-.mini__heart { position: absolute; left: 78px; top: 78px; width: 4px; height: 4px; border-radius: 1px; background: var(--heart); box-shadow: 0 0 6px var(--heart); }
+.mini__heart { position: absolute; border-radius: 1px; background: var(--heart); box-shadow: 0 0 6px var(--heart); }
 .mini__view { position: absolute; border: 1.5px solid #fff; border-radius: 1px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); }
 .mini__legend {
   display: grid;

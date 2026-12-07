@@ -7,7 +7,7 @@
 // vessels that cross are joined, and the shortest way out of the heart is
 // found once for every node of the network.
 
-import { HEART, WALL_SIZE } from './wall.ts'
+import { HEART, isHeartArea, WALL_SIZE } from './wall.ts'
 import { makeVessels, type Vessel } from './vessels.ts'
 
 export interface Route {
@@ -63,10 +63,10 @@ function network(vessels: Vessel[]): Network {
   }
   const dist = new Int32Array(N * N).fill(-1)
   const prev = new Int32Array(N * N).fill(-1)
-  // Main vessels leave from the heart's border: all of them are one step away.
+  // Main vessels leave from the edge of the heart's glow: all of them are one step away.
   const heartBorder = (k: number) => {
     const x = k % N, y = Math.floor(k / N)
-    return x >= HEART.x && x <= HEART.x + HEART.size && y >= HEART.y && y <= HEART.y + HEART.size
+    return isHeartArea(x - 1, y - 1) || isHeartArea(x, y - 1) || isHeartArea(x - 1, y) || isHeartArea(x, y)
   }
   const queue: number[] = []
   for (const s of starts) {
@@ -147,7 +147,8 @@ function simplify(p: number[]): number[] {
 export function routeTo(x: number, y: number, size = 1, vessels?: Vessel[]): Route {
   const vs = vessels ?? (defaultVessels ??= makeVessels())
   const net = network(vs)
-  const hc = HEART.x + HEART.size / 2
+  // The drop leaves from the grid node nearest the heart's center.
+  const hx = Math.round(HEART.cx), hy = Math.round(HEART.cy)
   const tcx = x + size / 2, tcy = y + size / 2
   const corners = [[x, y], [x + size, y], [x, y + size], [x + size, y + size]] as const
   const toCorner = (nx: number, ny: number) => {
@@ -161,7 +162,7 @@ export function routeTo(x: number, y: number, size = 1, vessels?: Vessel[]): Rou
 
   // The heart itself: nothing to travel.
   if (x === HEART.x && y === HEART.y) {
-    return { points: [hc, hc], at: [0], length: 0, capillaryFrom: 0 }
+    return { points: [hx, hy], at: [0], length: 0, capillaryFrom: 0 }
   }
 
   let exit = -1, cost = Infinity
@@ -182,7 +183,7 @@ export function routeTo(x: number, y: number, size = 1, vessels?: Vessel[]): Rou
   const cap = capillary(ex, ey, c[0], c[1], x * 7919 + y * 104729)
 
   // Out of the heart: from its center straight to the vessel's start on its border.
-  const first = simplify([hc, hc, along[0]!, hc, ...along])
+  const first = simplify([hx, hy, along[0]!, hy, ...along])
   const vesselLen = lengthOf(first)
   const points = simplify([...first, ...cap, tcx, tcy])
   const at = cumulative(points)

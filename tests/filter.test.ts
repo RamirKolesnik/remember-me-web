@@ -10,7 +10,7 @@ test('the filter bar has every tag but first wave', () => {
 })
 
 test('has tag and counts', () => {
-  const near = { number: 777, x: HEART.x - 1, y: HEART.y, size: 1 }
+  const near = { number: 777, x: 486, y: 500, size: 1 }
   const far = { number: 4812, x: 400, y: 400, size: 1 }
   assert.ok(hasTag(near, 'founder', null))
   assert.ok(hasTag(near, 'lucky', null))

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatUsd, FRAME_SIZE, HEART, isOpenCell, placementError, zoneOfCell, zonePrice } from '~/shared/wall'
+import { cellsToHeart, formatUsd, FRAME_SIZE, HEART, isOpenCell, placementError, zoneOfCell, zonePrice } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
 import { nextStepText, unlockText } from '~/shared/news'
 import type { ClosedZone, Ghost } from '~/components/WallCanvas.vue'
@@ -102,14 +102,8 @@ const hot = computed(() => {
   const z = zoneNow.value
   return !!z && z.nextPriceCents !== null && z.leftAtPrice <= z.zone.capacity / 50
 })
-// Cells between the frame and the edge of the heart.
-const distance = computed(() => {
-  if (!spot.value) return 0
-  const mid = HEART.x + HEART.size / 2
-  const cx = spot.value.x + size / 2, cy = spot.value.y + size / 2
-  const d = Math.max(Math.abs(cx - mid), Math.abs(cy - mid)) - (HEART.size + size) / 2
-  return Math.max(0, Math.floor(d))
-})
+// Cells between the frame and the edge of the heart's glow.
+const distance = computed(() => spot.value ? cellsToHeart(spot.value.x, spot.value.y, size) : 0)
 const canReserve = computed(() => price.value !== null && human.value)
 
 function onPick(cell: { x: number; y: number }) {
@@ -119,7 +113,7 @@ function onPick(cell: { x: number; y: number }) {
 }
 
 function onNudge(d: { dx: number; dy: number }) {
-  const base = spot.value ?? { x: HEART.x + HEART.size, y: HEART.y }
+  const base = spot.value ?? { x: HEART.x + HEART.w + 2, y: Math.round(HEART.cy) }
   spot.value = { x: base.x + d.dx, y: base.y + d.dy }
   hover.value = null
 }

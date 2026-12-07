@@ -1,5 +1,5 @@
 import { demoCountry } from '~/shared/countries'
-import { overlapsHeart, WALL_SIZE, type FrameSize } from '~/shared/wall'
+import { cellsOf, overlapsHeart, WALL_SIZE, type FrameSize } from '~/shared/wall'
 import type { GiftState } from '~/shared/gifts'
 
 /** What a wrapped gift is called until its recipient names it. */
@@ -131,7 +131,7 @@ const state = {
 function index(frames: WallFrame[], holds: { x: number; y: number; size: number }[]) {
   const occ = new Int32Array(WALL_SIZE * WALL_SIZE)
   frames.forEach((f, i) => {
-    for (let a = 0; a < f.size; a++) for (let b = 0; b < f.size; b++) occ[(f.y + b) * WALL_SIZE + f.x + a] = i + 1
+    for (const c of cellsOf(f)) occ[c.y * WALL_SIZE + c.x] = i + 1
   })
   const held = new Uint8Array(WALL_SIZE * WALL_SIZE)
   for (const h of holds) {
@@ -152,8 +152,8 @@ function addFrames(incoming: WallFrame[]): WallFrame[] {
   const frames = [...state.frames.value, ...added]
   added.forEach((f, k) => {
     const i = frames.length - added.length + k
-    for (let a = 0; a < f.size; a++) for (let b = 0; b < f.size; b++) {
-      const c = (f.y + b) * WALL_SIZE + f.x + a
+    for (const cell of cellsOf(f)) {
+      const c = cell.y * WALL_SIZE + cell.x
       occ[c] = i + 1
       if (state.held) state.held[c] = 0
     }
@@ -221,7 +221,7 @@ export function useWall() {
     return true
   }
 
-  const cellsTaken = computed(() => state.frames.value.reduce((s, f) => s + f.size * f.size, 0))
+  const cellsTaken = computed(() => state.frames.value.reduce((s, f) => s + cellsOf(f).length, 0))
   const byId = (id: number) => state.ids.get(id) ?? null
   const byNumber = (n: number) => state.frames.value.find((f) => f.number === n) ?? null
 

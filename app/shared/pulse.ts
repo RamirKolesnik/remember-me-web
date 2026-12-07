@@ -1,7 +1,7 @@
 // A profile's pictures: the heartbeat line (one beat per frame, a fainter one
 // per gift given), the constellation of its frames on the wall, the tag
 // collection and how close it gets to the heart.
-import { HEART, tagsOf, ZONES, type Milestones, type TagId } from './wall.ts'
+import { cellsToHeart, HEART, tagsOf, ZONES, type Milestones, type TagId } from './wall.ts'
 
 /** Where a profile lives: /p/?u=<handle> (a prerendered page, so the link answers 200). */
 export function profileLink(origin: string, baseURL: string, handle: string): string {
@@ -100,13 +100,9 @@ export function ecgPaths(beats: readonly Pick<Beat, 'at' | 'kind' | 'gold'>[], w
   return { line, gold: gold.join(' '), gifts: gifts.join(' ') }
 }
 
-/** Cells between a frame and the heart (0: touching it). */
+/** Cells between a frame and the heart's glow (0: touching it). */
 export function cellsFromHeart(f: { x: number; y: number; size: number }): number {
-  const gap = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, a0 - b1 - 1, b0 - a1 - 1)
-  return Math.max(
-    gap(f.x, f.x + f.size - 1, HEART.x, HEART.x + HEART.size - 1),
-    gap(f.y, f.y + f.size - 1, HEART.y, HEART.y + HEART.size - 1),
-  )
+  return cellsToHeart(f.x, f.y, f.size)
 }
 
 export interface Constellation {
@@ -124,7 +120,7 @@ export interface Constellation {
  * margin. Never smaller than the Chambers, never larger than the wall.
  */
 export function constellationOf(frames: readonly { id: number; x: number; y: number; size: number }[], wall = 1002): Constellation {
-  const hc = HEART.x + HEART.size / 2
+  const hc = wall / 2
   let half = 50 + 6
   for (const f of frames) {
     // A fifth of room past the farthest frame, so it and its label sit inside.
@@ -136,10 +132,11 @@ export function constellationOf(frames: readonly { id: number; x: number; y: num
   const size = 2 * half
   const pct = (v: number) => Math.round(((v - x0) / size) * 10000) / 100
   const box = (min: number, max: number) => ({ left: pct(min), top: pct(min), width: pct(max + 1) - pct(min), height: pct(max + 1) - pct(min) })
+  const rect = (x: number, y: number, w: number, h: number) => ({ left: pct(x), top: pct(y), width: pct(x + w) - pct(x), height: pct(y + h) - pct(y) })
   return {
     x0, y0: x0, size,
     zones: [...ZONES].reverse().map((z) => ({ id: z.id, ...box(Math.max(z.min, x0), Math.min(z.max, x0 + size - 1)) })),
-    heart: box(HEART.x, HEART.x + HEART.size - 1),
+    heart: rect(HEART.x, HEART.y, HEART.w, HEART.h),
     points: frames.map((f) => ({ id: f.id, left: pct(f.x + f.size / 2), top: pct(f.y + f.size / 2) })),
   }
 }
