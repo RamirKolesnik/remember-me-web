@@ -6,7 +6,7 @@
 // horizontal and vertical segments. `width` is relative: 1 for a main vessel,
 // less for its branches.
 
-import { HEART, isHeartArea, WALL_SIZE } from './wall.ts'
+import { HEART, isHeartCell, WALL_SIZE } from './wall.ts'
 
 export interface Vessel {
   /** Flat list of grid nodes: x0, y0, x1, y1, ... */
@@ -27,24 +27,41 @@ const clampNode = (v: number) => Math.min(WALL_SIZE, Math.max(0, v))
 export function makeVessels(seed = 4812): Vessel[] {
   const r = rng(seed)
   const out: Vessel[] = []
-  // A node is inside the heart when all four cells around it are the heart
-  // or its glow; vessels may run along its edge but never through it.
+  // A node is inside the heart when all four cells around it are the heart's
+  // drawing. Vessels start right on the drawing's edge and cross its glow
+  // (no photos there), but never cut through the drawing.
   const inHeart = (x: number, y: number) =>
-    isHeartArea(x - 1, y - 1) && isHeartArea(x, y - 1) && isHeartArea(x - 1, y) && isHeartArea(x, y)
+    isHeartCell(x - 1, y - 1) && isHeartCell(x, y - 1) && isHeartCell(x - 1, y) && isHeartCell(x, y)
+  /** Next to the heart: no branching there, so the vessels leave it cleanly. */
+  const nearHeart = (x: number, y: number) =>
+    Math.max(x - (HEART.x + HEART.w), HEART.x - x, y - (HEART.y + HEART.h), HEART.y - y) < 8
 
   // A stair-step walk that heads towards `angle`, wandering a little, like a
-  // vessel finding its way between the photos.
-  function grow(x: number, y: number, angle: number, width: number, depth: number, budget: number) {
+  // vessel finding its way between the photos. `out` cells go straight out
+  // first, along the main direction: through the glow, away from the heart.
+  function grow(x: number, y: number, angle: number, width: number, depth: number, budget: number, outFirst = 0) {
     const pts = [x, y]
     let len = 0
     while (len < budget) {
       angle += (r() - 0.5) * 0.22
       const ax = Math.cos(angle), ay = Math.sin(angle)
-      const run = 1 + Math.floor(r() * 5)
+      let run = 1 + Math.floor(r() * 5)
+      let horizontal = r() < Math.abs(ax) / (Math.abs(ax) + Math.abs(ay))
+      if (len < outFirst) {
+        horizontal = Math.abs(ax) >= Math.abs(ay)
+        run = outFirst - len
+      }
+      const dx = horizontal ? Math.sign(ax) : 0, dy = horizontal ? 0 : Math.sign(ay)
       let nx = x, ny = y
-      if (r() < Math.abs(ax) / (Math.abs(ax) + Math.abs(ay))) nx = clampNode(x + Math.sign(ax) * run)
-      else ny = clampNode(y + Math.sign(ay) * run)
-      if (inHeart(nx, ny) || (nx === x && ny === y)) break
+      for (let k = 0; k < run; k++) {
+        const tx = clampNode(nx + dx), ty = clampNode(ny + dy)
+        if (inHeart(tx, ty) || (tx === nx && ty === ny)) break
+        nx = tx; ny = ty
+      }
+      if (nx === x && ny === y) {
+        if (len < outFirst) { outFirst = 0; continue }
+        break
+      }
       len += Math.abs(nx - x) + Math.abs(ny - y)
       x = nx; y = ny
       // Merge straight runs into one segment.
@@ -55,7 +72,7 @@ export function makeVessels(seed = 4812): Vessel[] {
         pts.push(x, y)
       }
       if (x === 0 || y === 0 || x === WALL_SIZE || y === WALL_SIZE) break
-      if (depth < 2 && r() < (depth === 0 ? 0.014 : 0.01)) {
+      if (depth < 2 && !nearHeart(x, y) && r() < (depth === 0 ? 0.014 : 0.01)) {
         const turn = (r() < 0.5 ? -1 : 1) * (0.4 + r() * 0.6)
         grow(x, y, angle + turn, width * 0.6, depth + 1, 30 + r() * (depth === 0 ? 200 : 70))
       }
@@ -63,7 +80,7 @@ export function makeVessels(seed = 4812): Vessel[] {
     if (pts.length >= 4) out.push({ points: pts, width })
   }
 
-  // Main vessels leave the heart in every direction, from the edge of its glow.
+  // Main vessels leave the heart in every direction, from the edge of its drawing.
   const MAIN = 14
   for (let i = 0; i < MAIN; i++) {
     const angle = (i / MAIN) * Math.PI * 2 + (r() - 0.5) * 0.3
@@ -73,7 +90,7 @@ export function makeVessels(seed = 4812): Vessel[] {
       x = Math.round(HEART.cx + Math.cos(angle) * t)
       y = Math.round(HEART.cy + Math.sin(angle) * t)
     }
-    grow(x, y, angle, 1, 0, WALL_SIZE * 0.75)
+    grow(x, y, angle, 1, 0, WALL_SIZE * 0.75, 3)
   }
   return out
 }

@@ -2,7 +2,7 @@
 import { CELL_PX, cellsOf, HEART, HEART_ART, HEART_COLORS, HEART_PRICE_FROM, isHeart, isHeartArea, isHeartGlow, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
 import { makeVessels } from '~/shared/vessels'
-import { easeInOut, pointAt, routeTo, routeUpTo, smoothZoom, type Route } from '~/shared/flight'
+import { easeIn, easeInOut, pointAt, routeTo, routeUpTo, smoothZoom, type Route } from '~/shared/flight'
 import { beatStep, heartbeatLabel, purchasesLastHour } from '~/shared/heartbeat'
 import { readMine } from '~/shared/mine'
 import { frameAccent } from '~/shared/tags'
@@ -275,6 +275,106 @@ function heartImages() {
   }
   heartImgs = { art, glow }
   return heartImgs
+}
+
+/**
+ * The drop of blood that falls onto the heart when a frame is bought or a gift
+ * opened: pixel art in the heart's own colours, one pixel per DROP_PX of a cell.
+ */
+const DROP_ART = [
+  '.....o.....',
+  '....o3o....',
+  '....o3o....',
+  '...o233o...',
+  '...o234o...',
+  '..o12343o..',
+  '..o12334o..',
+  '.o1223343o.',
+  '.o1223334o.',
+  'o1122333w3o',
+  'o1122333w4o',
+  'o112233w44o',
+  'o112234443o',
+  '.o1223333o.',
+  '..ooooooo..',
+]
+const DROP_COLORS: Readonly<Record<string, string>> = { ...HEART_COLORS, w: '#FFEEEE' }
+const DROP_PX = 0.75
+/** Where the drop lands: on the heart's upper body, a little above its middle. */
+const IMPACT = { x: HEART.cx, y: HEART.y + 14 }
+/** Bits of the drop thrown up on impact: (sideways, upwards) speeds. */
+const SPLASH = [[-1.4, 1.6], [-0.7, 2.2], [0.6, 2.0], [1.3, 1.5], [0, 2.6]] as const
+let dropImg: HTMLCanvasElement | null = null
+function dropImage() {
+  if (dropImg) return dropImg
+  const c = document.createElement('canvas')
+  c.width = DROP_ART[0]!.length
+  c.height = DROP_ART.length
+  const g = c.getContext('2d')!
+  DROP_ART.forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) {
+      const col = DROP_COLORS[row[i]!]
+      if (!col) continue
+      g.fillStyle = col
+      g.fillRect(i, j, 1, 1)
+    }
+  })
+  dropImg = c
+  return c
+}
+
+/**
+ * A frame just bought or a gift just opened: a glowing drop falls onto the
+ * heart, then an impulse of light runs through the heart from where it landed.
+ * Drawn over the heart.
+ */
+function drawFall(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) => number, sy: (y: number) => number) {
+  const f = flight
+  if (!f || !f.fall) return
+  const t = now - f.t0
+  if (t < f.aEnd || t >= f.beatEnd) return
+  const ix = sx(IMPACT.x), iy = sy(IMPACT.y)
+  ctx.save()
+  ctx.imageSmoothingEnabled = false
+  if (t < f.fallEnd) {
+    const k = (t - f.aEnd) / (f.fallEnd - f.aEnd)
+    const drop = dropImage()
+    // Falling, it speeds up and stretches a little.
+    const stretch = 1 + 0.25 * k * k
+    const w = (drop.width * DROP_PX * s) / Math.sqrt(stretch), h = drop.height * DROP_PX * s * stretch
+    const from = -h - 10
+    const bottom = from + (iy - from) * k * k
+    // It glows, a little more as it nears the heart.
+    ctx.shadowColor = `rgba(255, 60, 90, ${0.55 + 0.35 * k})`
+    ctx.shadowBlur = clamp(s * (1 + k), 8, 32)
+    ctx.drawImage(drop, ix - w / 2, bottom - h, w, h)
+  } else {
+    const k = (t - f.fallEnd) / (f.beatEnd - f.fallEnd)
+    // The impulse: a band of light spreads through the drawing from the impact.
+    const { art } = heartImages()
+    const r = Math.hypot(HEART.w, HEART.h) * s * 0.85 * (1 - (1 - k) ** 2)
+    const band = Math.max(2.5 * s, 18)
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(ix, iy, r + band, 0, Math.PI * 2)
+    if (r > band) ctx.arc(ix, iy, r - band, 0, Math.PI * 2)
+    ctx.clip('evenodd')
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.globalAlpha = 0.6 * (1 - k)
+    ctx.drawImage(art, sx(HEART.x), sy(HEART.y), HEART.w * s, HEART.h * s)
+    ctx.restore()
+    // A few bits of the drop splash up and fall back.
+    if (k < 0.6) {
+      const q = k / 0.6
+      const d = Math.max(s * DROP_PX, 3)
+      ctx.globalAlpha = 1 - q
+      ctx.fillStyle = HEART_COLORS[3]!
+      for (const [vx, vy] of SPLASH) {
+        ctx.fillRect(ix + vx * s * q * 3 - d / 2, iy - (vy * q - 1.6 * q * q) * s * 3 - d / 2, d, d)
+      }
+    }
+  }
+  ctx.restore()
 }
 
 /**
@@ -890,6 +990,7 @@ function draw() {
     drawHeart(ctx, hx, hy, b)
     if (owner) drawLocket(ctx, sx(LOCKET.x), sy(LOCKET.y), LOCKET.size * s, owner, owner.id === props.selectedId)
   }
+  drawFall(ctx, now, sx, sy)
   const heartLabels = heartHover || props.heartActive
   if (s >= 3 && heartLabels) {
     const label = heartTaken ? 'The heart' : `The heart · from $${HEART_PRICE_FROM.toLocaleString('en-US')}`
@@ -1086,8 +1187,13 @@ interface Flight {
   finale: Finale
   route: Route
   t0: number
-  /** Phase ends, in ms from t0: the view reaches the heart, the beat, the drop arrives. */
-  aEnd: number; beatEnd: number; bEnd: number
+  /**
+   * Phase ends, in ms from t0: the view reaches the heart, (a frame just
+   * bought or unwrapped: a drop falls onto the heart,) the beat, the drop arrives.
+   */
+  aEnd: number; fallEnd: number; beatEnd: number; bEnd: number
+  /** A drop of blood falls onto the heart first: a frame just bought or a gift just opened. */
+  fall: boolean
   zoomToHeart: ReturnType<typeof smoothZoom>
   /** Cell size at the heart and at the frame. */
   sHeart: number; sEnd: number
@@ -1099,6 +1205,9 @@ let flight: Flight | null = null
 /** After the arrival: the lit way fades, the ring spreads, the finale plays. */
 let arrival: { id: number | null; x: number; y: number; size: number; finale: Finale; route: Route; at: number } | null = null
 const ARRIVE_MS = 1800
+/** The falling drop, then the impulse it sends through the heart. */
+const FALL_MS = 900
+const IMPULSE_MS = 700
 const FINALE_MS = { select: 0, birth: 1000, unwrap: 1100 }
 
 function flyTo(target: { id?: number | null; x: number; y: number; size: number }, finale: Finale = 'select'): Promise<boolean> {
@@ -1118,7 +1227,9 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
   const sHeart = Math.min(heartFitPx(), sEnd)
   const zoomToHeart = smoothZoom({ x: cx, y: cy, w: width / s }, { x: HEART.cx, y: HEART.cy, w: width / sHeart })
   const aEnd = clamp(450 + zoomToHeart.S * 260, 500, 1400)
-  const beatEnd = aEnd + 450
+  const fall = finale !== 'select'
+  const fallEnd = fall ? aEnd + FALL_MS : aEnd
+  const beatEnd = fall ? fallEnd + IMPULSE_MS : aEnd + 450
   const bEnd = beatEnd + (route.length ? clamp(1500 + route.length * 2.2, 1800, 3200) : 0)
   // Half way, zoom out enough to see a good part of a long way.
   const chord = Math.hypot(tx - HEART.cx, ty - HEART.cy)
@@ -1127,7 +1238,7 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
   return new Promise((resolve) => {
     flight = {
       id: target.id ?? null, x: target.x, y: target.y, size: target.size, finale, route,
-      t0: performance.now(), aEnd, beatEnd, bEnd, zoomToHeart, sHeart, sEnd, dip,
+      t0: performance.now(), aEnd, fallEnd, beatEnd, bEnd, fall, zoomToHeart, sHeart, sEnd, dip,
       done: resolve,
     }
     window.addEventListener('keydown', onFlightKey, true)
@@ -1175,9 +1286,10 @@ function stepFlight(now: number) {
     cx = v.x; cy = v.y; s = width / v.w
   } else if (t < f.beatEnd) {
     cx = HEART.cx; cy = HEART.cy; s = f.sHeart
-    if (lastBeat < f.t0 + f.aEnd - 1) lastBeat = f.t0 + f.aEnd
+    // The heart beats as the view arrives, or when the drop lands on it.
+    if (t >= f.fallEnd && lastBeat < f.t0 + f.fallEnd - 1) lastBeat = f.t0 + f.fallEnd
   } else if (t < f.bEnd) {
-    const e = easeInOut((t - f.beatEnd) / (f.bEnd - f.beatEnd))
+    const e = easeIn((t - f.beatEnd) / (f.bEnd - f.beatEnd))
     s = Math.exp(Math.log(f.sHeart) + (Math.log(f.sEnd) - Math.log(f.sHeart)) * e - f.dip * Math.sin(Math.PI * e))
     // The view follows the drop, smoothed over the stair steps.
     const l = e * f.route.length
@@ -1224,9 +1336,10 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
   let l = 0, fade = 1, dropR = 0
   if (f) {
     const t = now - f.t0
-    if (t >= f.beatEnd) l = easeInOut(Math.min(1, (t - f.beatEnd) / Math.max(1, f.bEnd - f.beatEnd))) * route.length
-    // The drop swells out of the heart on its beat.
-    dropR = t < f.aEnd ? 0 : Math.min(1, (t - f.aEnd) / (f.beatEnd - f.aEnd))
+    if (t >= f.beatEnd) l = easeIn(Math.min(1, (t - f.beatEnd) / Math.max(1, f.bEnd - f.beatEnd))) * route.length
+    // The drop swells out of the heart on its beat (after a falling drop's impulse).
+    const swell = f.fall ? f.fallEnd + (f.beatEnd - f.fallEnd) * 0.45 : f.aEnd
+    dropR = t < swell ? 0 : Math.min(1, (t - swell) / (f.beatEnd - swell))
   } else {
     l = route.length
     fade = 1 - (now - a!.at) / ARRIVE_MS

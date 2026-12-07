@@ -272,3 +272,6 @@ export function smoothZoom(from: { x: number; y: number; w: number }, to: { x: n
 }
 
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+
+/** Starts slow and speeds up to the end: the drop gathering pace along the vessels. */
+export const easeIn = (t: number) => t * t
