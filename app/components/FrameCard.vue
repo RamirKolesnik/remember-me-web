@@ -263,7 +263,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 .card__meta { font-size: 12px; color: var(--muted); }
-.card__num { font-size: 16px; color: var(--amber-ink); }
+.card__num { font-size: 15px; color: var(--amber-ink); white-space: nowrap; }
 .card__profile {
   display: flex;
   align-items: center;
@@ -361,7 +361,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 /* 2. Lucky numbers: the number, big and shining. */
 .card__lucky {
   font-family: var(--font-pixel);
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 800;
   letter-spacing: 0;
   white-space: nowrap;
