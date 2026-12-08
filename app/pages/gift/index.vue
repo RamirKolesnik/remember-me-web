@@ -209,7 +209,8 @@ const initials = computed(() => name.value.trim().split(/\s+/).map((w) => w[0] ?
               <span v-else-if="photoState === 'checking'" class="pill pill--wait" role="status">Checking…</span>
               <span v-else-if="photoState === 'error'" class="pill pill--danger" role="alert">{{ photoError }}</span>
               <span class="field__hint">Square crop, JPG, PNG or WebP. Checked the moment you upload.</span>
-              <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" class="photo__input" @change="onPhoto">
+              <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" class="photo__input sr-only" @change="onPhoto">
+              <label for="photo" class="btn btn--ghost photo__pick"><UiIcon icon="plus" :size="12" />{{ photoState === 'ok' ? 'Change photo' : 'Choose a photo' }}</label>
             </div>
           </div>
           <span v-if="touched && photoState !== 'ok'" class="field__error">Add a photo to open the gift.</span>
@@ -254,7 +255,7 @@ const initials = computed(() => name.value.trim().split(/\s+/).map((w) => w[0] ?
   align-items: flex-start;
   gap: 20px;
 }
-h1 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 32px; }
+h1 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: clamp(26px, 8vw, 32px); }
 .muted { margin: 0; color: var(--muted); line-height: 1.5; }
 .form { width: 100%; display: flex; flex-direction: column; gap: 24px; }
 .hero { display: flex; gap: 20px; align-items: flex-start; }
@@ -289,7 +290,8 @@ h1 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
 }
 .photo__preview img { width: 100%; height: 100%; object-fit: cover; }
 .photo__side { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; flex: 1; min-width: 200px; }
-.photo__input { font-size: 13px; color: var(--muted); max-width: 100%; }
+.photo__pick { min-height: 40px; padding: 0 14px; font-size: 14px; cursor: pointer; }
+.photo__input:focus-visible + .photo__pick { box-shadow: inset 0 0 0 2px var(--accent); }
 .captcha {
   display: flex;
   align-items: center;
