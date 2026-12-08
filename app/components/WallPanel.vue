@@ -5,6 +5,9 @@
 // live feed keeps listening.
 export type PanelTab = 'live' | 'countries' | 'communities' | 'prices'
 
+// Two roots (the phone's scrim and the panel): the page's class goes on the panel.
+defineOptions({ inheritAttrs: false })
+
 const props = defineProps<{ tab: PanelTab | null; mobile: boolean }>()
 const emit = defineEmits<{ 'update:tab': [tab: PanelTab | null] }>()
 
@@ -19,7 +22,7 @@ const label = computed(() => TABS.find((t) => t.id === props.tab)?.label ?? 'The
 
 <template>
   <div v-if="mobile && tab" class="wp-scrim" aria-hidden="true" @click="emit('update:tab', null)" />
-  <section v-show="tab" class="wp" :class="mobile ? 'sheet wp--sheet' : 'surface wp--side'" :aria-label="label">
+  <section v-show="tab" v-bind="$attrs" class="wp" :class="mobile ? 'sheet wp--sheet' : 'surface wp--side'" :aria-label="label">
     <span v-if="mobile" class="sheet__grip" aria-hidden="true" />
     <div class="wp__head">
       <div class="seg wp__tabs" role="tablist" aria-label="The wall">
