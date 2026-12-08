@@ -32,9 +32,49 @@
   --danger: #FF8A8A;
   --danger-soft: rgba(255, 90, 90, 0.14);
   --radius: 10px;
+
+  /* Design scale (redesign, 08.12.2026). New and reworked components use
+     these instead of raw numbers; see the primitives below. */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 18px;
+  --r-sheet: 24px;
+  --r-pill: 999px;
+  /* The smallest thing a finger can hit. */
+  --tap: 44px;
+  /* Space between the floating UI and the screen edge (12px on phones). */
+  --gap-edge: 16px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-base: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  /* Floating UI over the wall, back to front. */
+  --z-ui: 3;
+  --z-overlay: 4;
+  --z-sheet: 5;
+  --glass: rgba(22, 13, 17, 0.86);
+  --glass-blur: 12px;
+  --sheet: #160D11;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 0.15s;
+  --dur: 0.22s;
   --font: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Space Grotesk', Inter, system-ui, sans-serif;
   color-scheme: dark;
+}
+@media (max-width: 720px) {
+  :root { --gap-edge: 12px; }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -122,6 +162,156 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   color: var(--ink);
+}
+
+/* ── Primitives (redesign) ──────────────────────────────────────────────
+   One pattern for everything that floats over the wall: a glass surface,
+   44px icon buttons, colour chips, segmented tabs, a bottom sheet on phones.
+   Components compose these classes and keep only their layout scoped. */
+
+/* A floating surface over the wall: panels, toolbars, the search pill, toasts. */
+.surface {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+  color: var(--ink);
+}
+
+/* A square icon-only button. Give it aria-label; aria-pressed="true" or
+   aria-current marks the one that is on. */
+.icon-btn {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink-2);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+.icon-btn:hover { background: var(--line-soft); color: var(--ink); }
+.icon-btn[aria-pressed='true'], .icon-btn[aria-current='true'] { background: var(--accent-soft); color: var(--accent-ink); }
+.icon-btn:focus-visible, .chip:focus-visible, .seg__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A small live dot on an icon button (new frames, unread). */
+.icon-btn__dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--heart);
+  box-shadow: 0 0 0 3px var(--glass);
+}
+
+/* A stack of icon buttons on one surface: the side rail, the zoom group. */
+.toolbar {
+  display: flex;
+  gap: var(--s-1);
+  padding: var(--s-1);
+}
+.toolbar--col { flex-direction: column; }
+.toolbar__sep { height: 1px; margin: 2px 6px; background: var(--line); }
+
+/* A rounded chip in a colour: tags, filters, zones. Set --c on it.
+   aria-pressed="true" fills it; aria-disabled dims it. */
+.chip {
+  --c: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--c) 13%, transparent);
+  color: var(--c);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.chip:hover { background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--c); }
+.chip[aria-pressed='true'] { border-color: color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 24%, transparent); }
+.chip[aria-disabled='true'] { --c: #8A7A82; background: var(--line-soft); cursor: default; }
+.chip--sm { min-height: 24px; padding: 0 8px; font-size: var(--fs-sm); }
+.chip--lg { min-height: 40px; padding: 0 14px; font-size: var(--fs-base); }
+
+/* Segmented tabs: Live · Countries · Communities · Prices. */
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-md);
+  background: var(--line-soft);
+}
+.seg__tab {
+  flex: 1;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  cursor: pointer;
+}
+.seg__tab:hover { color: var(--ink); }
+.seg__tab[aria-selected='true'] { background: rgba(255, 255, 255, 0.11); color: var(--ink); font-weight: 500; }
+
+/* A keyboard key: ⌘K, Esc. */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xs);
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+
+/* A small uppercase heading over a group in a panel. */
+.overline {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Phones: a sheet from the bottom edge, with a grip. */
+.sheet {
+  background: var(--sheet);
+  border-top: 1px solid var(--line);
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.5);
+  padding: var(--s-2) var(--s-4) max(var(--s-5), env(safe-area-inset-bottom));
+  color: var(--ink);
+}
+.sheet__grip {
+  display: block;
+  width: 40px;
+  height: 5px;
+  margin: 0 auto var(--s-3);
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-btn { transition: none; }
 }
 
 /* Special frame cards (FrameCard.vue): a gold rim that runs round the

@@ -104,7 +104,7 @@ const arrow = computed(() => (props.edge === 'right') !== hidden.value ? 'M9 6l6
     <!-- The tab only slides in; it leaves at once, so it is not measured with the panel. -->
     <Transition name="ww-tab" @leave="(_el: Element, done: () => void) => done()">
       <button v-show="tabShown" ref="tabEl" type="button" class="ww__tab panel" :aria-label="`Show ${label}`" :title="label" @click="show">
-        <WidgetIcon :icon="icon" :size="18" />
+        <UiIcon :icon="icon" :size="18" />
       </button>
     </Transition>
   </div>
@@ -117,7 +117,7 @@ const arrow = computed(() => (props.edge === 'right') !== hidden.value ? 'M9 6l6
       :aria-expanded="false"
       @click="toggle"
     >
-      <WidgetIcon :icon="icon" />
+      <UiIcon :icon="icon" />
       <span v-if="badge" class="ww-m__badge">+{{ badge }}</span>
     </button>
     <section v-show="isOpen" class="ww-m__sheet panel" :aria-label="label">
