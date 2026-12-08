@@ -6,7 +6,7 @@ import { unlockText } from '~/shared/news'
 import { tierOf } from '~/shared/tiers'
 import { countryName } from '~/shared/countries'
 import { readMine } from '~/shared/mine'
-import { hasTag, SPOTLIGHT_COLOR, tagCounts } from '~/shared/tags'
+import { hasTag, SPOTLIGHT_COLOR, TAG_STYLE, tagCounts } from '~/shared/tags'
 import type { TagId } from '~/shared/wall'
 import type { PanelTab } from '~/components/WallPanel.vue'
 
@@ -192,9 +192,23 @@ function applyFilter(id: TagId | null) {
     onSelect(null)
   }
 }
-const litCountry = computed(() => countryFilter.value
-  ? { code: countryFilter.value, name: countryName(countryFilter.value), count: filtered.value.length }
-  : null)
+// Find (⌘K or the search in the header): frames, tags, countries, communities.
+const findOpen = ref(false)
+const shortcut = ref('Ctrl K')
+onMounted(() => { if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) shortcut.value = '⌘K' })
+watch(findOpen, (o) => { if (o) { panel.value = null; toast.value = null } })
+/** The pill under the header: what is lit up right now. */
+const litLabel = computed(() => {
+  if (myFilter.value) return { icon: '●', flag: null, label: 'My frames', count: filtered.value.length }
+  if (filter.value) return { icon: TAG_STYLE[filter.value].icon, flag: null, label: TAG_STYLE[filter.value].plural, count: filtered.value.length }
+  if (countryFilter.value) return { icon: undefined, flag: countryFilter.value, label: countryName(countryFilter.value), count: filtered.value.length }
+  return null
+})
+function clearLit() {
+  filter.value = null
+  countryFilter.value = null
+  myFilter.value = false
+}
 function applyCountry(code: string | null) {
   countryFilter.value = code
   if (code) {
@@ -206,6 +220,8 @@ function applyCountry(code: string | null) {
   }
 }
 function onKey(e: KeyboardEvent) {
+  // Find handles its own keys (Esc there closes Find, not the filter).
+  if (findOpen.value || e.defaultPrevented) return
   if (e.key === 'Escape' && communityOpen.value) {
     closeCommunity()
     return
@@ -480,13 +496,42 @@ async function onReport(frame: WallFrame) {
 
       <SiteHeader wall class="ui">
         <template #center>
-          <WallSearch :preview="byNumber" :find="goToNumber" />
+          <button type="button" class="find-pill px-box" aria-haspopup="dialog" @click="findOpen = true">
+            <UiIcon icon="search" :size="12" />
+            <span class="find-pill__text">Find a heartbeat, country, tag…</span>
+            <kbd class="kbd find-pill__kbd">{{ shortcut }}</kbd>
+          </button>
         </template>
       </SiteHeader>
 
       <WallStatus />
 
-      <TagFilterBar class="tagbar ui" :active="filter" :counts="counts" :country="litCountry" :mine="myFrames.length" :mine-on="myFilter" @pick="applyFilter" @clear-country="applyCountry(null)" @mine="applyMine" />
+      <FindPalette
+        v-model:open="findOpen"
+        :mobile="mobile"
+        :counts="counts"
+        :mine="myFrames.length"
+        :active-tag="filter"
+        :active-country="countryFilter"
+        :mine-on="myFilter"
+        :preview="byNumber"
+        :find="goToNumber"
+        @tag="applyFilter"
+        @mine="applyMine"
+        @country="applyCountry"
+        @community="flyToCommunity"
+      />
+
+      <!-- What is lit up on the wall, with a cross to clear it. -->
+      <FilterPill
+        v-if="litLabel"
+        class="lit ui"
+        :icon="litLabel.icon"
+        :flag="litLabel.flag"
+        :label="litLabel.label"
+        :count="litLabel.count"
+        @clear="clearLit"
+      />
 
       <!-- Wide screens: the panel buttons on a rail by the right edge. -->
       <nav v-if="!mobile" class="rail surface toolbar toolbar--col ui" aria-label="Wall panels">
@@ -577,7 +622,7 @@ async function onReport(frame: WallFrame) {
 .page--moving .ui { opacity: 0.12; }
 .page--moving .ui:hover, .page--moving .ui:focus-within { opacity: 1; }
 
-.stage :deep(.status) { top: var(--top); }
+.stage :deep(.status) { top: calc(var(--top) + 52px); }
 
 .rail {
   position: absolute;
@@ -613,14 +658,30 @@ async function onReport(frame: WallFrame) {
   bottom: var(--gap-edge);
   z-index: var(--z-ui);
 }
-/* The tag filter (until it moves into the search): bottom center, clear of the toast. */
-.tagbar {
+/* The search in the header: a pixel box that opens Find. */
+.find-pill {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  height: var(--tap);
+  padding: 0 var(--s-3) 0 var(--s-4);
+  color: var(--muted);
+  font-size: var(--fs-base);
+  text-align: left;
+  cursor: pointer;
+  filter: var(--px-shadow);
+}
+.find-pill:hover { --px-line: var(--line-strong); color: var(--ink-2); }
+.find-pill:focus-visible { outline: none; --px-line: var(--accent); }
+.find-pill__text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* What is lit up: under the header, in the middle. */
+.lit {
   position: absolute;
-  bottom: var(--gap-edge);
+  top: var(--top);
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100% - 2 * 470px);
-  z-index: 1;
+  z-index: var(--z-ui);
 }
 .selected {
   position: absolute;
@@ -652,17 +713,12 @@ async function onReport(frame: WallFrame) {
   .ui, .fade-enter-active, .fade-leave-active, .toast-enter-active, .toast-leave-active { transition: none; }
 }
 
-@media (max-width: 1100px) {
-  .tagbar { max-width: calc(100% - 2 * var(--gap-edge) - 2 * var(--rail)); bottom: calc(var(--gap-edge) + 72px); }
-}
 @media (max-width: 960px) {
   .stage { --top: 120px; }
 }
 @media (max-width: 720px) {
   .stage { --top: 112px; --dock: 72px; }
-  /* Under the header and the price row; scrolls sideways. */
-  .tagbar { top: var(--top); bottom: auto; left: var(--gap-edge); right: var(--gap-edge); transform: none; max-width: none; }
-  .stage :deep(.status) { top: calc(var(--top) + 52px); }
+  .find-pill__kbd { display: none; }
   .dock {
     position: absolute;
     left: var(--gap-edge);
