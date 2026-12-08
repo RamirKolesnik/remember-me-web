@@ -189,11 +189,11 @@ const still = () => prefersStill || !props.effects
 /** No glow, no pulses, no lit new frames: the effects switch is off. */
 const calm = () => !props.effects
 
-// The living wall: a warm graphite body (08.12.2026, was near-black), blood in the seams between the photos, vessels
+// The living wall: a dark body, blood in the seams between the photos, vessels
 // running out from the heart and a pulse on every new frame.
 const COLORS = {
-  outside: '#1C1719',
-  wall: '#2A2326',
+  outside: '#07050A',
+  wall: '#140B0F',
   heart: '#E0344B',
   fresh: '#FFE2DC',
 }
@@ -719,7 +719,7 @@ function draw() {
     ctx.save()
     ctx.lineWidth = seam
     gridPath(ctx, sx, sy, x0, x1, y0, y1)
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)'
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)'
     ctx.stroke()
     ctx.restore()
   }
@@ -1879,7 +1879,7 @@ watch(
 <style scoped>
 .wall {
   position: relative;
-  background: #1C1719;
+  background: #07050A;
   width: 100%;
   height: 100%;
   overflow: hidden;
