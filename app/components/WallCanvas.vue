@@ -167,6 +167,7 @@ function drawGiftBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
  */
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   const a = Math.min(r, w / 2, h / 2)
+  if (a <= 0) { ctx.beginPath(); ctx.rect(x, y, w, h); return }
   const b = a >= 4 ? a / 2 : a
   const x1 = x + w, y1 = y + h
   ctx.beginPath()
@@ -435,14 +436,16 @@ function drawLocket(ctx: CanvasRenderingContext2D, x: number, y: number, size: n
     ctx.shadowColor = 'rgba(255, 200, 100, 0.7)'
     ctx.shadowBlur = clamp(size * 0.12, 4, 24)
   }
-  roundRectPath(ctx, x, y, size, size, Math.min(8, size * 0.08))
+  ctx.beginPath()
+  ctx.rect(x, y, size, size)
   ctx.fillStyle = MINE_COLOR
   ctx.fill()
   ctx.restore()
   const ix = x + pad, iy = y + pad, is = size - pad * 2
   const img = owner.photoUrl && is >= 4 ? photo(owner.photoUrl) : null
   ctx.save()
-  roundRectPath(ctx, ix, iy, is, is, Math.min(6, is * 0.06))
+  ctx.beginPath()
+  ctx.rect(ix, iy, is, is)
   ctx.clip()
   ctx.fillStyle = owner.color
   ctx.fillRect(ix, iy, is, is)
@@ -862,7 +865,8 @@ function draw() {
     ctx.globalAlpha = spot && !spot.ids.has(f.id) ? 0.15 : 1
     const px = sx(f.x), py = sy(f.y), size = f.size * s
     const fx = px + inset, fy = py + inset, fs = size - inset * 2
-    const rr = Math.min(3, size / 8)
+    // Frames are square cells, like the wall's pixels: no rounded or stepped corners.
+    const rr = 0
     // The frame a flight is heading to may wait for its finale.
     const fin = (flight || arrival) ? finaleState(f.id, now) : null
     if (fin?.hide) continue
@@ -958,7 +962,7 @@ function draw() {
       if (q.x + q.size < x0 || q.x > x1 || q.y + q.size < y0 || q.y > y1) continue
       const px = sx(q.x), py = sy(q.y), size = q.size * s
       if (size >= 6) {
-        roundRectPath(ctx, px - 1, py - 1, size + 2, size + 2, Math.min(4, size / 6))
+        roundRectPath(ctx, px - 1, py - 1, size + 2, size + 2, 0)
         ctx.stroke()
       } else {
         const d = 4
@@ -1013,7 +1017,7 @@ function draw() {
     ctx.shadowBlur = 14
     ctx.strokeStyle = COLORS.fresh
     ctx.lineWidth = 2.5
-    roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 4)
+    roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 0)
     ctx.stroke()
     ctx.restore()
     if (f.number !== null && s >= 10) {
@@ -1094,7 +1098,7 @@ function draw() {
     ctx.shadowBlur = 16
     ctx.strokeStyle = MINE_COLOR
     ctx.lineWidth = 3
-    roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 4)
+    roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 0)
     ctx.stroke()
     ctx.restore()
     if (s >= 10 && f.number !== null) {
@@ -1474,7 +1478,7 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
   ctx.shadowBlur = 16
   ctx.strokeStyle = `rgba(255, 226, 220, ${fade})`
   ctx.lineWidth = 2.5
-  roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 4)
+  roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 0)
   ctx.stroke()
   ctx.restore()
 
@@ -1487,7 +1491,7 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
     ctx.shadowBlur = 30 * (1 - k)
     ctx.fillStyle = '#FFF4E6'
     const g = size * (1 - 0.4 * k)
-    roundRectPath(ctx, fcx - g / 2, fcy - g / 2, g, g, Math.min(4, g / 6))
+    roundRectPath(ctx, fcx - g / 2, fcy - g / 2, g, g, 0)
     ctx.fill()
     ctx.restore()
   } else if (a.finale === 'unwrap' && k < 1) {
