@@ -126,7 +126,7 @@ const groupLine = computed(() => {
 
 <template>
   <section
-    class="card"
+    class="card px-box"
     :class="{
       'card--heart': heart,
       'card--founder': founder,
@@ -136,8 +136,8 @@ const groupLine = computed(() => {
     :style="{ '--zone': accent, '--glow': `${glow.mix}%`, '--glow-k': glow.k, '--beat': beat }"
     :aria-label="`Frame of ${frame.name}`"
   >
-    <button type="button" class="card__close btn btn--ghost btn--icon" aria-label="Close" @click="emit('close')">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    <button type="button" class="card__close icon-btn" aria-label="Close" @click="emit('close')">
+      <UiIcon icon="close" />
     </button>
     <p v-if="mine" class="card__you">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.1 4.3 2.4h2c.7-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" /></svg>
@@ -158,26 +158,25 @@ const groupLine = computed(() => {
           {{ countryName(frame.country) }}
         </span>
         <span v-if="lucky" class="card__lucky">{{ numberText }}</span>
-        <span class="card__meta">
-          <template v-if="numberText && !lucky">{{ numberText }} · </template>{{ frame.placedAt }}
-        </span>
+        <span v-if="numberText && !lucky" class="card__num num">{{ numberText }}</span>
+        <span class="card__meta">{{ frame.placedAt }}</span>
       </div>
     </div>
-    <NuxtLink v-if="profile" class="card__profile" :to="profileRoute(profile.handle)">
+    <NuxtLink v-if="profile" class="card__profile px-box" :to="profileRoute(profile.handle)">
       <svg class="card__pulse" width="44" height="20" viewBox="0 0 44 20" aria-hidden="true"><path d="M0,12 L8,12 L11,15 L14,2 L17,18 L20,12 L26,12 L28,14 L30,4 L32,16 L34,12 L44,12" /></svg>
       <span class="card__prof">
         <b>@{{ profile.handle }}</b>
         <span>{{ profile.frames }} {{ profile.frames === 1 ? 'heartbeat' : 'heartbeats' }}<template v-if="profile.giftsGiven"> · {{ profile.giftsGiven }} {{ profile.giftsGiven === 1 ? 'gift' : 'gifts' }} given</template></span>
       </span>
-      <span class="card__go">Profile<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></span>
+      <span class="card__go">Profile<UiIcon icon="chevron" :size="12" /></span>
     </NuxtLink>
-    <button v-if="community" type="button" class="card__comm" @click="emit('community', community.id)">
-      <svg class="card__comm-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
+    <button v-if="community" type="button" class="card__comm px-box" @click="emit('community', community.id)">
+      <UiIcon icon="people" class="card__comm-icon" />
       <span class="card__comm-text">
         <b>{{ community.name }}</b>
         <span>{{ isHead ? 'Head of the community' : `Head: ${community.head.name}` }} · {{ community.members.toLocaleString('en-US') }} members</span>
       </span>
-      <span class="card__comm-go">Community<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></span>
+      <span class="card__comm-go">Community<UiIcon icon="chevron" :size="12" /></span>
     </button>
     <NuxtLink v-else-if="groupLine?.ready" class="card__grow card__grow--ready" :to="{ path: '/me', hash: `#community-${frame.id}` }">{{ groupLine.text }}</NuxtLink>
     <p v-else-if="groupLine" class="card__grow">{{ groupLine.text }}</p>
@@ -185,7 +184,7 @@ const groupLine = computed(() => {
     <p v-if="frame.note" class="card__note">{{ frame.note }}</p>
     <div class="card__actions">
       <button type="button" class="act" @click="share">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13" /></svg>
+        <UiIcon icon="share" :size="12" />
         Share
       </button>
       <button v-if="mine && api.live && !heart" type="button" class="act" :disabled="downloading" @click="downloadStory">
@@ -193,7 +192,7 @@ const groupLine = computed(() => {
         {{ downloading ? 'Preparing…' : 'Story card' }}
       </button>
       <button type="button" class="act act--main" @click="nearby">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        <UiIcon icon="plus" :size="12" />
         Claim a spot nearby
       </button>
     </div>
@@ -226,18 +225,14 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   position: relative;
   width: 320px;
   max-width: 100%;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--zone) 16%, transparent), transparent 140px),
-    var(--panel);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border: 1.5px solid color-mix(in srgb, var(--zone) 70%, transparent);
-  border-radius: 14px;
+  --px-bg: linear-gradient(180deg, color-mix(in srgb, var(--zone) 16%, transparent), transparent 140px),
+    #160D11;
+  --px-line: color-mix(in srgb, var(--zone) 70%, #160D11);
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  box-shadow: var(--shadow), 0 0 calc(16px + 24px * var(--glow-k, 0)) color-mix(in srgb, var(--zone) var(--glow), transparent);
+  filter: var(--px-shadow) drop-shadow(0 0 calc(8px + 14px * var(--glow-k, 0)) color-mix(in srgb, var(--zone) var(--glow), transparent));
 }
 .card__close { position: absolute; top: 8px; right: 8px; border: 0; z-index: 1; }
 .card__top { display: flex; gap: 14px; align-items: center; padding-right: 40px; }
@@ -245,7 +240,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 .card__avatar {
   width: 88px;
   height: 88px;
-  border-radius: 10px;
+  border-radius: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -253,8 +248,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   font-size: 30px;
   font-weight: 600;
   overflow: hidden;
-  outline: 2px solid var(--zone);
-  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #160D11, 0 0 0 4px var(--zone);
 }
 .card__avatar img { width: 100%; height: 100%; object-fit: cover; }
 .card__who { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -264,25 +258,25 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   width: 20px;
   height: 15px;
   line-height: 1;
-  border-radius: 2px;
+  border-radius: 0;
   flex: none;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 .card__meta { font-size: 12px; color: var(--muted); }
+.card__num { font-size: 16px; color: var(--amber-ink); }
 .card__profile {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 48px;
   padding: 6px 12px;
-  border-radius: 10px;
-  background: var(--amber-soft);
-  border: 1px solid color-mix(in srgb, var(--amber-ink) 30%, transparent);
+  --px-line: color-mix(in srgb, var(--amber-ink) 40%, #160D11);
+  --px-bg: color-mix(in srgb, var(--amber) 12%, #160D11);
   color: var(--ink);
   text-decoration: none;
   transition: background 0.15s;
 }
-.card__profile:hover { color: var(--ink); background: color-mix(in srgb, var(--amber) 22%, transparent); }
+.card__profile:hover { color: var(--ink); --px-bg: color-mix(in srgb, var(--amber) 22%, #160D11); }
 .card__pulse { flex: none; }
 .card__pulse path { fill: none; stroke: var(--amber-ink); stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .card__prof { display: flex; flex-direction: column; min-width: 0; flex: 1; }
@@ -297,16 +291,15 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   gap: 10px;
   min-height: 48px;
   padding: 6px 12px;
-  border-radius: 10px;
-  background: var(--community-soft);
-  border: 1px solid color-mix(in srgb, var(--community) 40%, transparent);
+  --px-line: color-mix(in srgb, var(--community) 50%, #160D11);
+  --px-bg: color-mix(in srgb, var(--community) 12%, #160D11);
   color: var(--ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
   transition: background 0.15s;
 }
-.card__comm:hover { background: color-mix(in srgb, var(--community) 22%, transparent); }
+.card__comm:hover { --px-bg: color-mix(in srgb, var(--community) 22%, #160D11); }
 .card__comm-icon { flex: none; color: var(--community); }
 .card__comm-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .card__comm-text b { font-size: 14px; color: var(--community); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -316,47 +309,37 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 .card__grow {
   margin: 0;
   padding: 8px 12px;
-  border-radius: 10px;
-  border: 1px dashed color-mix(in srgb, var(--community) 45%, transparent);
+  border: 0;
+  clip-path: var(--px-soft);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--community) 35%, transparent);
   font-size: 12px;
   line-height: 1.45;
   color: var(--ink-2);
 }
-.card__grow--ready { border-style: solid; background: var(--community-soft); color: var(--community); font-weight: 600; text-decoration: none; }
+.card__grow--ready { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--community) 60%, transparent); background: var(--community-soft); color: var(--community); font-weight: 600; text-decoration: none; }
 .card__grow--ready:hover { color: var(--community); background: color-mix(in srgb, var(--community) 22%, transparent); }
 
 /* 1. Founder: the Founder tag's look on the whole card (its red, softly
    filled), with a sheen that runs slowly round the rim. */
 .card--founder {
   --founder: #FF3B52;
-  border-color: transparent;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--founder) 14%, transparent), transparent 140px),
-    var(--panel);
-  box-shadow: var(--shadow), 0 0 calc(16px + 24px * var(--glow-k, 0)) color-mix(in srgb, var(--founder) var(--glow), transparent);
+  --px-bg: linear-gradient(180deg, color-mix(in srgb, var(--founder) 14%, transparent), transparent 140px), #160D11;
+  filter: var(--px-shadow) drop-shadow(0 0 calc(8px + 14px * var(--glow-k, 0)) color-mix(in srgb, var(--founder) var(--glow), transparent));
 }
+/* The rim is the pixel box's border layer: the sheen runs round the steps. */
 .card--founder::before {
-  content: '';
-  position: absolute;
-  inset: -1.5px;
-  padding: 1.5px;
-  border-radius: inherit;
   background: conic-gradient(
     from var(--spin),
-    color-mix(in srgb, var(--founder) 35%, transparent) 0deg,
-    color-mix(in srgb, var(--founder) 35%, transparent) 250deg,
+    color-mix(in srgb, var(--founder) 35%, #160D11) 0deg,
+    color-mix(in srgb, var(--founder) 35%, #160D11) 250deg,
     var(--founder) 300deg,
     #FFB3BD 320deg,
     var(--founder) 340deg,
-    color-mix(in srgb, var(--founder) 35%, transparent) 360deg
+    color-mix(in srgb, var(--founder) 35%, #160D11) 360deg
   );
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   animation: rm-spin 5s linear infinite;
-  pointer-events: none;
 }
-.card--founder .card__avatar { outline-color: color-mix(in srgb, var(--founder) 70%, transparent); }
+.card--founder .card__avatar { box-shadow: 0 0 0 2px #160D11, 0 0 0 4px color-mix(in srgb, var(--founder) 70%, transparent); }
 /* The star, as on the tag: red on a soft red pill. */
 .card__star {
   position: absolute;
@@ -367,8 +350,9 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid color-mix(in srgb, #FF3B52 35%, transparent);
-  border-radius: 50%;
+  border: 0;
+  clip-path: var(--px-small);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, #FF3B52 45%, transparent);
   background: color-mix(in srgb, #FF3B52 22%, var(--paper));
   color: #FF3B52;
   font-size: 11px;
@@ -376,10 +360,10 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 
 /* 2. Lucky numbers: the number, big and shining. */
 .card__lucky {
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-family: var(--font-pixel);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
   background: linear-gradient(100deg, #C98A1E 0%, var(--gold) 30%, #FFF8E1 45%, var(--gold) 60%, #C98A1E 100%) 0 0 / 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -390,22 +374,26 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 /* 3. Heart neighbours: the rim beats with the heart. */
 .card--neighbour { animation: card-beat var(--beat, 6s) ease-out infinite; }
 @keyframes card-beat {
-  0%, 30%, 100% { box-shadow: var(--shadow), 0 0 20px color-mix(in srgb, var(--heart) 25%, transparent); }
-  6% { box-shadow: var(--shadow), 0 0 0 2px var(--heart), 0 0 36px color-mix(in srgb, var(--heart) 70%, transparent); }
-  13% { box-shadow: var(--shadow), 0 0 22px color-mix(in srgb, var(--heart) 30%, transparent); }
-  19% { box-shadow: var(--shadow), 0 0 0 1px var(--heart), 0 0 30px color-mix(in srgb, var(--heart) 55%, transparent); }
+  0%, 30%, 100% { filter: var(--px-shadow) drop-shadow(0 0 8px color-mix(in srgb, var(--heart) 25%, transparent)); }
+  6% { filter: var(--px-shadow) drop-shadow(0 0 18px color-mix(in srgb, var(--heart) 75%, transparent)); }
+  13% { filter: var(--px-shadow) drop-shadow(0 0 10px color-mix(in srgb, var(--heart) 30%, transparent)); }
+  19% { filter: var(--px-shadow) drop-shadow(0 0 15px color-mix(in srgb, var(--heart) 55%, transparent)); }
 }
+.card--neighbour { --px-line: var(--heart); }
 
 /* 4. The heart's owner: fire flows through the card, like the heart on the wall. */
 .card--heart {
-  border-color: rgba(255, 181, 71, 0.8);
+  --px-line: rgba(255, 181, 71, 0.9);
+  filter: var(--px-shadow) drop-shadow(0 0 18px rgba(255, 90, 60, 0.55));
+}
+/* The fire flows in the pixel box's fill layer. */
+.card--heart::after {
   background:
     linear-gradient(180deg, rgba(24, 8, 10, 0.55), rgba(24, 8, 10, 0.88) 55%),
     linear-gradient(110deg, #FFB547, #FF5A3C, #FF3B52, #C2183A, #FF5A3C, #FFB547) 0 0 / 300% 100%;
   animation: rm-flow 8s linear infinite;
-  box-shadow: var(--shadow), 0 0 36px rgba(255, 90, 60, 0.55);
 }
-.card--heart .card__avatar { outline-color: #FFB547; }
+.card--heart .card__avatar { box-shadow: 0 0 0 2px #160D11, 0 0 0 4px #FFB547; }
 
 /* 5. The more tags, the brighter: --glow and --glow-k come from the tag count. */
 
@@ -417,7 +405,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: 0; clip-path: var(--px-round);
   background: var(--mine);
   color: #3A2606;
   font-size: 12px;
@@ -430,20 +418,23 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 38px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
+  border: 0;
+  clip-path: var(--px-soft);
+  box-shadow: inset 0 0 0 2px var(--px-edge);
   background: transparent;
   color: var(--ink);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
 }
-.act:hover { background: var(--line); }
+.act:hover { background: var(--line); color: var(--ink); }
+.act:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 .act:disabled { cursor: progress; color: var(--muted); }
-.act--main { margin-left: auto; border-color: transparent; background: var(--accent); color: #fff; }
+.act--main { margin-left: auto; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22); background: var(--accent); color: #fff; }
 .act--main:hover { background: var(--accent-hover); }
 .card__toast { margin: -4px 0 0; font-size: 12px; color: var(--ok); overflow-wrap: anywhere; }
 
@@ -451,7 +442,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-top: 1px solid var(--line-soft);
+  border-top: 2px solid var(--px-edge);
   padding-top: 8px;
   font-size: 12px;
   color: var(--muted);
@@ -471,6 +462,6 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 .card__report:hover { color: var(--danger); }
 
 @media (prefers-reduced-motion: reduce) {
-  .card--founder::before, .card__lucky, .card--neighbour, .card--heart { animation: none; }
+  .card--founder::before, .card__lucky, .card--neighbour, .card--heart::after { animation: none; }
 }
 </style>

@@ -69,13 +69,14 @@ const hint = (p: Pill) => props.clickable && p.filter ? `${p.title} · show all 
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .tags--compact { gap: 4px; flex-wrap: nowrap; }
 .tag {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid color-mix(in srgb, var(--tag) 35%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--tag) 14%, transparent);
+  padding: 3px 9px;
+  border: 0;
+  background: none;
   color: var(--tag);
   font: inherit;
   font-size: 11px;
@@ -85,9 +86,14 @@ const hint = (p: Pill) => props.clickable && p.filter ? `${p.title} · show all 
   white-space: nowrap;
 }
 .tag__icon { font-size: 10px; }
+/* A pixel chip: border and fill clipped to rounder steps (like .chip). */
+.tag::before, .tag::after { content: ''; position: absolute; z-index: -1; pointer-events: none; clip-path: var(--px-round); }
+.tag::before { inset: 0; z-index: -2; background: color-mix(in srgb, var(--tag) 45%, #160D11); }
+.tag::after { inset: 2px; background: color-mix(in srgb, var(--tag) 14%, #160D11); }
 .tag--icon { padding: 2px 5px; }
 .tags--compact .tag { font-size: 10px; padding-top: 0; padding-bottom: 0; }
 button.tag { cursor: pointer; transition: background 0.15s; }
-button.tag:hover { background: color-mix(in srgb, var(--tag) 26%, transparent); }
-button.tag:focus-visible { outline: 2px solid var(--tag); outline-offset: 1px; }
+button.tag:hover::after { background: color-mix(in srgb, var(--tag) 26%, #160D11); }
+button.tag:focus-visible { outline: none; }
+button.tag:focus-visible::before { background: var(--tag); }
 </style>
