@@ -254,7 +254,7 @@ const initials = computed(() => name.value.trim().split(/\s+/).map((w) => w[0] ?
   align-items: flex-start;
   gap: 20px;
 }
-h1 { margin: 0; font-family: var(--font-display); font-size: 32px; font-weight: 600; letter-spacing: -0.02em; }
+h1 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 32px; }
 .muted { margin: 0; color: var(--muted); line-height: 1.5; }
 .form { width: 100%; display: flex; flex-direction: column; gap: 24px; }
 .hero { display: flex; gap: 20px; align-items: flex-start; }
@@ -268,14 +268,14 @@ h1 { margin: 0; font-family: var(--font-display); font-size: 32px; font-weight: 
   gap: 16px;
   align-items: center;
   padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border-radius: 0; clip-path: var(--px-soft);
   background: var(--paper);
 }
 .photo__preview {
   width: 96px;
   height: 96px;
-  border-radius: 10px;
+  border-radius: 0; clip-path: var(--px-soft);
   background: var(--accent-soft);
   color: var(--accent-ink);
   display: flex;
@@ -295,8 +295,8 @@ h1 { margin: 0; font-family: var(--font-display); font-size: 32px; font-weight: 
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
+  border: 0; box-shadow: inset 0 0 0 2px var(--line-strong);
+  border-radius: 0;
   background: var(--paper-2);
   font-size: 14px;
   cursor: pointer;

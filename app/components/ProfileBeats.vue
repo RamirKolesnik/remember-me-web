@@ -61,8 +61,8 @@ const first = computed(() => props.beats[0]?.t ?? null)
 .beats {
   position: relative;
   padding: 20px 24px 20px;
-  border-radius: 18px;
-  border: 1px solid var(--line);
+  border-radius: 0; clip-path: var(--px-soft);
+  border: 0; box-shadow: inset 0 0 0 2px var(--line);
   background-color: #120A0D;
   background-image:
     linear-gradient(rgba(255, 59, 82, 0.07) 1px, transparent 1px),
@@ -73,7 +73,7 @@ const first = computed(() => props.beats[0]?.t ?? null)
   gap: 8px;
 }
 .beats__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
-h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 600; }
+h2 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 19px; }
 .beats__hint { font-size: 13px; color: var(--muted); }
 .beats__scroll { overflow-x: auto; margin: 0 -8px; padding: 0 8px; }
 .beats__box { position: relative; height: 290px; min-width: 620px; }
@@ -95,7 +95,7 @@ h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 
   top: calc(80px + 150px * 100 / 160 - 5px);
   width: 10px;
   height: 10px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--heart);
   box-shadow: 0 0 0 6px var(--heart-soft), 0 0 16px var(--heart);
   animation: beats-pulse 1.6s ease-in-out infinite;
@@ -110,8 +110,8 @@ h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 
   align-items: center;
   gap: 1px;
   padding: 5px 9px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--heart) 40%, transparent);
+  border-radius: 0; clip-path: var(--px-soft);
+  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--heart) 40%, transparent);
   background: var(--accent-soft);
   color: var(--accent-ink);
   text-decoration: none;
@@ -119,8 +119,8 @@ h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 
   transition: background 0.15s;
 }
 .beat:hover { background: color-mix(in srgb, var(--heart) 26%, transparent); color: var(--accent-ink); }
-.beat:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
-.beat b { font-family: var(--font-display); font-size: 14px; font-weight: 600; }
+.beat:focus-visible { box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px var(--accent-ink); }
+.beat b { font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 15px; }
 .beat span { font-size: 11px; color: var(--ink-2); }
 .beat--low { top: 44px; }
 .beat--gold { border-color: color-mix(in srgb, var(--amber-ink) 45%, transparent); background: var(--amber-soft); color: var(--amber-ink); }

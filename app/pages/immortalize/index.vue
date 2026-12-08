@@ -314,14 +314,14 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
   align-items: flex-start;
 }
 .form { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
-.intro h1 { margin: 0 0 8px; font-family: var(--font-display); font-size: 36px; font-weight: 600; letter-spacing: -0.02em; }
+.intro h1 { margin: 0 0 8px; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 36px; }
 .intro p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.5; }
 .joining {
   margin: 0;
   padding: 10px 14px;
-  border-radius: 10px;
+  border-radius: 0; clip-path: var(--px-soft);
   background: var(--community-soft);
-  border: 1px solid color-mix(in srgb, var(--community) 40%, transparent);
+  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--community) 40%, transparent);
   color: var(--ink-2);
   font-size: 14px;
   line-height: 1.5;
@@ -334,14 +334,14 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
   gap: 16px;
   align-items: center;
   padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border-radius: 0; clip-path: var(--px-soft);
   background: var(--paper);
 }
 .photo__preview {
   width: 96px;
   height: 96px;
-  border-radius: 10px;
+  border-radius: 0; clip-path: var(--px-soft);
   background: var(--accent-soft);
   color: var(--accent-ink);
   display: flex;
@@ -362,13 +362,13 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
   flex-direction: column;
   gap: 4px;
   padding: 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
+  border: 0; box-shadow: inset 0 0 0 2px var(--line-strong);
+  border-radius: 0; clip-path: var(--px-soft);
   background: var(--paper);
 }
-.price__swatch { width: 12px; height: 12px; border-radius: 3px; }
+.price__swatch { width: 12px; height: 12px; border-radius: 0; }
 .price__name { font-size: 13px; color: var(--muted); }
-.price__value { font-family: var(--font-display); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.price__value { font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 18px; font-variant-numeric: tabular-nums; }
 .price__value--soon { color: var(--muted); }
 .price__next { font-size: 11px; line-height: 1.35; color: var(--muted); }
 .price--closed {
@@ -383,25 +383,25 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
   align-items: center;
   gap: 14px;
   padding: 14px 16px;
-  border: 1px solid color-mix(in srgb, var(--zone) 50%, var(--line));
-  border-radius: 12px;
+  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--zone) 50%, var(--line));
+  border-radius: 0; clip-path: var(--px-soft);
   background: color-mix(in srgb, var(--zone) 8%, var(--paper));
 }
-.chosen__cell { width: 40px; height: 40px; flex: none; border-radius: 8px; border: 2px dashed var(--zone); }
+.chosen__cell { width: 40px; height: 40px; flex: none; border-radius: 0; clip-path: var(--px-soft); border: 2px dashed var(--zone); }
 .chosen__info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .chosen__label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .chosen__info b { font-size: 15px; }
 .chosen__next { font-size: 12px; color: var(--muted); }
 .chosen__problem { font-size: 13px; color: var(--danger, #E24B4A); }
-.chosen__price { font-family: var(--font-display); font-size: 24px; font-weight: 600; }
+.chosen__price { font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 24px; }
 .chosen__change { font-size: 14px; white-space: nowrap; }
 .captcha {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
+  border: 0; box-shadow: inset 0 0 0 2px var(--line-strong);
+  border-radius: 0;
   background: var(--paper-2);
   font-size: 14px;
   cursor: pointer;
@@ -412,7 +412,7 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
 .captcha span { flex: 1; }
 .captcha small { font-size: 11px; color: var(--muted); }
 .pay-error { align-self: flex-start; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.mode { display: inline-flex; align-self: flex-start; padding: 4px; gap: 4px; border-radius: 999px; background: var(--line-soft); }
+.mode { display: inline-flex; align-self: flex-start; padding: 4px; gap: 4px; border-radius: 0; clip-path: var(--px-round); background: var(--line-soft); }
 .mode__opt {
   display: inline-flex;
   align-items: center;
@@ -420,7 +420,7 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
   min-height: 36px;
   padding: 0 16px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 0; clip-path: var(--px-round);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -434,8 +434,8 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
 .aside__label { font-size: 13px; font-weight: 500; color: var(--muted); }
 .preview {
   background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border-radius: 0; clip-path: var(--px-soft);
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -445,7 +445,7 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
 .preview__avatar {
   width: 72px;
   height: 72px;
-  border-radius: 8px;
+  border-radius: 0; clip-path: var(--px-soft);
   background: var(--accent-soft);
   color: var(--accent-ink);
   display: flex;

@@ -53,8 +53,8 @@ function download() {
   flex-direction: column;
   gap: 10px;
   padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border-radius: 0; clip-path: var(--px-soft);
   background: var(--paper);
 }
 .key__head { display: flex; align-items: center; gap: 8px; color: #FFD27A; }
@@ -63,7 +63,7 @@ function download() {
 .key__value {
   display: block;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 0; clip-path: var(--px-soft);
   background: var(--ground);
   font-size: 14px;
   overflow-wrap: anywhere;

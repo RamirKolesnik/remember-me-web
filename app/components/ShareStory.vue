@@ -147,11 +147,11 @@ async function copy() {
 .share__story {
   margin: 0;
   aspect-ratio: 9 / 16;
-  border-radius: 16px;
+  border-radius: 0; clip-path: var(--px-soft);
   overflow: hidden;
   background: var(--paper);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
+  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  filter: var(--px-shadow);
 }
 .share__story img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .share__ph {
@@ -169,7 +169,7 @@ async function copy() {
 .share__spin {
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: 0;
   border: 3px solid var(--line);
   border-top-color: var(--accent);
   animation: spin 0.9s linear infinite;
