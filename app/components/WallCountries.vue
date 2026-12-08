@@ -261,13 +261,13 @@ const open = computed(() => props.embedded || !collapsed.value)
 .cty__globe { color: var(--accent-ink); flex: none; }
 .cty__title { font-size: 13px; font-weight: 600; }
 /* Countries | Communities */
-.cty__tabs { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--line-soft); }
+.cty__tabs { display: flex; gap: 2px; padding: 2px; border-radius: 0; clip-path: var(--px-soft); background: var(--line-soft); }
 .cty__tab {
   flex: 1;
   min-height: 26px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 0; clip-path: var(--px-soft);
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -281,7 +281,7 @@ const open = computed(() => props.embedded || !collapsed.value)
 .cty__count {
   margin-left: auto;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: 0; clip-path: var(--px-round);
   background: var(--line-soft);
   font-size: 11px;
   font-weight: 600;
@@ -300,7 +300,7 @@ const open = computed(() => props.embedded || !collapsed.value)
   width: 100%;
   padding: 4px 6px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 0; clip-path: var(--px-soft);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -308,26 +308,26 @@ const open = computed(() => props.embedded || !collapsed.value)
   cursor: pointer;
   transition: background 0.15s, box-shadow 0.15s;
   display: grid;
-  grid-template-columns: 12px 18px 1fr auto;
+  grid-template-columns: 20px 18px 1fr auto;
   grid-template-rows: auto 3px;
   align-items: center;
   column-gap: 6px;
   row-gap: 3px;
 }
-.cty__rank { font-size: 10px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.cty__rank { font-family: var(--font-pixel); font-weight: 800; font-size: 15px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 /* flag-icons draws a 4:3 flag as a background image. */
 .cty__flag {
   width: 18px;
   height: 13.5px;
   line-height: 1;
-  border-radius: 2px;
+  border-radius: 0;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
   flex: none;
 }
 .cty__flags .cty__flag { width: 16px; height: 12px; }
 .cty__name { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cty__pct { font-size: 12px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.cty__bar { grid-column: 3 / 5; height: 3px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
+.cty__pct { font-family: var(--font-pixel); font-size: 15px; font-weight: 800; letter-spacing: 0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cty__bar { grid-column: 3 / 5; height: 3px; border-radius: 0; background: var(--line-soft); overflow: hidden; }
 .cty__bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent-ink); opacity: 0.7; }
 .cty__bar i.cty__bar--lead { background: var(--heart); opacity: 1; box-shadow: 0 0 6px var(--heart); }
 .cty__rest {
@@ -362,8 +362,8 @@ const open = computed(() => props.embedded || !collapsed.value)
   gap: 6px;
   height: 30px;
   padding: 0 6px 0 9px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
+  border-radius: 0; clip-path: var(--px-soft);
+  border: 0; box-shadow: inset 0 0 0 2px var(--line);
   background: rgba(255, 255, 255, 0.04);
   color: var(--muted);
   transition: border-color 0.15s;
@@ -389,7 +389,7 @@ const open = computed(() => props.embedded || !collapsed.value)
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 0; clip-path: var(--px-soft);
   background: transparent;
   color: var(--muted);
   display: flex;
@@ -406,7 +406,7 @@ const open = computed(() => props.embedded || !collapsed.value)
   gap: 6px;
   margin: 0 -6px;
   padding: 5px 6px;
-  border-radius: 6px;
+  border-radius: 0; clip-path: var(--px-soft);
   cursor: pointer;
 }
 .cty__hit--active { background: var(--line-soft); }
@@ -419,12 +419,12 @@ const open = computed(() => props.embedded || !collapsed.value)
   align-items: center;
   gap: 9px;
   padding: 8px 8px 8px 9px;
-  border-radius: 9px;
+  border-radius: 0; clip-path: var(--px-soft);
   background: var(--accent-soft);
-  border: 1px solid rgba(255, 59, 92, 0.28);
+  border: 0; box-shadow: inset 0 0 0 2px rgba(255, 59, 92, 0.28);
 }
 .cty__me--none { background: var(--line-soft); border-color: var(--line); }
-.cty__flag.cty__flag--big { width: 26px; height: 19.5px; border-radius: 3px; }
+.cty__flag.cty__flag--big { width: 26px; height: 19.5px; border-radius: 0; }
 .cty__me-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .cty__me-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cty__me-main { font-size: 12px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
@@ -435,7 +435,7 @@ const open = computed(() => props.embedded || !collapsed.value)
 .cty__row--me .cty__rank { color: var(--accent-ink); }
 .cty__row:hover, .cty__row:focus-visible { background: var(--line-soft); outline: none; }
 /* Lit on the wall: the same yellow as the frames it lights. */
-.cty__row--lit, .cty__row--lit:hover { background: rgba(255, 225, 77, 0.1); box-shadow: inset 0 0 0 1px rgba(255, 225, 77, 0.55); }
+.cty__row--lit, .cty__row--lit:hover { background: rgba(255, 225, 77, 0.1); box-shadow: inset 0 0 0 2px rgba(255, 225, 77, 0.55); }
 .cty__row--lit .cty__name { color: var(--spot); font-weight: 600; }
 .cty__row--lit .cty__bar i { background: var(--spot); box-shadow: 0 0 6px var(--spot); opacity: 1; }
 .cty__me--lit { background: rgba(255, 225, 77, 0.1); border-color: rgba(255, 225, 77, 0.6); }
@@ -446,8 +446,8 @@ const open = computed(() => props.embedded || !collapsed.value)
   align-items: center;
   gap: 5px;
   padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
+  border-radius: 0; clip-path: var(--px-round);
+  border: 0; box-shadow: inset 0 0 0 2px var(--line-strong);
   background: transparent;
   color: var(--ink-2);
   font: inherit;

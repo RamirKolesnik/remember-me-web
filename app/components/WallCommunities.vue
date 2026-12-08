@@ -66,7 +66,7 @@ const initials = (name: string) => name.trim().split(/\s+/).map((w) => w[0] ?? '
   width: 100%;
   padding: 4px 6px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 0; clip-path: var(--px-soft);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -82,13 +82,13 @@ const initials = (name: string) => name.trim().split(/\s+/).map((w) => w[0] ?? '
 }
 .cm__row:hover, .cm__row:focus-visible { background: var(--line-soft); outline: none; }
 /* Lit on the wall: the same colour as its outline. */
-.cm__row--lit, .cm__row--lit:hover { background: var(--community-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--community) 55%, transparent); }
+.cm__row--lit, .cm__row--lit:hover { background: var(--community-soft); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--community) 55%, transparent); }
 .cm__row--lit .cm__name { color: var(--community); font-weight: 600; }
 .cm__rank { font-size: 10px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .cm__pic {
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  border-radius: 0;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -101,8 +101,8 @@ const initials = (name: string) => name.trim().split(/\s+/).map((w) => w[0] ?? '
 }
 .cm__pic img { width: 100%; height: 100%; object-fit: cover; }
 .cm__name { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cm__n { font-size: 12px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.cm__bar { grid-column: 3 / 5; height: 3px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
+.cm__n { font-family: var(--font-pixel); font-size: 15px; font-weight: 800; letter-spacing: 0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cm__bar { grid-column: 3 / 5; height: 3px; border-radius: 0; background: var(--line-soft); overflow: hidden; }
 .cm__bar i { display: block; height: 100%; border-radius: inherit; background: var(--community); opacity: 0.55; }
 .cm__bar i.cm__bar--lead { opacity: 1; box-shadow: 0 0 6px var(--community); }
 .cm__more {
