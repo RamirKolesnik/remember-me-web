@@ -3,7 +3,11 @@ import { cellsToHeart, formatUsd, FRAME_SIZE, HEART, isOpenCell, placementError,
 import { tierOf } from '~/shared/tiers'
 import { nextStepText, unlockText } from '~/shared/news'
 import type { ClosedZone, Ghost } from '~/components/WallCanvas.vue'
-import { nearestFree, parseCell, spotQuery } from '~/shared/nearby'
+import { nearestFree, parseCell, parseId, spotQuery } from '~/shared/nearby'
+import { cellsAround } from '~/shared/perimeter'
+import { touches } from '~/shared/community'
+import type { CommunityInfo } from '~/composables/useCommunities'
+import type { ReserveSource } from '~/composables/useReserve'
 
 const draft = useDraft()
 useHead({ title: () => draft.value.gift ? "Choose the gift's spot — The Living Wall" : 'Choose your spot — The Living Wall' })
@@ -70,16 +74,49 @@ const nearFrame = computed(() => {
   void status.value
   return near.value ? frameAt(near.value.x, near.value.y) : null
 })
+const freeOpen = (x: number, y: number) => placementError(x, y) === null && openCell(x, y) && isFree(x, y, size)
+
+// "Join this community" (?join=<id>): the free cells round its edge. And
+// "Claim a spot nearby" on a member: the same community, by its frame.
+const { info: communityInfo, shapes: communityShapes, membersOf } = useCommunities()
+const joinId = computed(() => parseId(route.query.join))
+const communityId = computed(() => joinId.value ?? nearFrame.value?.community ?? null)
+const community = ref<CommunityInfo | null>(null)
+watch(communityId, async (id) => {
+  community.value = null
+  if (!id) return
+  const c = await communityInfo(id)
+  if (communityId.value === id) community.value = c
+}, { immediate: true })
+const memberCells = computed(() => {
+  void frames.value
+  return communityId.value ? membersOf(communityId.value).map((f) => ({ x: f.x, y: f.y })) : []
+})
+const memberSet = computed(() => new Set(memberCells.value.map((c) => `${c.x},${c.y}`)))
+/** Does the chosen spot touch the community (and so join it)? Null with no community. */
+const joins = computed(() => {
+  const p = spot.value
+  if (!p || !communityId.value || !memberCells.value.length) return null
+  return touches(p.x, p.y, (x, y) => memberSet.value.has(`${x},${y}`))
+})
+
 const suggestions = computed(() => {
+  if (status.value !== 'ready') return []
+  if (joinId.value) {
+    const head = community.value?.head
+    if (!memberCells.value.length) return []
+    return cellsAround(memberCells.value, freeOpen, head ? { x: head.x, y: head.y } : memberCells.value[0]!)
+  }
   const c = near.value
-  if (!c || status.value !== 'ready') return []
-  return nearestFree(c.x, c.y, (x, y) => placementError(x, y) === null && openCell(x, y) && isFree(x, y, size), 8)
+  if (!c) return []
+  return nearestFree(c.x, c.y, freeOpen, 8)
 })
 // A free cell tapped on the wall ("Claim this spot", "Gift this spot"): picked already.
 const at = computed(() => parseCell(route.query.at))
 let flown = false
 watch([wall, status, suggestions], ([w, st, list]) => {
-  const c = at.value ?? near.value
+  const head = community.value?.head
+  const c = at.value ?? near.value ?? (joinId.value && head ? { x: head.x, y: head.y } : null)
   if (flown || !w || !c || st !== 'ready') return
   flown = true
   w.centerOn(c.x + 0.5, c.y + 0.5, 40)
@@ -119,9 +156,15 @@ function onNudge(d: { dx: number; dy: number }) {
 }
 
 const { reserve: hold, busy, error: reserveError, heldCheckout, demoHeld: reserved } = useReserve()
+// Where the buyer came from: the community's head ("Join") or the frame next to it ("nearby").
+const source = computed<ReserveSource | null>(() => {
+  if (joinId.value && community.value) return { kind: 'community', frameId: community.value.head.id }
+  if (nearFrame.value) return { kind: 'nearby', frameId: nearFrame.value.id }
+  return null
+})
 function reserve() {
   if (!canReserve.value || !spot.value) return
-  hold(spot.value)
+  hold(spot.value, source.value)
 }
 
 const fmt = formatUsd
@@ -144,6 +187,8 @@ const fmt = formatUsd
             :ghost-size="size"
             :suggest="suggestions"
             :selected-id="nearFrame?.id ?? null"
+            :communities="communityShapes"
+            :community-id="communityId"
             :initial-cell-px="12"
             @pick="onPick"
             @hover="hover = $event"
@@ -160,7 +205,12 @@ const fmt = formatUsd
           <p v-if="draft.gift" class="near near--gift">
             A gift: it goes on the wall wrapped, and you get a link to send. Whoever opens it names the frame.
           </p>
-          <p v-if="near" class="near" role="status">
+          <p v-if="joinId" class="near near--join" role="status">
+            <template v-if="community">Joining <b>{{ community.name }}</b> · {{ community.members.toLocaleString('en-US') }} members.</template>
+            <template v-else>Joining a community.</template>
+            {{ suggestions.length ? 'Free spots touching its edge are marked in green.' : 'No free spots touch it right now — pick any spot nearby.' }}
+          </p>
+          <p v-else-if="near" class="near" role="status">
             <template v-if="nearFrame">Next to <b>{{ nearFrame.name }}</b><template v-if="nearFrame.number"> (#{{ nearFrame.number.toLocaleString('en-US') }})</template>.</template>
             <template v-else>Next to the frame you picked.</template>
             {{ suggestions.length ? 'The closest free spots are marked in green.' : 'No free spots right around it — pick any spot nearby.' }}
@@ -188,6 +238,11 @@ const fmt = formatUsd
               <span class="muted">{{ zone ? tierOf(zone.id).name : '' }} spot</span>
               <span class="total__price">{{ fmt(price) }}</span>
             </div>
+            <p v-if="!problem && community && joins !== null" class="joins" :class="{ 'joins--out': !joins || draft.gift }">
+              <template v-if="draft.gift">A gift doesn't join {{ community.name }}: whoever opens it chooses their own way.</template>
+              <template v-else-if="joins">This spot touches {{ community.name }} — you'll join it.</template>
+              <template v-else>This spot doesn't touch {{ community.name }} — you won't join it. Pick a spot right by its edge.</template>
+            </p>
             <p v-if="!problem && zoneNow" class="rise" :class="{ 'rise--hot': hot }">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6 4 4 6-7" /><path d="M14 8h6v6" /></svg>
               <span>
@@ -238,6 +293,17 @@ const fmt = formatUsd
 }
 .near b { color: var(--ink); }
 .near--gift { background: rgba(255, 210, 122, 0.16); }
+.near--join { background: var(--community-soft); }
+.joins {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--community-soft);
+  color: var(--community);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.joins--out { background: var(--ground); color: var(--ink-2); }
 .page { min-height: 100dvh; display: flex; flex-direction: column; }
 .main { flex: 1; display: flex; flex-wrap: wrap; gap: 24px; padding: 24px; }
 .wallbox {

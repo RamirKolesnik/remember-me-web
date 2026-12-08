@@ -8,8 +8,21 @@ import { formatShare } from '~/shared/stats'
 // A country picked here (from the search, the top or the own-country plaque)
 // lights its frames on the wall in yellow, like the tag filter; `active` is
 // the country lit now. Picking it again turns the light off.
-const props = withDefaults(defineProps<{ embedded?: boolean; active?: string | null }>(), { embedded: false, active: null })
-const emit = defineEmits<{ filter: [code: string | null] }>()
+// A second tab shows the top communities; picking one flies to it (`community`
+// is the one lit on the wall now).
+const props = withDefaults(defineProps<{ embedded?: boolean; active?: string | null; community?: number | null }>(), { embedded: false, active: null, community: null })
+const emit = defineEmits<{ filter: [code: string | null]; community: [id: number] }>()
+
+const TAB_KEY = 'rm.boards.tab'
+const tab = ref<'countries' | 'communities'>('countries')
+onMounted(() => {
+  try { if (localStorage.getItem(TAB_KEY) === 'communities') tab.value = 'communities' } catch { /* private mode */ }
+})
+function setTab(t: 'countries' | 'communities') {
+  tab.value = t
+  try { localStorage.setItem(TAB_KEY, t) } catch { /* private mode */ }
+}
+const { top: communities } = useCommunities()
 
 const { stats, mine } = useCountries()
 const SHORT = 5
@@ -95,15 +108,22 @@ const open = computed(() => props.embedded || !collapsed.value)
       @click="toggle"
     >
       <svg class="cty__globe" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" /></svg>
-      <span class="cty__title">Countries</span>
-      <span v-if="!open && table?.top.length" class="cty__flags" aria-hidden="true">
+      <span class="cty__title">{{ tab === 'countries' ? 'Countries' : 'Communities' }}</span>
+      <span v-if="tab === 'countries' && !open && table?.top.length" class="cty__flags" aria-hidden="true">
         <span v-for="r in table.top.slice(0, 3)" :key="r.code" class="fi cty__flag" :class="`fi-${r.code.toLowerCase()}`" />
       </span>
-      <b v-if="table" class="cty__count">{{ fmt(table.countryCount) }}</b>
+      <b v-if="tab === 'countries' && table" class="cty__count">{{ fmt(table.countryCount) }}</b>
+      <b v-else-if="tab === 'communities' && communities" class="cty__count">{{ fmt(communities.total) }}</b>
       <svg class="cty__chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
     </button>
 
     <div v-show="open" id="countries-list" class="cty__body">
+      <div class="cty__tabs" role="tablist" aria-label="Leaderboards">
+        <button type="button" role="tab" class="cty__tab" :aria-selected="tab === 'countries'" @click="setTab('countries')">Countries</button>
+        <button type="button" role="tab" class="cty__tab" :aria-selected="tab === 'communities'" @click="setTab('communities')">Communities</button>
+      </div>
+      <WallCommunities v-if="tab === 'communities'" :active="community" @pick="emit('community', $event)" />
+      <template v-else>
       <p v-if="!table" class="cty__empty">Counting…</p>
       <p v-else-if="!table.known" class="cty__empty">No countries yet. <NuxtLink to="/immortalize">Put yours first.</NuxtLink></p>
       <template v-else>
@@ -209,6 +229,7 @@ const open = computed(() => props.embedded || !collapsed.value)
           {{ all ? `Show top ${SHORT}` : `Show top ${LONG}` }}
         </button>
       </template>
+      </template>
     </div>
   </section>
 </template>
@@ -232,6 +253,23 @@ const open = computed(() => props.embedded || !collapsed.value)
 }
 .cty__globe { color: var(--accent-ink); flex: none; }
 .cty__title { font-size: 13px; font-weight: 600; }
+/* Countries | Communities */
+.cty__tabs { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--line-soft); }
+.cty__tab {
+  flex: 1;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cty__tab:hover { color: var(--ink); }
+.cty__tab[aria-selected='true'] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
 .cty__flags { display: inline-flex; gap: 3px; margin-left: 2px; }
 .cty__count {
   margin-left: auto;

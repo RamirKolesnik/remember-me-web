@@ -7,6 +7,7 @@ import { readOwnerKey, setOwnerKey } from '~/shared/owner'
 import { giftLink } from '~/shared/gifts'
 import { tierOf } from '~/shared/tiers'
 import { zoneOfCell } from '~/shared/wall'
+import type { OwnCommunity } from '~/components/CommunityEditor.vue'
 
 useHead({ title: 'My frames — The Living Wall' })
 
@@ -17,14 +18,37 @@ const state = ref<'idle' | 'loading' | 'ok' | 'error'>('idle')
 const frames = ref<WallFrame[]>([])
 // Gifts given and not opened yet: once opened, a gift is the recipient's.
 const gifts = ref<(WallFrame & { link: string | null })[]>([])
+// Groups round your frames: how many settled round each, and the communities you named.
+const groupOf = ref(new Map<number, { members: number; inGroup: boolean }>())
+const communities = ref<OwnCommunity[]>([])
+const { remember: rememberGroups } = useMyGroups()
+/** Your frames with people round them, or that head a community: most people first. */
+const growing = computed(() => frames.value
+  .map((f) => ({ f, members: groupOf.value.get(f.id)?.members ?? 0, community: communities.value.find((c) => c.headFrameId === f.id) ?? null }))
+  .filter((g) => g.community || (g.members > 0 && !groupOf.value.get(g.f.id)?.inGroup))
+  .sort((a, b) => b.members - a.members))
+function onSaved(c: OwnCommunity) {
+  communities.value = [...communities.value.filter((x) => x.id !== c.id), c]
+}
 
 async function load() {
   hasKey.value = !!readOwnerKey()
   if (!api.live || !hasKey.value) return
   state.value = 'loading'
   try {
-    const res = await api.get<{ frames: ApiFrame[]; gifts: (ApiFrame & { giftToken: string | null })[] }>('/me/frames', api.ownerIfAny())
+    const res = await api.get<{
+      frames: (ApiFrame & { members?: number; inGroup?: boolean })[]
+      gifts: (ApiFrame & { giftToken: string | null })[]
+      communities?: OwnCommunity[]
+    }>('/me/frames', api.ownerIfAny())
     frames.value = res.frames.map(fromApi)
+    groupOf.value = new Map(res.frames.map((f) => [f.id, { members: f.members ?? 0, inGroup: !!f.inGroup }]))
+    communities.value = res.communities ?? []
+    rememberGroups(res.frames)
+    // Back from a frame card's "Name your community": scroll to that frame's form.
+    if (window.location.hash.startsWith('#community-')) {
+      nextTick(() => document.querySelector(window.location.hash)?.scrollIntoView({ block: 'start' }))
+    }
     gifts.value = res.gifts.filter((g) => g.gift === 'wrapped').map((g) => ({
       ...fromApi(g),
       link: g.giftToken ? giftLink(window.location.origin, config.app.baseURL, g.giftToken) : null,
@@ -102,6 +126,11 @@ const wallLink = (f: WallFrame) => f.number ? `/?n=${f.number}` : `/?frame=${f.i
               <NuxtLink :to="wallLink(f)" class="btn btn--ghost">On the wall</NuxtLink>
             </li>
           </ul>
+        </section>
+
+        <section v-if="growing.length" class="list" aria-labelledby="comms">
+          <h2 id="comms">Communities</h2>
+          <CommunityEditor v-for="g in growing" :key="`${keyVersion}-${g.f.id}`" :frame="g.f" :members="g.members" :community="g.community" @saved="onSaved" />
         </section>
 
         <ProfileEditor v-if="frames.length" :key="keyVersion" :frames="frames" />

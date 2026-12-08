@@ -26,6 +26,8 @@ export interface WallFrame {
   country: string | null
   /** 'wrapped': a paid gift nobody has opened yet, shown as a gift box. */
   gift: GiftState
+  /** The named community the frame belongs to (as a member or its head), if any. */
+  community: number | null
 }
 
 export interface ApiFrame {
@@ -40,6 +42,7 @@ export interface ApiFrame {
   country?: string | null
   placedAt: string | null
   gift?: GiftState
+  community?: number | null
 }
 
 /** Swatches shown while a photo loads, or when there is none. */
@@ -66,6 +69,7 @@ export function fromApi(f: ApiFrame): WallFrame {
     color, ink, initials: gift === 'wrapped' ? '' : initialsOf(f.name), placedAt: monthOf(f.placedAt),
     liveAt: f.placedAt ? Date.parse(f.placedAt) : null, photoUrl: f.photoUrl,
     country: typeof f.country === 'string' && /^[A-Z]{2}$/.test(f.country) ? f.country : null,
+    community: typeof f.community === 'number' && f.community > 0 ? f.community : null,
   }
 }
 
@@ -113,6 +117,7 @@ function buildDemoFrames(): WallFrame[] {
       placedAt: `${['Sep', 'Oct', 'Nov'][Math.floor(rnd() * 3)]} 2026`, liveAt: null, photoUrl: null,
       country: wrapped ? null : demoCountry(frames.length + 1),
       gift: wrapped ? 'wrapped' : null,
+      community: null,
     })
   }
   return frames

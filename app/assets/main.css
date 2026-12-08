@@ -24,6 +24,9 @@
   --mine: #FFD27A;
   /* The tag filter's rim on the wall (SPOTLIGHT_COLOR in shared/tags.ts). */
   --spot: #FFE14D;
+  /* Communities: the outline on the wall, their plate and list. Same as COMMUNITY_COLOR in WallCanvas.vue. */
+  --community: #6FE0F0;
+  --community-soft: rgba(111, 224, 240, 0.14);
   --ok: #8BDB96;
   --ok-soft: rgba(139, 219, 150, 0.14);
   --danger: #FF8A8A;

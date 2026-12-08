@@ -34,14 +34,24 @@ export function parseCell(s: unknown): Cell | null {
   return m ? { x: Number(m[1]), y: Number(m[2]) } : null
 }
 
+/** "12" → 12 (a community to join); anything else → null. */
+export function parseId(s: unknown): number | null {
+  if (typeof s !== 'string' || !/^\d{1,12}$/.test(s.trim())) return null
+  const n = Number(s.trim())
+  return n > 0 ? n : null
+}
+
 /**
  * The query the spot step opens with, carried over from the details step:
- * near (next to a frame), at (a free cell picked on the wall), gift.
+ * near (next to a frame), join (a community), at (a free cell picked on the
+ * wall), gift.
  */
 export function spotQuery(q: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {}
   const near = parseCell(q.near)
   if (near) out.near = `${near.x},${near.y}`
+  const join = parseId(q.join)
+  if (join) out.join = String(join)
   const at = parseCell(q.at)
   if (at) out.at = `${at.x},${at.y}`
   if (q.gift === '1') out.gift = '1'
