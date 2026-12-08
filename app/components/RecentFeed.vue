@@ -4,7 +4,7 @@ import { newcomers, newestNumber, timeAgo } from '~/shared/recent'
 
 // embedded: inside a phone sheet, which does the folding; no header of its own.
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
-const emit = defineEmits<{ pick: [frame: WallFrame]; arrived: [count: number] }>()
+const emit = defineEmits<{ pick: [frame: WallFrame]; arrived: [count: number]; latest: [frame: WallFrame] }>()
 
 const LIMIT = 12
 const POLL_MS = 10_000
@@ -36,6 +36,9 @@ function take(list: WallFrame[]) {
     fresh.value = new Set([...fresh.value, ...ids])
     if (collapsed.value) unseen.value += ids.length
     emit('arrived', ids.length)
+    // The newest of them, for the toast over the wall.
+    const newest = list.filter((f) => ids.includes(f.id)).sort((a, b) => (b.number ?? 0) - (a.number ?? 0))[0]
+    if (newest) emit('latest', byId(newest.id) ?? newest)
     // The highlight fades; the CSS animation runs once per element.
     setTimeout(() => {
       const next = new Set(fresh.value)

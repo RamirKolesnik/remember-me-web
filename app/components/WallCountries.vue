@@ -10,12 +10,19 @@ import { formatShare } from '~/shared/stats'
 // the country lit now. Picking it again turns the light off.
 // A second tab shows the top communities; picking one flies to it (`community`
 // is the one lit on the wall now).
-const props = withDefaults(defineProps<{ embedded?: boolean; active?: string | null; community?: number | null }>(), { embedded: false, active: null, community: null })
+const props = withDefaults(defineProps<{
+  embedded?: boolean
+  active?: string | null
+  community?: number | null
+  /** Inside the wall panel, which has its own tabs: one board, no tabs here. */
+  only?: 'countries' | 'communities' | null
+}>(), { embedded: false, active: null, community: null, only: null })
 const emit = defineEmits<{ filter: [code: string | null]; community: [id: number] }>()
 
 const TAB_KEY = 'rm.boards.tab'
-const tab = ref<'countries' | 'communities'>('countries')
+const tab = ref<'countries' | 'communities'>(props.only ?? 'countries')
 onMounted(() => {
+  if (props.only) return
   try { if (localStorage.getItem(TAB_KEY) === 'communities') tab.value = 'communities' } catch { /* private mode */ }
 })
 function setTab(t: 'countries' | 'communities') {
@@ -118,7 +125,7 @@ const open = computed(() => props.embedded || !collapsed.value)
     </button>
 
     <div v-show="open" id="countries-list" class="cty__body">
-      <div class="cty__tabs" role="tablist" aria-label="Leaderboards">
+      <div v-if="!only" class="cty__tabs" role="tablist" aria-label="Leaderboards">
         <button type="button" role="tab" class="cty__tab" :aria-selected="tab === 'countries'" @click="setTab('countries')">Countries</button>
         <button type="button" role="tab" class="cty__tab" :aria-selected="tab === 'communities'" @click="setTab('communities')">Communities</button>
       </div>
