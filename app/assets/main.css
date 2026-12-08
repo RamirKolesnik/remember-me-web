@@ -71,6 +71,20 @@
   --dur: 0.22s;
   --font: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Space Grotesk', Inter, system-ui, sans-serif;
+  /* Pixel accents (08.12.2026): a dot-matrix face for numbers and our own
+     short headings only — never for names, notes or anything people type.
+     DotGothic16 would cover Cyrillic and Japanese if the UI is translated. */
+  --font-pixel: 'Doto', 'DotGothic16', var(--font);
+  /* Pixel corners: a staircase instead of a curve.
+     soft: 2 steps of 3px (panels, buttons, inputs); round: chips and tags;
+     small: one 2px notch (switches, avatars). */
+  --px-soft: polygon(0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px));
+  --px-round: polygon(0 6px, 2px 6px, 2px 2px, 6px 2px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 2px) calc(100% - 6px), calc(100% - 2px) calc(100% - 2px), calc(100% - 6px) calc(100% - 2px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 6px), 0 calc(100% - 6px));
+  --px-small: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
+  /* A hard pixel shadow instead of a blur. */
+  --px-shadow: drop-shadow(4px 4px 0 rgba(0, 0, 0, 0.55));
+  --px-edge: #3A2A31;
+  --px-glass: rgba(22, 13, 17, 0.94);
   color-scheme: dark;
 }
 @media (max-width: 720px) {
@@ -99,11 +113,13 @@ button, input, textarea { font: inherit; color: inherit; }
   gap: 8px;
   min-height: 44px;
   padding: 0 20px;
-  border-radius: var(--radius);
-  border: 1px solid transparent;
+  border-radius: 0;
+  border: 0;
+  clip-path: var(--px-soft);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22);
   background: var(--accent);
   color: #fff;
-  font-weight: 500;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
@@ -111,8 +127,9 @@ button, input, textarea { font: inherit; color: inherit; }
 .btn:hover { background: var(--accent-hover); color: #fff; }
 .btn:disabled, .btn[aria-disabled='true'] { opacity: 0.4; cursor: not-allowed; }
 .btn--lg { min-height: 52px; padding: 0 28px; font-size: 16px; }
-.btn--ghost { background: var(--paper); color: var(--ink); border-color: var(--line); }
-.btn--ghost:hover { background: var(--paper-2); color: var(--ink); border-color: var(--line-strong); }
+.btn--ghost { background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 2px var(--px-edge); }
+.btn--ghost:hover { background: var(--paper-2); color: var(--ink); box-shadow: inset 0 0 0 2px var(--line-strong); }
+.btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #fff; }
 .btn--icon { width: 44px; padding: 0; }
 
 .field { display: flex; flex-direction: column; gap: 8px; }
@@ -164,20 +181,42 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
   color: var(--ink);
 }
 
-/* ── Primitives (redesign) ──────────────────────────────────────────────
-   One pattern for everything that floats over the wall: a glass surface,
-   44px icon buttons, colour chips, segmented tabs, a bottom sheet on phones.
-   Components compose these classes and keep only their layout scoped. */
+/* ── Primitives (redesign, pixel accents) ─────────────────────────────
+   One pattern for everything that floats over the wall: a pixel box with a
+   stepped corner and a hard shadow, icon buttons, colour chips, segmented
+   tabs, a sheet on phones. Components compose these classes and keep only
+   their layout scoped.
 
-/* A floating surface over the wall: panels, toolbars, the search pill, toasts. */
-.surface {
-  background: var(--glass);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow);
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
-  color: var(--ink);
+   A pixel box draws its border and fill with ::before/::after clipped to
+   the staircase (a clipped real border would lose its corners). Set --px-bg
+   and --px-line on it to recolour; --px-shape for another corner. */
+:where(.surface, .chip, .px-box) { position: relative; }
+.surface, .chip, .px-box {
+  isolation: isolate;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.surface::before, .chip::before, .px-box::before,
+.surface::after, .chip::after, .px-box::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  clip-path: var(--px-shape, var(--px-soft));
+}
+.surface::before, .chip::before, .px-box::before { inset: 0; z-index: -2; background: var(--px-line, var(--px-edge)); }
+.surface::after, .chip::after, .px-box::after { inset: 2px; z-index: -1; background: var(--px-bg, var(--px-glass)); }
+
+/* A floating surface over the wall: panels, toolbars, the search, toasts. */
+.surface { color: var(--ink); filter: var(--px-shadow); }
+
+/* A pixel number or heading: Heartbeat #4,812, $29, 11th. 15px and up. */
+.num {
+  font-family: var(--font-pixel);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 /* A square icon-only button. Give it aria-label; aria-pressed="true" or
@@ -192,7 +231,8 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
   height: var(--tap);
   padding: 0;
   border: 0;
-  border-radius: var(--r-md);
+  border-radius: 0;
+  clip-path: var(--px-soft);
   background: transparent;
   color: var(--ink-2);
   text-decoration: none;
@@ -200,41 +240,41 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .icon-btn:hover { background: var(--line-soft); color: var(--ink); }
-.icon-btn[aria-pressed='true'], .icon-btn[aria-current='true'] { background: var(--accent-soft); color: var(--accent-ink); }
-.icon-btn:focus-visible, .chip:focus-visible, .seg__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* A small live dot on an icon button (new frames, unread). */
+.icon-btn[aria-pressed='true'], .icon-btn[aria-current='true'] { background: rgba(255, 59, 92, 0.22); color: var(--accent-ink); box-shadow: inset 0 0 0 2px rgba(255, 59, 92, 0.5); }
+/* Clipped corners would cut an outline: focus is drawn inside. */
+.icon-btn:focus-visible, .seg__tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.chip:focus-visible { outline: none; --px-line: var(--accent); }
+/* A small live dot on an icon button (new frames, unread): a square pixel. */
 .icon-btn__dot {
   position: absolute;
-  top: 9px;
-  right: 9px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+  top: 8px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
   background: var(--heart);
-  box-shadow: 0 0 0 3px var(--glass);
 }
 
 /* A stack of icon buttons on one surface: the side rail, the zoom group. */
 .toolbar {
   display: flex;
-  gap: var(--s-1);
+  gap: 2px;
   padding: var(--s-1);
 }
 .toolbar--col { flex-direction: column; }
-.toolbar__sep { height: 1px; margin: 2px 6px; background: var(--line); }
+.toolbar__sep { height: 2px; margin: 2px 6px; background: var(--px-edge); }
 
-/* A rounded chip in a colour: tags, filters, zones. Set --c on it.
-   aria-pressed="true" fills it; aria-disabled dims it. */
+/* A chip in a colour, with rounder pixel corners: tags, filters, zones.
+   Set --c on it. aria-pressed="true" fills it; aria-disabled dims it. */
 .chip {
   --c: var(--ink-2);
+  --px-shape: var(--px-round);
+  --px-line: color-mix(in srgb, var(--c) 45%, #160D11);
+  --px-bg: color-mix(in srgb, var(--c) 13%, #160D11);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 32px;
+  min-height: 30px;
   padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--c) 13%, transparent);
   color: var(--c);
   font-size: var(--fs-md);
   font-weight: 500;
@@ -242,9 +282,9 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
   text-decoration: none;
   cursor: pointer;
 }
-.chip:hover { background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--c); }
-.chip[aria-pressed='true'] { border-color: color-mix(in srgb, var(--c) 60%, transparent); background: color-mix(in srgb, var(--c) 24%, transparent); }
-.chip[aria-disabled='true'] { --c: #8A7A82; background: var(--line-soft); cursor: default; }
+.chip:hover { --px-bg: color-mix(in srgb, var(--c) 22%, #160D11); color: var(--c); }
+.chip[aria-pressed='true'] { --px-line: var(--c); --px-bg: color-mix(in srgb, var(--c) 28%, #160D11); }
+.chip[aria-disabled='true'] { --c: #8A7A82; cursor: default; }
 .chip--sm { min-height: 24px; padding: 0 8px; font-size: var(--fs-sm); }
 .chip--lg { min-height: 40px; padding: 0 14px; font-size: var(--fs-base); }
 
@@ -253,30 +293,32 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
   display: flex;
   gap: 2px;
   padding: 3px;
-  border-radius: var(--r-md);
-  background: var(--line-soft);
+  clip-path: var(--px-soft);
+  background: #0E080A;
 }
 .seg__tab {
   flex: 1;
   min-height: 36px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: 0;
+  clip-path: var(--px-soft);
   background: transparent;
   color: var(--muted);
   font-size: var(--fs-md);
   cursor: pointer;
 }
 .seg__tab:hover { color: var(--ink); }
-.seg__tab[aria-selected='true'] { background: rgba(255, 255, 255, 0.11); color: var(--ink); font-weight: 500; }
+.seg__tab[aria-selected='true'] { background: var(--accent); color: #fff; font-weight: 600; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22); }
 
 /* A keyboard key: ⌘K, Esc. */
 .kbd {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-xs);
+  padding: 1px 6px;
+  border: 0;
+  box-shadow: inset 0 0 0 2px var(--px-edge);
+  clip-path: var(--px-small);
   font: inherit;
   font-size: var(--fs-xs);
   color: var(--ink-2);
@@ -295,18 +337,17 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
 /* Phones: a sheet from the bottom edge, with a grip. */
 .sheet {
   background: var(--sheet);
-  border-top: 1px solid var(--line);
-  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
-  box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.5);
+  border-top: 2px solid var(--px-edge);
+  border-radius: 0;
+  clip-path: var(--px-soft);
   padding: var(--s-2) var(--s-4) max(var(--s-5), env(safe-area-inset-bottom));
   color: var(--ink);
 }
 .sheet__grip {
   display: block;
   width: 40px;
-  height: 5px;
+  height: 4px;
   margin: 0 auto var(--s-3);
-  border-radius: 3px;
   background: var(--line-strong);
 }
 

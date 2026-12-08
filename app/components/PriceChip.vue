@@ -28,32 +28,32 @@ const title = computed(() => (zone.value && tier.value ? `${tier.value.name} ${f
 </script>
 
 <template>
-  <NuxtLink v-if="zone && tier" to="/immortalize" class="price" :title="title" :aria-label="title">
+  <NuxtLink v-if="zone && tier" to="/immortalize" class="price px-box" :title="title" :aria-label="title">
     <i class="price__dot" :style="{ background: tier.accent }" aria-hidden="true" />
     <span v-if="long" class="price__zone">{{ tier.name }}</span>
-    <b>{{ formatUsd(zone.priceCents) }}</b>
-    <span class="price__next">{{ next }}</span>
+    <b class="num">{{ formatUsd(zone.priceCents) }}</b>
+    <span class="price__next num">{{ next }}</span>
   </NuxtLink>
 </template>
 
 <style scoped>
 .price {
+  --px-shape: var(--px-round);
+  --px-line: color-mix(in srgb, var(--heart) 50%, #0B0709);
+  --px-bg: rgba(11, 7, 9, 0.85);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   min-height: 32px;
   padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--heart) 35%, transparent);
-  border-radius: var(--r-pill);
-  background: rgba(11, 7, 9, 0.6);
   color: var(--ink);
   font-size: var(--fs-sm);
   text-decoration: none;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.price:hover { color: var(--ink); border-color: var(--heart); }
-.price b { font-weight: 600; }
-.price__dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.price:hover { color: var(--ink); --px-line: var(--heart); }
+.price .num { font-size: 16px; }
+.price__dot { width: 6px; height: 6px; flex: none; }
 .price__next { color: var(--muted); }
 </style>

@@ -15,12 +15,8 @@ withDefaults(defineProps<{
 <template>
   <header class="head" :class="{ 'head--wall': wall }">
     <NuxtLink to="/" class="head__logo" aria-label="The Living Wall, home">
-      <!-- A heart with a heartbeat line through it: the wall is alive. -->
-      <svg class="head__mark" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="8" fill="#1F0A10" />
-        <path class="head__heart" d="M16 26C8 20.3 4.5 16.2 4.5 12.2 4.5 9 7 6.5 10.1 6.5c2.5 0 4.6 1.5 5.9 3.6 1.3-2.1 3.4-3.6 5.9-3.6 3.1 0 5.6 2.5 5.6 5.7 0 4-3.5 8.1-11.5 13.8z" fill="#FF3B52" />
-        <path d="M3.5 15.5h6l2-4 3.2 8.5 3-11 2.3 6.5h8.5" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
+      <!-- A pixel heart, like the one in the middle of the wall. -->
+      <PixelMark class="head__mark" />
       <span class="head__name">The <b>Living</b> Wall</span>
     </NuxtLink>
     <div v-if="$slots.center" class="head__center"><slot name="center" /></div>
@@ -30,11 +26,11 @@ withDefaults(defineProps<{
     <div v-else class="head__right">
       <PriceChip v-if="wall" class="head__price" />
       <NuxtLink to="/me" class="head__link" aria-label="My frames">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="12" cy="10" r="3" /><path d="M6.5 19c1-2.6 3-4 5.5-4s4.5 1.4 5.5 4" /></svg>
+        <UiIcon icon="user" />
         <span>My frames</span>
       </NuxtLink>
       <NuxtLink :to="{ path: '/immortalize', query: { gift: '1' } }" class="btn btn--ghost head__gift" aria-label="Gift a spot">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2" /><path d="M12 8v13M3 12h18M12 8c-1.5-3-5-4-5-1.5S10 8 12 8zm0 0c1.5-3 5-4 5-1.5S14 8 12 8z" /></svg>
+        <UiIcon icon="gift" />
         <span>Gift a spot</span>
       </NuxtLink>
       <NuxtLink to="/immortalize" class="btn head__cta">Immortalize<span class="head__more">&nbsp;yourself</span></NuxtLink>
@@ -65,14 +61,13 @@ withDefaults(defineProps<{
 }
 .head__logo:hover { color: var(--ink); }
 .head__mark { flex: none; }
-.head__heart { transform-origin: 16px 16px; animation: logo-beat 10s infinite; }
 .head__name {
-  font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-family: var(--font-pixel);
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
 }
-.head__name b { font-weight: 600; color: var(--heart); }
+.head__name b { font-weight: 900; color: var(--heart); }
 .head__right { display: flex; align-items: center; gap: 10px; }
 .head__link { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-2); text-decoration: none; padding: 0 6px; }
 .head__link:hover { color: var(--ink); }
@@ -81,15 +76,6 @@ withDefaults(defineProps<{
 .head__steps li { padding: 6px 12px; border-radius: 999px; background: var(--line-soft); color: var(--muted); }
 .head__steps li.now { background: var(--accent); color: #fff; font-weight: 500; }
 .head__steps li.done { background: var(--ok-soft); color: var(--ok); font-weight: 500; }
-/* The same resting pace as the wall: one beat every 10 seconds. */
-@keyframes logo-beat {
-  0%, 6%, 100% { transform: scale(1); }
-  1.5% { transform: scale(1.14); }
-  3.5% { transform: scale(1.06); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .head__heart { animation: none; }
-}
 
 /* Over the wall: no bar, a fade from the ground so the wall shows through.
    Only the controls take clicks; the rest lets the wall be dragged. */
@@ -114,7 +100,7 @@ withDefaults(defineProps<{
 .head--wall .head__right { justify-self: end; gap: var(--s-1); }
 .head__center { min-width: 0; }
 .head--wall .head__price { margin-right: var(--s-2); }
-.head--wall .head__gift { width: var(--tap); padding: 0; background: transparent; border-color: transparent; }
+.head--wall .head__gift { width: var(--tap); padding: 0; background: transparent; box-shadow: none; }
 .head--wall .head__gift span { display: none; }
 .head--wall .head__link { min-height: var(--tap); padding: 0 var(--s-3); }
 .head__price-row { display: none; }

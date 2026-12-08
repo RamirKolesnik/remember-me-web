@@ -62,7 +62,7 @@ function onEscape() {
 
 <template>
   <div class="search">
-    <form class="search__box" role="search" @submit.prevent="go">
+    <form class="search__box px-box" role="search" @submit.prevent="go">
       <svg class="search__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
       <input
         ref="input"
@@ -80,7 +80,7 @@ function onEscape() {
       <kbd class="search__kbd" aria-hidden="true">{{ shortcut }}</kbd>
     </form>
 
-    <div v-if="open" class="search__drop" @mousedown.prevent>
+    <div v-if="open" class="search__drop surface" @mousedown.prevent>
       <p v-if="!n" class="search__hint">Type the number from a story card, like <b>#4812</b>.</p>
       <p v-else-if="missed === n" class="search__hint">No frame #{{ fmt(n) }} on the wall yet.</p>
       <button v-else-if="match" type="button" class="search__hit" @click="go">
@@ -107,18 +107,12 @@ function onEscape() {
 <style scoped>
 .search { position: relative; width: 100%; }
 .search__box {
-  position: relative;
   display: flex;
   align-items: center;
   height: var(--tap);
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-  box-shadow: var(--shadow);
+  filter: var(--px-shadow);
 }
-.search__box:focus-within { border-color: var(--accent); }
+.search__box:focus-within { --px-line: var(--accent); }
 .search__icon { position: absolute; left: 16px; color: var(--muted); pointer-events: none; }
 .search__input {
   flex: 1;
@@ -134,9 +128,10 @@ function onEscape() {
 .search__kbd {
   position: absolute;
   right: 12px;
-  padding: 2px 7px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-xs);
+  padding: 1px 6px;
+  border: 0;
+  box-shadow: inset 0 0 0 2px var(--px-edge);
+  clip-path: var(--px-small);
   font-family: var(--font);
   font-size: 11px;
   color: var(--muted);
@@ -150,12 +145,6 @@ function onEscape() {
   right: 0;
   z-index: 1;
   padding: 6px;
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow);
 }
 .search__hint { margin: 0; padding: 8px 10px; font-size: 13px; color: var(--muted); }
 .search__hint b { color: var(--ink); font-weight: 600; }
@@ -166,7 +155,7 @@ function onEscape() {
   width: 100%;
   padding: 6px;
   border: 0;
-  border-radius: 8px;
+  clip-path: var(--px-soft);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -178,7 +167,7 @@ function onEscape() {
   width: 40px;
   height: 40px;
   flex-shrink: 0;
-  border-radius: 8px;
+  clip-path: var(--px-small);
   overflow: hidden;
   display: flex;
   align-items: center;
