@@ -126,8 +126,11 @@ const moving = ref(false)
 let movingTimer: ReturnType<typeof setTimeout> | null = null
 let movesFrom = Infinity
 watch(status, (st) => { if (st === 'ready') movesFrom = Date.now() + 1500 }, { immediate: true })
-watch(view, () => {
-  if (Date.now() < movesFrom) return
+watch(view, (v, old) => {
+  // Only a real move counts: the wall also reports its view when it redraws.
+  if (!v || !old || Date.now() < movesFrom) return
+  const still = Math.abs(v.cx - old.cx) < 0.01 && Math.abs(v.cy - old.cy) < 0.01 && Math.abs(v.w - old.w) < 0.01
+  if (still) return
   moving.value = true
   if (movingTimer) clearTimeout(movingTimer)
   movingTimer = setTimeout(() => { moving.value = false }, 900)

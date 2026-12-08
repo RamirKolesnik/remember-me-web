@@ -118,6 +118,8 @@ withDefaults(defineProps<{
 .head--wall .head__gift span { display: none; }
 .head--wall .head__link { min-height: var(--tap); padding: 0 var(--s-3); }
 .head__price-row { display: none; }
+/* "yourself" is a flex item of the button: no gap before it. */
+.head__cta { gap: 0; }
 /* Narrow desktops: the name and the chip go first, then "My frames" text. */
 @media (max-width: 1520px) {
   .head--wall .head__link span { display: none; }
