@@ -38,7 +38,7 @@ function flip(id: 'zones' | 'effects' | 'map') {
         <button type="button" class="icon-btn" aria-label="Zoom in" title="Zoom in" @click="emit('zoom', 1.5)"><UiIcon icon="plus" /></button>
         <button type="button" class="icon-btn" aria-label="Zoom out" title="Zoom out" @click="emit('zoom', 1 / 1.5)"><UiIcon icon="minus" /></button>
       </template>
-      <button type="button" class="icon-btn ctl__heart" aria-label="Back to the heart" title="Back to the heart" @click="emit('heart')"><UiIcon icon="heart" /></button>
+      <button type="button" class="icon-btn ctl__heart" aria-label="Back to the heart" title="Back to the heart" @click="emit('heart')"><HeartArt :height="24" /></button>
       <span v-if="!mobile" class="toolbar__sep" aria-hidden="true" />
       <button
         type="button"
