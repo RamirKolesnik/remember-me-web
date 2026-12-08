@@ -138,7 +138,7 @@ async function share() {
   padding: 8px 10px;
   border: 0;
   clip-path: var(--px-soft);
-  box-shadow: inset 0 0 0 2px var(--px-edge);
+  --ring: var(--px-edge);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -175,7 +175,7 @@ async function share() {
   padding: 0 12px;
   border: 0;
   clip-path: var(--px-soft);
-  box-shadow: inset 0 0 0 2px var(--px-edge);
+  --ring: var(--px-edge);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -185,9 +185,18 @@ async function share() {
   cursor: pointer;
 }
 .act:hover { background: var(--line); color: var(--ink); }
-.act:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.act:focus-visible { outline: none; --ring: var(--accent); }
 .act--main { margin-left: auto; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22); background: var(--community); color: #062A30; }
 .act--main:hover { background: color-mix(in srgb, var(--community) 85%, #fff); color: #062A30; }
 .comm__toast { margin: -2px 0 0; font-size: 12px; color: var(--ok); overflow-wrap: anywhere; }
 .comm__hint { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.comm__head) { position: relative; }
+.comm__head { isolation: isolate; }
+.comm__head::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.act) { position: relative; }
+.act { isolation: isolate; }
+.act::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

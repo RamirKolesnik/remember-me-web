@@ -311,7 +311,7 @@ const fmt = formatUsd
   min-width: 0;
   min-height: 560px;
   position: relative;
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   border-radius: 0; clip-path: var(--px-soft);
   overflow: hidden;
   background: var(--paper-2);
@@ -324,7 +324,7 @@ const fmt = formatUsd
   padding: 8px 12px;
   border-radius: 0; clip-path: var(--px-soft);
   background: var(--paper);
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   font-size: 12px;
   color: var(--ink-2);
   pointer-events: none;
@@ -397,7 +397,7 @@ const fmt = formatUsd
   padding: 14px 16px;
   border-radius: 0; clip-path: var(--px-soft);
   background: var(--amber-soft);
-  border: 0; box-shadow: inset 0 0 0 2px var(--amber);
+  border: 0; --ring: var(--amber);
   color: var(--amber-ink);
   font-size: 13px;
   line-height: 1.5;
@@ -409,4 +409,16 @@ const fmt = formatUsd
   .wallbox { min-height: 56dvh; flex-basis: 100%; }
   .hint { font-size: 11px; right: 12px; }
 }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.wallbox) { position: relative; }
+.wallbox { isolation: isolate; }
+.wallbox::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.hint) { position: relative; }
+.hint { isolation: isolate; }
+.hint::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.held) { position: relative; }
+.held { isolation: isolate; }
+.held::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

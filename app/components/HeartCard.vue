@@ -1,17 +1,9 @@
 <script setup lang="ts">
-import { HEART, HEART_ART, HEART_CELLS, HEART_COLORS, HEART_PRICE_FROM } from '~/shared/wall'
+import { HEART, HEART_CELLS, HEART_PRICE_FROM } from '~/shared/wall'
 
 const emit = defineEmits<{ close: [] }>()
 const price = `from $${HEART_PRICE_FROM.toLocaleString('en-US')}`
 
-// The heart's own drawing, one path per colour.
-const art = Object.entries(HEART_COLORS).map(([ch, fill]) => {
-  let d = ''
-  HEART_ART.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++) if (row[x] === ch) d += `M${x} ${y}h1v1h-1z`
-  })
-  return { fill, d }
-})
 </script>
 
 <template>
@@ -21,7 +13,7 @@ const art = Object.entries(HEART_COLORS).map(([ch, fill]) => {
     </button>
     <div class="heart__top">
       <div class="heart__badge" aria-hidden="true">
-        <svg :width="HEART.w * 2" :height="HEART.h * 2" :viewBox="`0 0 ${HEART.w} ${HEART.h}`" shape-rendering="crispEdges"><path v-for="p in art" :key="p.fill" :d="p.d" :fill="p.fill" /></svg>
+        <HeartArt :height="HEART.h * 2" />
       </div>
       <div class="heart__who">
         <span class="heart__tag">The heart · one of one</span>

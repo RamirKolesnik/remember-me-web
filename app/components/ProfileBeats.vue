@@ -62,7 +62,7 @@ const first = computed(() => props.beats[0]?.t ?? null)
   position: relative;
   padding: 20px 24px 20px;
   border-radius: 0; clip-path: var(--px-soft);
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   background-color: #120A0D;
   background-image:
     linear-gradient(rgba(229, 69, 58, 0.07) 1px, transparent 1px),
@@ -111,7 +111,7 @@ h2 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
   gap: 1px;
   padding: 5px 9px;
   border-radius: 0; clip-path: var(--px-soft);
-  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--heart) 40%, transparent);
+  border: 0; --ring: color-mix(in srgb, var(--heart) 40%, transparent);
   background: var(--accent-soft);
   color: var(--accent-ink);
   text-decoration: none;
@@ -133,4 +133,13 @@ h2 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
   .beats__line, .beats__gold, .beats__gift, .beats__now { animation: none; }
 }
 :global(.rm-calm) .beats__now { animation: none; }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.beats) { position: relative; }
+.beats { isolation: isolate; }
+.beats::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.beat) { position: relative; }
+.beat { isolation: isolate; }
+.beat::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

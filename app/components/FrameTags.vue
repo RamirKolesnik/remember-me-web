@@ -89,7 +89,7 @@ const hint = (p: Pill) => props.clickable && p.filter ? `${p.title} · show all 
 /* A pixel chip: border and fill clipped to rounder steps (like .chip). */
 .tag::before, .tag::after { content: ''; position: absolute; z-index: -1; pointer-events: none; clip-path: var(--px-round); }
 .tag::before { inset: 0; z-index: -2; background: color-mix(in srgb, var(--tag) 45%, #160D11); }
-.tag::after { inset: 2px; background: color-mix(in srgb, var(--tag) 14%, #160D11); }
+.tag::after { inset: 2px; background: color-mix(in srgb, var(--tag) 14%, #160D11); clip-path: var(--px-round-in); }
 .tag--icon { padding: 2px 5px; }
 .tags--compact .tag { font-size: 10px; padding-top: 0; padding-bottom: 0; }
 button.tag { cursor: pointer; transition: background 0.15s; }

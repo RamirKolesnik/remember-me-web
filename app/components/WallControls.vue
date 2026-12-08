@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// Zoom, "Back to the heart" and one settings button (zones, effects, map)
-// in a column by the screen edge. Phones pinch to zoom: only the heart and
-// the settings show there.
-const props = defineProps<{ mobile: boolean; zones: boolean; effects: boolean; map: boolean }>()
-const emit = defineEmits<{ zoom: [factor: number]; heart: []; zones: []; effects: []; map: [] }>()
+// One settings button (zones, effects) by the screen edge. Zoom is the wheel,
+// pinch or keyboard; the way back to the heart is the logo (09.12.2026: the
+// zoom, heart and minimap buttons were removed).
+const props = defineProps<{ mobile: boolean; zones: boolean; effects: boolean }>()
+const emit = defineEmits<{ zones: []; effects: [] }>()
 
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
@@ -22,29 +22,21 @@ onBeforeUnmount(() => {
 const rows = computed(() => [
   { id: 'zones' as const, label: 'Zones', hint: 'Colour the rings by price', on: props.zones },
   { id: 'effects' as const, label: 'Effects', hint: 'Heartbeat, glow, pulses', on: props.effects },
-  { id: 'map' as const, label: 'Map', hint: 'Keep the minimap open', on: props.map },
 ])
-function flip(id: 'zones' | 'effects' | 'map') {
+function flip(id: 'zones' | 'effects') {
   if (id === 'zones') emit('zones')
-  else if (id === 'effects') emit('effects')
-  else emit('map')
+  else emit('effects')
 }
 </script>
 
 <template>
   <div ref="root" class="ctl">
     <div class="surface toolbar toolbar--col">
-      <template v-if="!mobile">
-        <button type="button" class="icon-btn" aria-label="Zoom in" title="Zoom in" @click="emit('zoom', 1.5)"><UiIcon icon="plus" /></button>
-        <button type="button" class="icon-btn" aria-label="Zoom out" title="Zoom out" @click="emit('zoom', 1 / 1.5)"><UiIcon icon="minus" /></button>
-      </template>
-      <button type="button" class="icon-btn ctl__heart" aria-label="Back to the heart" title="Back to the heart" @click="emit('heart')"><UiIcon icon="heart" /></button>
-      <span v-if="!mobile" class="toolbar__sep" aria-hidden="true" />
       <button
         type="button"
         class="icon-btn"
         aria-label="Wall settings"
-        title="Zones, effects, map"
+        title="Zones, effects"
         :aria-expanded="open"
         :aria-pressed="open"
         @click="open = !open"
@@ -70,7 +62,6 @@ function flip(id: 'zones' | 'effects' | 'map') {
 
 <style scoped>
 .ctl { position: relative; }
-.ctl__heart { color: var(--heart); }
 .ctl__menu {
   position: absolute;
   right: calc(100% + var(--s-2));

@@ -194,7 +194,7 @@ const stack = computed(() => items.value.slice(0, 3))
   background: var(--panel);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   border-radius: 0; clip-path: var(--px-soft);
   box-shadow: var(--shadow);
   overflow: hidden;
@@ -319,4 +319,10 @@ const stack = computed(() => items.value.slice(0, 3))
   .feed__item { min-height: 48px; }
 }
 .giftpic { width: 100%; height: 100%; display: block; }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.feed) { position: relative; }
+.feed { isolation: isolate; }
+.feed::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

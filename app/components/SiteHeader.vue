@@ -5,16 +5,23 @@ withDefaults(defineProps<{
   steps?: readonly string[]
   /**
    * The wall's own header: it floats over the wall, holds the search (slot
-   * `center`) and the price chip. On phones the gift and the main button move
-   * to the dock at the bottom, and the price chip gets a row of its own.
+   * `center`). On phones the gift and the main button move to the dock at
+   * the bottom. (The price chip was removed on 09.12.2026.)
    */
   wall?: boolean
 }>(), { steps: () => ['Details', 'Spot', 'Pay'], wall: false })
+// On the wall the logo takes you back to the heart (there is no separate
+// button for it since 09.12.2026); elsewhere it is a link home.
+const emit = defineEmits<{ heart: [] }>()
 </script>
 
 <template>
   <header class="head" :class="{ 'head--wall': wall }">
-    <NuxtLink to="/" class="head__logo" aria-label="The Living Wall, home">
+    <button v-if="wall" type="button" class="head__logo" aria-label="The Living Wall, back to the heart" title="Back to the heart" @click="emit('heart')">
+      <PixelMark class="head__mark" />
+      <span class="head__name">The <b>Living</b> Wall</span>
+    </button>
+    <NuxtLink v-else to="/" class="head__logo" aria-label="The Living Wall, home">
       <!-- A pixel heart, like the one in the middle of the wall. -->
       <PixelMark class="head__mark" />
       <span class="head__name">The <b>Living</b> Wall</span>
@@ -24,7 +31,6 @@ withDefaults(defineProps<{
       <li v-for="(label, i) in steps" :key="label" :class="step > i + 1 ? 'done' : step === i + 1 ? 'now' : ''" :aria-current="step === i + 1 ? 'step' : undefined">{{ i + 1 }}<span class="head__step"> · {{ label }}</span></li>
     </ol>
     <div v-else class="head__right">
-      <PriceChip v-if="wall" class="head__price" />
       <NuxtLink to="/me" class="head__link" aria-label="My frames">
         <UiIcon icon="user" />
         <span>My frames</span>
@@ -35,7 +41,6 @@ withDefaults(defineProps<{
       </NuxtLink>
       <NuxtLink to="/immortalize" class="btn head__cta">Immortalize<span class="head__more">&nbsp;yourself</span></NuxtLink>
     </div>
-    <div v-if="wall" class="head__price-row"><PriceChip long /></div>
   </header>
 </template>
 
@@ -54,6 +59,11 @@ withDefaults(defineProps<{
 }
 .head__logo {
   display: flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
   align-items: center;
   gap: 10px;
   color: var(--ink);
@@ -99,11 +109,9 @@ withDefaults(defineProps<{
 .head--wall .head__logo { justify-self: start; }
 .head--wall .head__right { justify-self: end; gap: var(--s-1); }
 .head__center { min-width: 0; }
-.head--wall .head__price { margin-right: var(--s-2); }
 .head--wall .head__gift { width: var(--tap); padding: 0; background: transparent; box-shadow: none; }
 .head--wall .head__gift span { display: none; }
 .head--wall .head__link { min-height: var(--tap); padding: 0 var(--s-3); }
-.head__price-row { display: none; }
 /* "yourself" is a flex item of the button: no gap before it. */
 .head__cta { gap: 0; }
 /* Narrow desktops: the name and the chip go first, then "My frames" text. */
@@ -113,10 +121,6 @@ withDefaults(defineProps<{
 }
 @media (max-width: 1180px) {
   .head--wall .head__name { display: none; }
-}
-@media (max-width: 960px) {
-  .head--wall .head__price { display: none; }
-  .head--wall .head__price-row { display: flex; justify-content: center; grid-column: 1 / -1; }
 }
 /* Narrow phones: the mark alone, so the buttons fit. */
 @media (max-width: 480px) {

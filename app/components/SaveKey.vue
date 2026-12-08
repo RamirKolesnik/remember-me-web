@@ -53,7 +53,7 @@ function download() {
   flex-direction: column;
   gap: 10px;
   padding: 16px;
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   border-radius: 0; clip-path: var(--px-soft);
   background: var(--paper);
 }
@@ -71,4 +71,10 @@ function download() {
 }
 .key__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .key--compact .key__text { display: none; }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.key) { position: relative; }
+.key { isolation: isolate; }
+.key::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

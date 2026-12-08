@@ -275,7 +275,8 @@ h1 { margin: 0; font-family: var(--font-display); font-size: 44px; font-weight: 
 .who__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 .toast { margin: 0; font-size: 13px; color: var(--ok); overflow-wrap: anywhere; }
 .stats { flex: 0 1 260px; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.stats div { padding: 14px; border-radius: 0; clip-path: var(--px-soft); background: var(--paper); border: 0; box-shadow: inset 0 0 0 2px var(--line-soft); }
+.stats div { position: relative; isolation: isolate; padding: 14px; border-radius: 0; clip-path: var(--px-soft); background: var(--paper); border: 0; }
+.stats div::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--line-soft); clip-path: var(--px-soft-ring); }
 .stats dt { font-size: 12px; color: var(--muted); }
 .stats dd { margin: 4px 0 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 28px; }
 .stats small { font-size: 14px; color: var(--muted); font-weight: 500; }
@@ -292,7 +293,7 @@ h2 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
   padding: 16px;
   border-radius: 0; clip-path: var(--px-soft);
   background: linear-gradient(180deg, color-mix(in srgb, var(--zone) 16%, transparent), transparent 120px), var(--paper);
-  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--zone) 70%, transparent);
+  border: 0; --ring: color-mix(in srgb, var(--zone) 70%, transparent);
 }
 .fr__top { display: flex; gap: 12px; align-items: center; }
 .fr__pic {
@@ -323,7 +324,7 @@ h2 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
   min-height: 36px;
   padding: 0 12px;
   border-radius: 0; clip-path: var(--px-soft);
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   background: var(--paper-2);
   color: var(--ink);
   font-size: 13px;
@@ -340,7 +341,7 @@ h2 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
   padding: 24px;
   border-radius: 0; clip-path: var(--px-soft);
   background: linear-gradient(90deg, rgba(207, 49, 42, 0.18), rgba(207, 49, 42, 0.04));
-  border: 0; box-shadow: inset 0 0 0 2px rgba(207, 49, 42, 0.3);
+  border: 0; --ring: rgba(207, 49, 42, 0.3);
 }
 .next div { display: flex; flex-direction: column; gap: 4px; }
 .next b { font-family: var(--font-display); font-size: 22px; font-weight: 600; }
@@ -355,4 +356,16 @@ h2 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
   .stats { flex-basis: 100%; }
   .next .btn { flex: 1 1 100%; }
 }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.fr) { position: relative; }
+.fr { isolation: isolate; }
+.fr::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.fr__fly) { position: relative; }
+.fr__fly { isolation: isolate; }
+.fr__fly::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.next) { position: relative; }
+.next { isolation: isolate; }
+.next::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

@@ -131,7 +131,7 @@ async function save() {
   gap: 12px;
   padding: 16px;
   border-radius: 0; clip-path: var(--px-soft);
-  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--community) 40%, transparent);
+  border: 0; --ring: color-mix(in srgb, var(--community) 40%, transparent);
   background: var(--paper);
   scroll-margin-top: 80px;
 }
@@ -167,4 +167,10 @@ async function save() {
 .ce__ok { margin: 0; font-size: 13px; color: var(--ok); }
 .ce__save { align-self: flex-start; background: var(--community); color: #062A30; }
 .ce__save:hover { background: color-mix(in srgb, var(--community) 85%, #fff); color: #062A30; }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.ce) { position: relative; }
+.ce { isolation: isolate; }
+.ce::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

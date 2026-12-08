@@ -276,7 +276,7 @@ const open = computed(() => props.embedded || !collapsed.value)
   cursor: pointer;
 }
 .cty__tab:hover { color: var(--ink); }
-.cty__tab[aria-selected='true'] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+.cty__tab[aria-selected='true'] { background: var(--paper); color: var(--ink); }
 .cty__flags { display: inline-flex; gap: 3px; margin-left: 2px; }
 .cty__count {
   margin-left: auto;
@@ -363,7 +363,7 @@ const open = computed(() => props.embedded || !collapsed.value)
   height: 30px;
   padding: 0 6px 0 9px;
   border-radius: 0; clip-path: var(--px-soft);
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   background: rgba(255, 255, 255, 0.04);
   color: var(--muted);
   transition: border-color 0.15s;
@@ -421,7 +421,7 @@ const open = computed(() => props.embedded || !collapsed.value)
   padding: 8px 8px 8px 9px;
   border-radius: 0; clip-path: var(--px-soft);
   background: var(--accent-soft);
-  border: 0; box-shadow: inset 0 0 0 2px rgba(207, 49, 42, 0.28);
+  border: 0; --ring: rgba(207, 49, 42, 0.28);
 }
 .cty__me--none { background: var(--line-soft); border-color: var(--line); }
 .cty__flag.cty__flag--big { width: 26px; height: 19.5px; border-radius: 0; }
@@ -435,7 +435,7 @@ const open = computed(() => props.embedded || !collapsed.value)
 .cty__row--me .cty__rank { color: var(--accent-ink); }
 .cty__row:hover, .cty__row:focus-visible { background: var(--line-soft); outline: none; }
 /* Lit on the wall: the same yellow as the frames it lights. */
-.cty__row--lit, .cty__row--lit:hover { background: rgba(255, 225, 77, 0.1); box-shadow: inset 0 0 0 2px rgba(255, 225, 77, 0.55); }
+.cty__row--lit, .cty__row--lit:hover { background: rgba(255, 225, 77, 0.1); --ring: rgba(255, 225, 77, 0.55); }
 .cty__row--lit .cty__name { color: var(--spot); font-weight: 600; }
 .cty__row--lit .cty__bar i { background: var(--spot); box-shadow: 0 0 6px var(--spot); opacity: 1; }
 .cty__me--lit { background: rgba(255, 225, 77, 0.1); border-color: rgba(255, 225, 77, 0.6); }
@@ -447,7 +447,7 @@ const open = computed(() => props.embedded || !collapsed.value)
   gap: 5px;
   padding: 3px 8px;
   border-radius: 0; clip-path: var(--px-round);
-  border: 0; box-shadow: inset 0 0 0 2px var(--line-strong);
+  border: 0; --ring: var(--line-strong);
   background: transparent;
   color: var(--ink-2);
   font: inherit;
@@ -469,4 +469,19 @@ const open = computed(() => props.embedded || !collapsed.value)
   .cty__search, .cty__row { transition: none; }
   .cty__chev { transition: none; }
 }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.cty__search) { position: relative; }
+.cty__search { isolation: isolate; }
+.cty__search::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.cty__me) { position: relative; }
+.cty__me { isolation: isolate; }
+.cty__me::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.cty__row) { position: relative; }
+.cty__row { isolation: isolate; }
+.cty__row::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.cty__light) { position: relative; }
+.cty__light { isolation: isolate; }
+.cty__light::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-round-ring); }
 </style>

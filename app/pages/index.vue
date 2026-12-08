@@ -119,9 +119,8 @@ function openToast() {
 }
 onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer) })
 
-// While the wall moves (drag, zoom, a flight) the floating UI fades back and
-// a minimap shows where you are; both come back a moment after it stops.
-// The minimap can also be kept open in the settings.
+// While the wall moves (drag, zoom, a flight) the floating UI fades back; it
+// comes back a moment after it stops.
 const moving = ref(false)
 let movingTimer: ReturnType<typeof setTimeout> | null = null
 let movesFrom = Infinity
@@ -136,12 +135,6 @@ watch(view, (v, old) => {
   movingTimer = setTimeout(() => { moving.value = false }, 900)
 })
 onBeforeUnmount(() => { if (movingTimer) clearTimeout(movingTimer) })
-const MAP_KEY = 'rm.wall.map'
-const mapPinned = ref(false)
-function toggleMap() {
-  mapPinned.value = !mapPinned.value
-  try { localStorage.setItem(MAP_KEY, mapPinned.value ? '1' : '0') } catch { /* private mode */ }
-}
 
 // A zone hovered in the stats panel lights up on the wall; a click zooms to it.
 const highlightZone = ref<number | null>(null)
@@ -194,8 +187,6 @@ function applyFilter(id: TagId | null) {
 }
 // Find (⌘K or the search in the header): frames, tags, countries, communities.
 const findOpen = ref(false)
-const shortcut = ref('Ctrl K')
-onMounted(() => { if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) shortcut.value = '⌘K' })
 watch(findOpen, (o) => { if (o) { panel.value = null; toast.value = null } })
 /** The pill under the header: what is lit up right now. */
 const litLabel = computed(() => {
@@ -290,7 +281,6 @@ onBeforeUnmount(() => {
 onMounted(() => {
   try { showZones.value = localStorage.getItem(ZONES_KEY) === '1' } catch { /* private mode */ }
   try { effects.value = localStorage.getItem(EFFECTS_KEY) !== '0' } catch { /* private mode */ }
-  try { mapPinned.value = localStorage.getItem(MAP_KEY) === '1' } catch { /* private mode */ }
   document.documentElement.classList.toggle('rm-calm', !effects.value)
   mine.value = readMine()
   loadMine()
@@ -499,12 +489,11 @@ async function onReport(frame: WallFrame) {
         />
       </ClientOnly>
 
-      <SiteHeader wall class="ui">
+      <SiteHeader wall class="ui" @heart="wall?.centerOnHeart()">
         <template #center>
           <button type="button" class="find-pill px-box" aria-haspopup="dialog" @click="findOpen = true">
             <UiIcon icon="search" :size="12" />
             <span class="find-pill__text">Find a heartbeat, country, tag…</span>
-            <kbd class="kbd find-pill__kbd">{{ shortcut }}</kbd>
           </button>
         </template>
       </SiteHeader>
@@ -560,19 +549,9 @@ async function onReport(frame: WallFrame) {
         :mobile="mobile"
         :zones="showZones"
         :effects="effects"
-        :map="mapPinned"
-        @zoom="wall?.zoomBy($event)"
-        @heart="wall?.centerOnHeart()"
         @zones="toggleZones"
         @effects="toggleEffects"
-        @map="toggleMap"
       />
-
-      <Transition name="fade">
-        <div v-if="mapPinned || moving" class="minimap surface">
-          <WallMinimap bare :size="mobile ? 104 : 160" :view="view" @jump="wall?.centerOn($event.x, $event.y)" />
-        </div>
-      </Transition>
 
       <Transition name="toast">
         <WallToast v-if="toast && !selected" :key="toast.id" class="toast ui" :frame="toast" @open="openToast" @close="toast = null" />
@@ -653,13 +632,6 @@ async function onReport(frame: WallFrame) {
   bottom: var(--gap-edge);
   z-index: var(--z-ui);
 }
-.minimap {
-  position: absolute;
-  right: calc(var(--gap-edge) + var(--rail));
-  bottom: var(--gap-edge);
-  padding: var(--s-2);
-  z-index: 2;
-}
 .toast {
   position: absolute;
   left: var(--gap-edge);
@@ -706,7 +678,7 @@ async function onReport(frame: WallFrame) {
   padding: 8px 12px;
   clip-path: var(--px-soft);
   background: var(--px-glass);
-  box-shadow: inset 0 0 0 2px var(--px-edge);
+  --ring: var(--px-edge);
   color: var(--ink);
   font-size: var(--fs-md);
   max-width: 320px;
@@ -721,12 +693,8 @@ async function onReport(frame: WallFrame) {
   .ui, .fade-enter-active, .fade-leave-active, .toast-enter-active, .toast-leave-active { transition: none; }
 }
 
-@media (max-width: 960px) {
-  .stage { --top: 120px; }
-}
 @media (max-width: 720px) {
-  .stage { --top: 112px; --dock: 72px; }
-  .find-pill__kbd { display: none; }
+  .stage { --top: 76px; --dock: 72px; }
   .dock {
     position: absolute;
     left: var(--gap-edge);
@@ -743,7 +711,6 @@ async function onReport(frame: WallFrame) {
   .controls { bottom: calc(var(--dock) + 2 * var(--gap-edge)); }
   .toast { right: calc(var(--gap-edge) + var(--rail)); bottom: calc(var(--dock) + 2 * var(--gap-edge)); }
   .toast :deep(.toast__go) { display: none; }
-  .minimap { top: var(--top); right: var(--gap-edge); bottom: auto; }
   .selected {
     top: auto;
     left: 0;
@@ -759,4 +726,10 @@ async function onReport(frame: WallFrame) {
   }
   .selected__toast { margin: 0 16px 8px; order: -1; }
 }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.selected__toast) { position: relative; }
+.selected__toast { isolation: isolate; }
+.selected__toast::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

@@ -11,7 +11,7 @@
   --paper-2: #22161B;
   /* Floating widgets over the wall: see-through, blurred. */
   --panel: rgba(24, 14, 18, 0.86);
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow: none;
   --accent: #CF312A;
   --accent-hover: #E0453A;
   --accent-ink: #EE6A55;
@@ -75,14 +75,26 @@
      short headings only — never for names, notes or anything people type.
      DotGothic16 would cover Cyrillic and Japanese if the UI is translated. */
   --font-pixel: 'Doto', 'DotGothic16', var(--font);
-  /* Pixel corners: a staircase instead of a curve.
-     soft: 2 steps of 3px (panels, buttons, inputs); round: chips and tags;
-     small: one 2px notch (switches, avatars). */
-  --px-soft: polygon(0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px));
-  --px-round: polygon(0 6px, 2px 6px, 2px 2px, 6px 2px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 2px) calc(100% - 6px), calc(100% - 2px) calc(100% - 2px), calc(100% - 6px) calc(100% - 2px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 6px), 0 calc(100% - 6px));
+  /* Pixel corners (09.12.2026): a staircase on a 2px grid, drawn like pixel
+     art. Each shape is the number of pixels cut off on the first rows:
+     soft 3-1-1 (buttons, rows), round 2-1 (chips, tags), small 1 (switches,
+     avatars), card 4-2-1-1 (inputs, panels, cards).
+     -in: the fill inside a 2px border (one step less), so the border is one
+     pixel wide on every step. -ring: just that border, for a ::before. */
+  --px-soft: polygon(0 6px, 2px 6px, 2px 2px, 6px 2px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 2px) calc(100% - 6px), calc(100% - 2px) calc(100% - 2px), calc(100% - 6px) calc(100% - 2px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 6px), 0 calc(100% - 6px));
+  --px-soft-in: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+  --px-soft-ring: polygon(evenodd, 0 6px, 2px 6px, 2px 2px, 6px 2px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 2px) calc(100% - 6px), calc(100% - 2px) calc(100% - 2px), calc(100% - 6px) calc(100% - 2px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 6px), 0 calc(100% - 6px), 0 6px, 2px 6px, 2px 6px, 4px 6px, 4px 4px, 6px 4px, 6px 2px, calc(100% - 6px) 2px, calc(100% - 6px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 6px, calc(100% - 2px) 6px, calc(100% - 2px) calc(100% - 6px), calc(100% - 4px) calc(100% - 6px), calc(100% - 4px) calc(100% - 4px), calc(100% - 6px) calc(100% - 4px), calc(100% - 6px) calc(100% - 2px), 6px calc(100% - 2px), 6px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 6px), 2px calc(100% - 6px), 2px 6px, 0 6px);
+  --px-round: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
+  --px-round-in: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
+  --px-round-ring: polygon(evenodd, 0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px), 0 4px, 2px 4px, 2px 4px, 4px 4px, 4px 2px, calc(100% - 4px) 2px, calc(100% - 4px) 4px, calc(100% - 2px) 4px, calc(100% - 2px) calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) calc(100% - 2px), 4px calc(100% - 2px), 4px calc(100% - 4px), 2px calc(100% - 4px), 2px 4px, 0 4px);
   --px-small: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
-  /* A hard pixel shadow instead of a blur. */
-  --px-shadow: drop-shadow(4px 4px 0 rgba(0, 0, 0, 0.55));
+  --px-small-in: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  --px-small-ring: polygon(evenodd, 0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px), 0 2px, 2px 2px, 2px 2px, calc(100% - 2px) 2px, calc(100% - 2px) calc(100% - 2px), 2px calc(100% - 2px), 2px 2px, 0 2px);
+  --px-card: polygon(0 8px, 2px 8px, 2px 4px, 4px 4px, 4px 2px, 8px 2px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 2px, calc(100% - 4px) 2px, calc(100% - 4px) 4px, calc(100% - 2px) 4px, calc(100% - 2px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 2px) calc(100% - 8px), calc(100% - 2px) calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) calc(100% - 2px), calc(100% - 8px) calc(100% - 2px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 2px), 4px calc(100% - 2px), 4px calc(100% - 4px), 2px calc(100% - 4px), 2px calc(100% - 8px), 0 calc(100% - 8px));
+  --px-card-in: polygon(0 6px, 2px 6px, 2px 2px, 6px 2px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 2px) calc(100% - 6px), calc(100% - 2px) calc(100% - 2px), calc(100% - 6px) calc(100% - 2px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 6px), 0 calc(100% - 6px));
+  --px-card-ring: polygon(evenodd, 0 8px, 2px 8px, 2px 4px, 4px 4px, 4px 2px, 8px 2px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 2px, calc(100% - 4px) 2px, calc(100% - 4px) 4px, calc(100% - 2px) 4px, calc(100% - 2px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 2px) calc(100% - 8px), calc(100% - 2px) calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) calc(100% - 2px), calc(100% - 8px) calc(100% - 2px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 2px), 4px calc(100% - 2px), 4px calc(100% - 4px), 2px calc(100% - 4px), 2px calc(100% - 8px), 0 calc(100% - 8px), 0 8px, 2px 8px, 2px 8px, 4px 8px, 4px 4px, 8px 4px, 8px 2px, calc(100% - 8px) 2px, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, calc(100% - 2px) 8px, calc(100% - 2px) calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) calc(100% - 2px), 8px calc(100% - 2px), 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 2px calc(100% - 8px), 2px 8px, 0 8px);
+  /* No shadows for now (09.12.2026); was a hard pixel shadow 4px 4px. */
+  --px-shadow: none;
   --px-edge: #3A2A31;
   --px-glass: rgba(22, 13, 17, 0.94);
   color-scheme: dark;
@@ -116,7 +128,6 @@ button, input, textarea { font: inherit; color: inherit; }
   border-radius: 0;
   border: 0;
   clip-path: var(--px-soft);
-  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22);
   background: var(--accent);
   color: #fff;
   font-weight: 600;
@@ -127,10 +138,16 @@ button, input, textarea { font: inherit; color: inherit; }
 .btn:hover { background: var(--accent-hover); color: #fff; }
 .btn:disabled, .btn[aria-disabled='true'] { opacity: 0.4; cursor: not-allowed; }
 .btn--lg { min-height: 52px; padding: 0 28px; font-size: 16px; }
-.btn--ghost { background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 2px var(--px-edge); }
-.btn--ghost:hover { background: var(--paper-2); color: var(--ink); box-shadow: inset 0 0 0 2px var(--line-strong); }
-.btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #fff; }
+.btn--ghost { background: var(--paper); color: var(--ink); --ring: var(--px-edge); }
+.btn--ghost:hover { background: var(--paper-2); color: var(--ink); --ring: var(--line-strong); }
+.btn:focus-visible { outline: none; --ring: #fff; }
 .btn--icon { width: 44px; padding: 0; }
+/* The 2px border of a button, icon button or tab: a ::before clipped to the
+   ring of its stepped corner (an inset box-shadow would be cut off there).
+   Set --ring to show it. */
+:where(.btn, .icon-btn, .seg__tab) { position: relative; --ring: transparent; }
+.btn, .icon-btn, .seg__tab { isolation: isolate; }
+.btn::before, .icon-btn::before, .seg__tab::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring); clip-path: var(--px-soft-ring); }
 
 .field { display: flex; flex-direction: column; gap: 8px; }
 .field__label { font-size: 14px; font-weight: 500; }
@@ -141,14 +158,20 @@ button, input, textarea { font: inherit; color: inherit; }
   padding: 0 14px;
   border: 0;
   border-radius: 0;
-  clip-path: var(--px-soft);
-  box-shadow: inset 0 0 0 2px var(--line-strong);
-  background: var(--paper);
+  /* An input has no ::before/::after, so the pixel border is its background
+     colour and the fill is three rectangles that make the inner corner
+     shape (--px-card-in): the border follows every step of the corner. */
+  clip-path: var(--px-card);
+  background:
+    linear-gradient(var(--input-bg, var(--paper)), var(--input-bg, var(--paper))) 8px 2px / calc(100% - 16px) calc(100% - 4px) no-repeat,
+    linear-gradient(var(--input-bg, var(--paper)), var(--input-bg, var(--paper))) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat,
+    linear-gradient(var(--input-bg, var(--paper)), var(--input-bg, var(--paper))) 2px 8px / calc(100% - 4px) calc(100% - 16px) no-repeat,
+    var(--input-edge, #433B3E);
   font-size: 16px;
 }
 textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
-.input:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
-.input--invalid { box-shadow: inset 0 0 0 2px var(--danger); }
+.input:focus-visible { outline: none; --input-edge: var(--accent); }
+.input--invalid { --input-edge: var(--danger); }
 
 .pill {
   display: inline-flex;
@@ -175,7 +198,8 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
 /* An older floating panel (purchase steps): the same pixel box as .surface. */
 :where(.panel) { position: relative; }
 .panel { isolation: isolate; color: var(--ink); filter: var(--px-shadow); }
-.panel::before, .panel::after { content: ''; position: absolute; pointer-events: none; clip-path: var(--px-soft); }
+.panel::before, .panel::after { content: ''; position: absolute; pointer-events: none; clip-path: var(--px-card); }
+.panel::after { clip-path: var(--px-card-in); }
 .panel::before { inset: 0; z-index: -2; background: var(--px-edge); }
 .panel::after { inset: 2px; z-index: -1; background: var(--px-glass); }
 
@@ -187,7 +211,8 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
 
    A pixel box draws its border and fill with ::before/::after clipped to
    the staircase (a clipped real border would lose its corners). Set --px-bg
-   and --px-line on it to recolour; --px-shape for another corner. */
+   and --px-line on it to recolour; --px-shape and --px-shape-in for another
+   corner. */
 :where(.surface, .chip, .px-box) { position: relative; }
 .surface, .chip, .px-box {
   isolation: isolate;
@@ -201,10 +226,10 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
   content: '';
   position: absolute;
   pointer-events: none;
-  clip-path: var(--px-shape, var(--px-soft));
+  clip-path: var(--px-shape, var(--px-card));
 }
 .surface::before, .chip::before, .px-box::before { inset: 0; z-index: -2; background: var(--px-line, var(--px-edge)); }
-.surface::after, .chip::after, .px-box::after { inset: 2px; z-index: -1; background: var(--px-bg, var(--px-glass)); }
+.surface::after, .chip::after, .px-box::after { inset: 2px; z-index: -1; background: var(--px-bg, var(--px-glass)); clip-path: var(--px-shape-in, var(--px-card-in)); }
 
 /* A floating surface over the wall: panels, toolbars, the search, toasts. */
 .surface { color: var(--ink); filter: var(--px-shadow); }
@@ -238,9 +263,9 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .icon-btn:hover { background: var(--line-soft); color: var(--ink); }
-.icon-btn[aria-pressed='true'], .icon-btn[aria-current='true'] { background: rgba(207, 49, 42, 0.22); color: var(--accent-ink); box-shadow: inset 0 0 0 2px rgba(207, 49, 42, 0.5); }
+.icon-btn[aria-pressed='true'], .icon-btn[aria-current='true'] { background: rgba(207, 49, 42, 0.22); color: var(--accent-ink); --ring: rgba(207, 49, 42, 0.5); }
 /* Clipped corners would cut an outline: focus is drawn inside. */
-.icon-btn:focus-visible, .seg__tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.icon-btn:focus-visible, .seg__tab:focus-visible { outline: none; --ring: var(--accent); }
 .chip:focus-visible { outline: none; --px-line: var(--accent); }
 /* A small live dot on an icon button (new frames, unread): a square pixel. */
 .icon-btn__dot {
@@ -266,6 +291,7 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
 .chip {
   --c: var(--ink-2);
   --px-shape: var(--px-round);
+  --px-shape-in: var(--px-round-in);
   --px-line: color-mix(in srgb, var(--c) 45%, #160D11);
   --px-bg: color-mix(in srgb, var(--c) 13%, #160D11);
   display: inline-flex;
@@ -307,20 +333,7 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
   cursor: pointer;
 }
 .seg__tab:hover { color: var(--ink); }
-.seg__tab[aria-selected='true'] { background: var(--accent); color: #fff; font-weight: 600; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22); }
-
-/* A keyboard key: ⌘K, Esc. */
-.kbd {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border: 0;
-  box-shadow: inset 0 0 0 2px var(--px-edge);
-  clip-path: var(--px-small);
-  font: inherit;
-  font-size: var(--fs-xs);
-  color: var(--ink-2);
-}
+.seg__tab[aria-selected='true'] { background: var(--accent); color: #fff; font-weight: 600; }
 
 /* A small uppercase heading over a group in a panel. */
 .overline {

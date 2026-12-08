@@ -82,7 +82,7 @@ const initials = (name: string) => name.trim().split(/\s+/).map((w) => w[0] ?? '
 }
 .cm__row:hover, .cm__row:focus-visible { background: var(--line-soft); outline: none; }
 /* Lit on the wall: the same colour as its outline. */
-.cm__row--lit, .cm__row--lit:hover { background: var(--community-soft); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--community) 55%, transparent); }
+.cm__row--lit, .cm__row--lit:hover { background: var(--community-soft); --ring: color-mix(in srgb, var(--community) 55%, transparent); }
 .cm__row--lit .cm__name { color: var(--community); font-weight: 600; }
 .cm__rank { font-size: 10px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .cm__pic {
@@ -117,4 +117,10 @@ const initials = (name: string) => name.trim().split(/\s+/).map((w) => w[0] ?? '
   cursor: pointer;
 }
 .cm__more:hover { text-decoration: underline; }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.cm__row) { position: relative; }
+.cm__row { isolation: isolate; }
+.cm__row::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>
