@@ -617,7 +617,7 @@ async function onReport(frame: WallFrame) {
   position: relative;
   flex: 1;
   min-height: 0;
-  background: #07050A;
+  background: #1C1719;
   overflow: hidden;
   --rail: calc(var(--tap) + 2 * var(--s-1) + 2px + var(--s-3));
   --top: 84px;
