@@ -631,13 +631,16 @@ async function onReport(frame: WallFrame) {
   transform: translateY(-50%);
   z-index: var(--z-ui);
 }
-/* WallPanel has two roots, so the scoped attribute does not reach it: :deep. */
-.stage :deep(.panel-host) {
-  position: absolute;
-  right: calc(var(--gap-edge) + var(--rail));
-  top: var(--top);
-  max-height: calc(100% - var(--top) - var(--gap-edge));
-  z-index: var(--z-ui);
+/* WallPanel has two roots, so the scoped attribute does not reach it: :deep.
+   Wide screens only: on phones it is a sheet from the bottom (WallPanel). */
+@media (min-width: 721px) {
+  .stage :deep(.panel-host) {
+    position: absolute;
+    right: calc(var(--gap-edge) + var(--rail));
+    top: var(--top);
+    max-height: calc(100% - var(--top) - var(--gap-edge));
+    z-index: var(--z-ui);
+  }
 }
 .controls {
   position: absolute;
