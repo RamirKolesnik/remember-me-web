@@ -160,16 +160,26 @@ function drawGiftBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
   ctx.restore()
 }
 
+/**
+ * A rectangle with pixel corners: a staircase instead of a curve, like the
+ * rest of the site (--px-soft in main.css). r is how far the corner reaches;
+ * from 4px it steps twice (r, then r/2), below that once.
+ */
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const rr = Math.min(r, w / 2, h / 2)
+  const a = Math.min(r, w / 2, h / 2)
+  const b = a >= 4 ? a / 2 : a
+  const x1 = x + w, y1 = y + h
   ctx.beginPath()
-  ctx.moveTo(x + rr, y)
-  ctx.arcTo(x + w, y, x + w, y + h, rr)
-  ctx.arcTo(x + w, y + h, x, y + h, rr)
-  ctx.arcTo(x, y + h, x, y, rr)
-  ctx.arcTo(x, y, x + w, y, rr)
+  ctx.moveTo(x + a, y)
+  ctx.lineTo(x1 - a, y); ctx.lineTo(x1 - a, y + a - b); ctx.lineTo(x1 - b, y + a - b); ctx.lineTo(x1 - b, y + a); ctx.lineTo(x1, y + a)
+  ctx.lineTo(x1, y1 - a); ctx.lineTo(x1 - b, y1 - a); ctx.lineTo(x1 - b, y1 - a + b); ctx.lineTo(x1 - a, y1 - a + b); ctx.lineTo(x1 - a, y1)
+  ctx.lineTo(x + a, y1); ctx.lineTo(x + a, y1 - a + b); ctx.lineTo(x + b, y1 - a + b); ctx.lineTo(x + b, y1 - a); ctx.lineTo(x, y1 - a)
+  ctx.lineTo(x, y + a); ctx.lineTo(x + b, y + a); ctx.lineTo(x + b, y + a - b); ctx.lineTo(x + a, y + a - b)
   ctx.closePath()
 }
+
+/** Numbers drawn on the wall: the site's dot-matrix face (--font-pixel). */
+const PIXEL_FONT = "800 14px Doto, Inter, system-ui, sans-serif"
 
 // Users who ask for less motion get a still heart and no pulses.
 const prefersStill = import.meta.client && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -975,7 +985,7 @@ function draw() {
         for (let i = 2; i < loop.length; i += 2) ctx.lineTo(sx(loop[i]!), sy(loop[i + 1]!))
         ctx.closePath()
       }
-      ctx.lineJoin = 'round'
+      ctx.lineJoin = 'miter'
       ctx.fillStyle = on ? 'rgba(111, 224, 240, 0.12)' : 'rgba(111, 224, 240, 0.07)'
       ctx.fill('evenodd')
       if (on) {
@@ -1010,7 +1020,7 @@ function draw() {
       const label = `Heartbeat #${f.number.toLocaleString('en-US')}`
       ctx.save()
       ctx.globalAlpha = Math.min(1, k * 1.5)
-      ctx.font = '500 12px Inter, system-ui, sans-serif'
+      ctx.font = PIXEL_FONT
       const tw = ctx.measureText(label).width + 20
       const lx = px + size / 2 - tw / 2, ly = py - 32
       ctx.fillStyle = 'rgba(42, 10, 16, 0.95)'
@@ -1090,7 +1100,7 @@ function draw() {
     if (s >= 10 && f.number !== null) {
       const label = `Heartbeat #${f.number.toLocaleString('en-US')}`
       ctx.save()
-      ctx.font = '600 12px Inter, system-ui, sans-serif'
+      ctx.font = PIXEL_FONT
       const tw = ctx.measureText(label).width + 20
       const lx = fcx - tw / 2, ly = py - 32
       ctx.fillStyle = MINE_COLOR
@@ -1748,6 +1758,8 @@ function resize() {
 let fitted = false
 
 onMounted(() => {
+  // The canvas only draws Doto once the browser has it: ask for it now.
+  document.fonts?.load(PIXEL_FONT).catch(() => {})
   recount = setInterval(countPurchases, 60_000)
   observer = new ResizeObserver(resize)
   if (wrap.value) observer.observe(wrap.value)
