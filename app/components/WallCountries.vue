@@ -421,7 +421,7 @@ const open = computed(() => props.embedded || !collapsed.value)
   padding: 8px 8px 8px 9px;
   border-radius: 0; clip-path: var(--px-soft);
   background: var(--accent-soft);
-  border: 0; box-shadow: inset 0 0 0 2px rgba(255, 59, 92, 0.28);
+  border: 0; box-shadow: inset 0 0 0 2px rgba(207, 49, 42, 0.28);
 }
 .cty__me--none { background: var(--line-soft); border-color: var(--line); }
 .cty__flag.cty__flag--big { width: 26px; height: 19.5px; border-radius: 0; }

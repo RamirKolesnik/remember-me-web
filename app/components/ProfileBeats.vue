@@ -65,8 +65,8 @@ const first = computed(() => props.beats[0]?.t ?? null)
   border: 0; box-shadow: inset 0 0 0 2px var(--line);
   background-color: #120A0D;
   background-image:
-    linear-gradient(rgba(255, 59, 82, 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 59, 82, 0.07) 1px, transparent 1px);
+    linear-gradient(rgba(229, 69, 58, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(229, 69, 58, 0.07) 1px, transparent 1px);
   background-size: 24px 24px;
   display: flex;
   flex-direction: column;
@@ -82,7 +82,7 @@ h2 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
 .beats__path {
   stroke: var(--heart);
   stroke-width: 2.5;
-  filter: drop-shadow(0 0 6px rgba(255, 59, 82, 0.7));
+  filter: drop-shadow(0 0 6px rgba(229, 69, 58, 0.7));
 }
 .beats__gold { stroke: var(--amber-ink); stroke-width: 3; filter: drop-shadow(0 0 8px rgba(255, 210, 122, 0.8)); animation: beats-in 0.6s 1.2s both; }
 .beats__gift { stroke: var(--accent-ink); stroke-width: 2; stroke-dasharray: 4 3; animation: beats-in 0.6s 1.2s both; }

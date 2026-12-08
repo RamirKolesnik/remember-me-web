@@ -9,7 +9,7 @@ const d = pixelPath(PIXEL_ICONS.heart)
 <template>
   <svg class="mark" width="32" height="32" viewBox="-2 -2 16 16" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
     <path d="M-1 -2h14v1h1v14h-1v1h-14v-1h-1v-14h1z" fill="#1F0A10" />
-    <path class="mark__heart" :d="d" fill="#FF3B52" />
+    <path class="mark__heart" :d="d" fill="#E5453A" />
   </svg>
 </template>
 

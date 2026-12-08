@@ -70,13 +70,13 @@ function onClick(e: MouseEvent) {
   border-radius: 4px;
   overflow: hidden;
   cursor: pointer;
-  background: #2A2326;
+  background: #0E080B;
 }
 .mini__zone { position: absolute; border-radius: 2px; }
 /* Not on sale yet: washed out and hatched, like on the wall. */
 .mini__zone--closed {
   background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 4px) !important;
-  background-color: #221C1F !important;
+  background-color: #120C0F !important;
 }
 .mini__heart { position: absolute; border-radius: 1px; background: var(--heart); box-shadow: 0 0 6px var(--heart); }
 .mini__view { position: absolute; border: 1.5px solid #fff; border-radius: 1px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); }
