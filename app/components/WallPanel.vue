@@ -69,7 +69,7 @@ const label = computed(() => TABS.find((t) => t.id === props.tab)?.label ?? 'The
 .wp-scrim { position: fixed; inset: 0; z-index: var(--z-overlay); background: rgba(11, 7, 9, 0.45); }
 .wp__head { display: flex; align-items: center; gap: var(--s-2); }
 .wp__tabs { flex: 1; min-width: 0; }
-.wp__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 2px; }
+.wp__body { min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0 2px; }
 /* The boards were widgets of their own: inside the panel they take its width. */
 .wp__body :deep(.feed), .wp__body :deep(.cty), .wp__body :deep(.stats) { width: auto; }
 @media (max-width: 380px) {

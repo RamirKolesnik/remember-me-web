@@ -586,7 +586,8 @@ async function onReport(frame: WallFrame) {
   transform: translateY(-50%);
   z-index: var(--z-ui);
 }
-.panel-host {
+/* WallPanel has two roots, so the scoped attribute does not reach it: :deep. */
+.stage :deep(.panel-host) {
   position: absolute;
   right: calc(var(--gap-edge) + var(--rail));
   top: var(--top);
