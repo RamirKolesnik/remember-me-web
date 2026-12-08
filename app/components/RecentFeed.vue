@@ -194,8 +194,8 @@ const stack = computed(() => items.value.slice(0, 3))
   background: var(--panel);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border-radius: 0; clip-path: var(--px-soft);
   box-shadow: var(--shadow);
   overflow: hidden;
 }
@@ -221,8 +221,8 @@ const stack = computed(() => items.value.slice(0, 3))
   cursor: pointer;
   flex-shrink: 0;
 }
-.feed__head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
-.feed__live { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.feed__head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 0; clip-path: var(--px-soft); }
+.feed__live { width: 8px; height: 8px; border-radius: 0; background: var(--muted); flex-shrink: 0; }
 .feed__live--on { background: #FF3B52; box-shadow: 0 0 0 0 rgba(255, 59, 82, 0.5); animation: live 2s infinite; }
 .feed__title { flex: 1; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .feed__stack { display: flex; }
@@ -231,7 +231,7 @@ const stack = computed(() => items.value.slice(0, 3))
   height: 22px;
   margin-left: -6px;
   border: 2px solid var(--paper);
-  border-radius: 6px;
+  border-radius: 0; clip-path: var(--px-soft);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -243,7 +243,7 @@ const stack = computed(() => items.value.slice(0, 3))
 .feed__mini img { width: 100%; height: 100%; object-fit: cover; }
 .feed__badge {
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: 0; clip-path: var(--px-round);
   background: var(--accent);
   color: #fff;
   font-size: 11px;
@@ -267,7 +267,7 @@ const stack = computed(() => items.value.slice(0, 3))
   width: 100%;
   padding: 6px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 0; clip-path: var(--px-soft);
   background: transparent;
   text-align: left;
   cursor: pointer;
@@ -278,7 +278,7 @@ const stack = computed(() => items.value.slice(0, 3))
   width: 36px;
   height: 36px;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: 0; clip-path: var(--px-soft);
   overflow: hidden;
   display: flex;
   align-items: center;

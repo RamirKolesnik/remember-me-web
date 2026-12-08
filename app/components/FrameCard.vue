@@ -361,9 +361,10 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 /* 2. Lucky numbers: the number, big and shining. */
 .card__lucky {
   font-family: var(--font-pixel);
-  font-size: 22px;
+  font-size: 19px;
   font-weight: 800;
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
+  white-space: nowrap;
   background: linear-gradient(100deg, #C98A1E 0%, var(--gold) 30%, #FFF8E1 45%, var(--gold) 60%, #C98A1E 100%) 0 0 / 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
