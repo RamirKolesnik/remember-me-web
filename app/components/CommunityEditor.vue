@@ -130,8 +130,8 @@ async function save() {
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  border-radius: 14px;
-  border: 1px dashed color-mix(in srgb, var(--community) 40%, transparent);
+  border-radius: 0; clip-path: var(--px-soft);
+  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--community) 40%, transparent);
   background: var(--paper);
   scroll-margin-top: 80px;
 }
@@ -144,14 +144,13 @@ async function save() {
   width: 44px;
   height: 44px;
   flex: none;
-  border-radius: 8px;
+  border-radius: 0; clip-path: var(--px-soft);
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 600;
-  outline: 2px solid var(--community);
-  outline-offset: 1px;
+  box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px var(--community);
 }
 .ce__pic img { width: 100%; height: 100%; object-fit: cover; }
 .ce__who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -159,7 +158,7 @@ async function save() {
 .ce__who span { font-size: 13px; color: var(--muted); }
 .ce__view { font-size: 14px; color: var(--community); white-space: nowrap; }
 .ce__meter { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; }
-.ce__meter i { height: 8px; border-radius: 3px; background: var(--line-soft); }
+.ce__meter i { height: 8px; border-radius: 0; background: var(--line-soft); }
 .ce__meter i.on { background: var(--community); box-shadow: 0 0 6px color-mix(in srgb, var(--community) 60%, transparent); }
 .muted { margin: 0; color: var(--muted); line-height: 1.5; font-size: 14px; }
 .ce__form { display: flex; flex-direction: column; gap: 14px; }

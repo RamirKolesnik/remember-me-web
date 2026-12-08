@@ -85,7 +85,7 @@ const at = computed(() => `${props.cell.x},${props.cell.y}`)
 .spot__zone { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
 .spot__zone i { width: 10px; height: 10px; border-radius: 0; }
 .spot__price { display: flex; flex-direction: column; gap: 2px; }
-.spot__price b { font-family: var(--font-display); font-size: 24px; font-weight: 600; }
+.spot__price b { font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 24px; }
 .spot__price span { font-size: 12px; color: var(--muted); }
 .spot__note { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
 .spot__actions { display: flex; flex-wrap: wrap; gap: 8px; }

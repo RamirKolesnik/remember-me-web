@@ -65,15 +65,15 @@ const zoneStyle = (z: { id: number; left: number; top: number; width: number; he
 <style scoped>
 .sky {
   padding: 20px;
-  border-radius: 18px;
-  border: 1px solid var(--line);
+  border-radius: 0; clip-path: var(--px-soft);
+  border: 0; box-shadow: inset 0 0 0 2px var(--line);
   background: var(--paper);
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 .sky__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
-h2 { margin: 0 0 2px; font-family: var(--font-display); font-size: 18px; font-weight: 600; }
+h2 { margin: 0 0 2px; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 19px; }
 .sky__sub { font-size: 13px; color: var(--muted); }
 .sky__tour {
   display: inline-flex;
@@ -81,8 +81,8 @@ h2 { margin: 0 0 2px; font-family: var(--font-display); font-size: 18px; font-we
   gap: 8px;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: var(--radius);
-  border: 1px solid color-mix(in srgb, var(--amber-ink) 35%, transparent);
+  border-radius: 0;
+  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--amber-ink) 35%, transparent);
   background: var(--amber-soft);
   color: var(--amber-ink);
   font-size: 14px;
@@ -96,7 +96,7 @@ h2 { margin: 0 0 2px; font-family: var(--font-display); font-size: 18px; font-we
   max-width: 420px;
   aspect-ratio: 1 / 1;
   align-self: center;
-  border-radius: 10px;
+  border-radius: 0; clip-path: var(--px-soft);
   overflow: hidden;
   background: #1E1519;
 }
@@ -105,7 +105,7 @@ h2 { margin: 0 0 2px; font-family: var(--font-display); font-size: 18px; font-we
   position: absolute;
   min-width: 6px;
   min-height: 6px;
-  border-radius: 2px;
+  border-radius: 0;
   background: var(--heart);
   box-shadow: 0 0 18px 6px rgba(255, 59, 82, 0.55);
 }
@@ -126,7 +126,7 @@ h2 { margin: 0 0 2px; font-family: var(--font-display); font-size: 18px; font-we
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 0;
   text-decoration: none;
 }
 .star:focus-visible { outline: 2px solid var(--amber-ink); }
@@ -134,7 +134,7 @@ h2 { margin: 0 0 2px; font-family: var(--font-display); font-size: 18px; font-we
 .star__dot {
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--amber-ink);
   box-shadow: 0 0 0 6px rgba(255, 210, 122, 0.18), 0 0 12px var(--amber-ink);
 }

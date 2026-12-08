@@ -50,20 +50,20 @@ const list = (ns: number[]) => {
 <style scoped>
 .coll {
   padding: 20px;
-  border-radius: 18px;
-  border: 1px solid var(--line);
+  border-radius: 0; clip-path: var(--px-soft);
+  border: 0; box-shadow: inset 0 0 0 2px var(--line);
   background: var(--paper);
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
-h2 { margin: 0 0 2px; font-family: var(--font-display); font-size: 18px; font-weight: 600; }
+h2 { margin: 0 0 2px; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 19px; }
 .coll__sub { font-size: 13px; color: var(--muted); }
 ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .slot {
   padding: 14px;
-  border-radius: 12px;
-  border: 1px dashed var(--line-strong);
+  border-radius: 0; clip-path: var(--px-soft);
+  border: 0; box-shadow: inset 0 0 0 2px var(--line-strong);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -73,9 +73,8 @@ ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-colum
 .slot b { font-size: 15px; font-weight: 600; color: var(--muted); }
 .slot__what { font-size: 12px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
 .slot--on {
-  border: 1px solid color-mix(in srgb, var(--tag) 45%, transparent);
+  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tag) 45%, transparent);
   background: color-mix(in srgb, var(--tag) 12%, transparent);
-  box-shadow: 0 0 22px color-mix(in srgb, var(--tag) 18%, transparent);
 }
 .slot--on .slot__icon, .slot--on b { color: var(--tag); }
 .slot--on .slot__what { color: var(--ink-2); }

@@ -183,7 +183,7 @@ const wallLink = (f: WallFrame) => f.number ? `/?n=${f.number}` : `/?frame=${f.i
   flex-direction: column;
   gap: 24px;
 }
-h1 { margin: 0; font-family: var(--font-display); font-size: 34px; font-weight: 600; letter-spacing: -0.02em; }
+h1 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 34px; }
 h2 { margin: 0; font-size: 17px; font-weight: 600; }
 .muted { margin: 0; color: var(--muted); line-height: 1.5; }
 .pill { align-self: flex-start; margin: 0; }
@@ -194,15 +194,15 @@ h2 { margin: 0; font-size: 17px; font-weight: 600; }
   align-items: center;
   gap: 12px;
   padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border-radius: 0; clip-path: var(--px-soft);
   background: var(--paper);
 }
 .row__pic {
   width: 48px;
   height: 48px;
   flex: none;
-  border-radius: 8px;
+  border-radius: 0; clip-path: var(--px-soft);
   overflow: hidden;
   display: flex;
   align-items: center;

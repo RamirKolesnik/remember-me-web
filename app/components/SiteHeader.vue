@@ -73,7 +73,7 @@ withDefaults(defineProps<{
 .head__link:hover { color: var(--ink); }
 .head__gift { gap: 6px; color: #FFD27A; }
 .head__steps { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
-.head__steps li { padding: 6px 12px; border-radius: 999px; background: var(--line-soft); color: var(--muted); }
+.head__steps li { padding: 6px 12px; border-radius: 0; clip-path: var(--px-round); background: var(--line-soft); color: var(--muted); }
 .head__steps li.now { background: var(--accent); color: #fff; font-weight: 500; }
 .head__steps li.done { background: var(--ok-soft); color: var(--ok); font-weight: 500; }
 
