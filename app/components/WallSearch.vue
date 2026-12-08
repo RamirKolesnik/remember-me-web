@@ -39,15 +39,9 @@ async function go() {
   }
 }
 
-const hiddenWidgets = useHiddenWidgets()
 function onKey(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
-    // Slid off the screen: bring the search back first.
-    if (hiddenWidgets.value.search) {
-      hiddenWidgets.value = { ...hiddenWidgets.value, search: false }
-      writeHidden('search', false)
-    }
     nextTick(() => {
       input.value?.focus()
       input.value?.select()
@@ -111,26 +105,26 @@ function onEscape() {
 </template>
 
 <style scoped>
-.search { width: 260px; max-width: calc(100vw - 24px); }
+.search { position: relative; width: 100%; }
 .search__box {
   position: relative;
   display: flex;
   align-items: center;
-  height: 44px;
-  background: var(--panel);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  height: var(--tap);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--r-pill);
   box-shadow: var(--shadow);
 }
 .search__box:focus-within { border-color: var(--accent); }
-.search__icon { position: absolute; left: 12px; color: var(--muted); pointer-events: none; }
+.search__icon { position: absolute; left: 16px; color: var(--muted); pointer-events: none; }
 .search__input {
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 56px 0 36px;
+  padding: 0 60px 0 42px;
   border: 0;
   background: transparent;
   outline: none;
@@ -139,10 +133,10 @@ function onEscape() {
 .search__input::-webkit-search-cancel-button { display: none; }
 .search__kbd {
   position: absolute;
-  right: 10px;
-  padding: 2px 6px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  right: 12px;
+  padding: 2px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xs);
   font-family: var(--font);
   font-size: 11px;
   color: var(--muted);
@@ -150,13 +144,17 @@ function onEscape() {
 }
 .search__box:focus-within .search__kbd { display: none; }
 .search__drop {
-  margin-top: 6px;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 1;
   padding: 6px;
-  background: var(--panel);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow);
 }
 .search__hint { margin: 0; padding: 8px 10px; font-size: 13px; color: var(--muted); }
@@ -194,8 +192,8 @@ function onEscape() {
 .search__name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .search__meta { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 @media (max-width: 720px) {
-  .search { width: auto; max-width: none; }
   .search__kbd { display: none; }
+  .search__input { padding-right: 16px; font-size: 16px; } /* no zoom-in on focus on iOS */
 }
 .giftpic { width: 100%; height: 100%; display: block; }
 </style>

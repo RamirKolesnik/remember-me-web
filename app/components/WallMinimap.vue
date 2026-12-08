@@ -3,7 +3,7 @@ import { formatUsd, HEART, WALL_SIZE, ZONES } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
 import type { WallView } from '~/components/WallCanvas.vue'
 
-const props = defineProps<{ view: WallView | null }>()
+const props = withDefaults(defineProps<{ view: WallView | null; bare?: boolean; size?: number }>(), { bare: false, size: 160 })
 const emit = defineEmits<{ jump: [cell: { x: number; y: number }] }>()
 
 const { pricing } = usePricing()
@@ -14,16 +14,16 @@ const legendPrice = (id: number) => {
   return z.open ? formatUsd(z.priceCents) : 'soon'
 }
 
-const SIZE = 160
-const k = SIZE / WALL_SIZE
+const k = computed(() => props.size / WALL_SIZE)
 
 const viewBox = computed(() => {
   const v = props.view
   if (!v) return null
-  const w = Math.max(v.w * k, 3), h = Math.max(v.h * k, 3)
+  const kk = k.value
+  const w = Math.max(v.w * kk, 3), h = Math.max(v.h * kk, 3)
   return {
-    left: `${(v.cx * k - w / 2)}px`,
-    top: `${(v.cy * k - h / 2)}px`,
+    left: `${(v.cx * kk - w / 2)}px`,
+    top: `${(v.cy * kk - h / 2)}px`,
     width: `${w}px`,
     height: `${h}px`,
   }
@@ -31,13 +31,13 @@ const viewBox = computed(() => {
 
 function onClick(e: MouseEvent) {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  emit('jump', { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k })
+  emit('jump', { x: (e.clientX - r.left) / k.value, y: (e.clientY - r.top) / k.value })
 }
 </script>
 
 <template>
   <div class="mini">
-    <button type="button" class="mini__map" aria-label="Minimap: click to jump there" @click="onClick">
+    <button type="button" class="mini__map" :style="{ width: `${size}px`, height: `${size}px` }" aria-label="Minimap: click to jump there" @click="onClick">
       <span
         v-for="z in [...ZONES].reverse()"
         :key="z.id"
@@ -48,7 +48,7 @@ function onClick(e: MouseEvent) {
       <span class="mini__heart" :style="{ left: `${HEART.x * k}px`, top: `${HEART.y * k}px`, width: `${HEART.w * k}px`, height: `${HEART.h * k}px` }" />
       <span v-if="viewBox" class="mini__view" :style="viewBox" />
     </button>
-    <div class="mini__legend">
+    <div v-if="!bare" class="mini__legend">
       <span v-for="z in ZONES" :key="z.id"><i :style="{ background: tierOf(z.id).accent }" />{{ tierOf(z.id).name }} {{ legendPrice(z.id) }}</span>
     </div>
   </div>

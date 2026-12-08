@@ -8,6 +8,7 @@ import { countryName } from '~/shared/countries'
 import { readMine } from '~/shared/mine'
 import { hasTag, SPOTLIGHT_COLOR, tagCounts } from '~/shared/tags'
 import type { TagId } from '~/shared/wall'
+import type { PanelTab } from '~/components/WallPanel.vue'
 
 const { frames, frameAt, status, load, byId, byNumber, updateFrames } = useWall()
 const api = useApi()
@@ -35,7 +36,7 @@ const emptyGhost = computed(() => emptyCell.value ? { ...emptyCell.value, size: 
 function onEmpty(cell: { x: number; y: number }) {
   emptyCell.value = cell
   heartOpen.value = false
-  openWidget.value = null
+  panel.value = null
   litCommunity.value = null
   communityOpen.value = false
 }
@@ -53,7 +54,7 @@ function openCommunity(id: number, fromCard = false) {
   heartOpen.value = false
   litCommunity.value = id
   communityOpen.value = true
-  if (mobile.value) openWidget.value = null
+  if (mobile.value) panel.value = null
 }
 function closeCommunity() {
   communityOpen.value = false
@@ -69,7 +70,7 @@ async function flyToCommunity(id: number) {
   const c = await communityInfo(id)
   if (!c) return
   onSelect(null)
-  if (mobile.value) openWidget.value = null
+  if (mobile.value) panel.value = null
   const arrived = wall.value ? await wall.value.flyTo(byId(c.head.id) ?? c.head) : true
   if (!arrived) return
   openCommunity(id)
@@ -81,13 +82,62 @@ async function flyToCommunity(id: number) {
   }
 }
 
-// Widgets: on phones they fold into icons, one open at a time.
-const openWidget = useState<string | null>('wall-widget', () => null)
+// One panel over the wall at a time: Live · Countries · Communities · Prices
+// (a side panel on wide screens, a sheet on phones). Closed by default.
+const panel = ref<PanelTab | null>(null)
 const mobile = useMobile()
-const feedBadge = ref(0)
-watch(openWidget, (id) => { if (id === 'feed') feedBadge.value = 0 })
+/** New frames since the Live tab was last looked at: a dot on its button. */
+const liveUnseen = ref(0)
+watch(panel, (t) => { if (t === 'live') liveUnseen.value = 0 })
 function onArrived(n: number) {
-  if (mobile.value && openWidget.value !== 'feed') feedBadge.value += n
+  if (panel.value !== 'live') liveUnseen.value += n
+}
+function togglePanel(t: PanelTab) {
+  panel.value = panel.value === t ? null : t
+  if (panel.value) {
+    // The panel and a card share the side of the screen: one at a time.
+    onSelect(null)
+    communityOpen.value = false
+    litCommunity.value = null
+  }
+}
+
+// A new frame on the wall: a toast for a few seconds ("Aziz just became
+// Heartbeat #1,051"), unless the Live tab is open and shows it anyway.
+const toast = ref<WallFrame | null>(null)
+let toastTimer: ReturnType<typeof setTimeout> | null = null
+function onLatest(f: WallFrame) {
+  if (panel.value === 'live') return
+  toast.value = f
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toast.value = null }, 7000)
+}
+function openToast() {
+  const f = toast.value
+  toast.value = null
+  if (f) void fly(f)
+}
+onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer) })
+
+// While the wall moves (drag, zoom, a flight) the floating UI fades back and
+// a minimap shows where you are; both come back a moment after it stops.
+// The minimap can also be kept open in the settings.
+const moving = ref(false)
+let movingTimer: ReturnType<typeof setTimeout> | null = null
+let movesFrom = Infinity
+watch(status, (st) => { if (st === 'ready') movesFrom = Date.now() + 1500 }, { immediate: true })
+watch(view, () => {
+  if (Date.now() < movesFrom) return
+  moving.value = true
+  if (movingTimer) clearTimeout(movingTimer)
+  movingTimer = setTimeout(() => { moving.value = false }, 900)
+})
+onBeforeUnmount(() => { if (movingTimer) clearTimeout(movingTimer) })
+const MAP_KEY = 'rm.wall.map'
+const mapPinned = ref(false)
+function toggleMap() {
+  mapPinned.value = !mapPinned.value
+  try { localStorage.setItem(MAP_KEY, mapPinned.value ? '1' : '0') } catch { /* private mode */ }
 }
 
 // A zone hovered in the stats panel lights up on the wall; a click zooms to it.
@@ -97,7 +147,7 @@ function fitZone(id: number) {
   wall.value?.fitZone(id)
   if (mobile.value) {
     // No hover on a phone: close the sheet and keep the zone lit for a moment.
-    openWidget.value = null
+    panel.value = null
     highlightZone.value = id
     if (highlightTimer) clearTimeout(highlightTimer)
     highlightTimer = setTimeout(() => { highlightZone.value = null }, 4000)
@@ -149,7 +199,7 @@ function applyCountry(code: string | null) {
     myFilter.value = false
     onSelect(null)
     // On a phone the sheet would cover the wall: close it to show the light.
-    if (mobile.value) openWidget.value = null
+    if (mobile.value) panel.value = null
   }
 }
 function onKey(e: KeyboardEvent) {
@@ -216,6 +266,7 @@ onBeforeUnmount(() => {
 onMounted(() => {
   try { showZones.value = localStorage.getItem(ZONES_KEY) === '1' } catch { /* private mode */ }
   try { effects.value = localStorage.getItem(EFFECTS_KEY) !== '0' } catch { /* private mode */ }
+  try { mapPinned.value = localStorage.getItem(MAP_KEY) === '1' } catch { /* private mode */ }
   document.documentElement.classList.toggle('rm-calm', !effects.value)
   mine.value = readMine()
   loadMine()
@@ -238,7 +289,7 @@ function show(f: WallFrame) {
  */
 async function fly(f: WallFrame, finale: Finale = 'select') {
   onSelect(null)
-  if (mobile.value) openWidget.value = null
+  if (mobile.value) panel.value = null
   const arrived = wall.value ? await wall.value.flyTo(f, finale) : true
   if (!arrived) return
   onSelect(f)
@@ -361,7 +412,7 @@ async function tour(numbers: number[]) {
     }
     if (!f) continue
     onSelect(null)
-    if (mobile.value) openWidget.value = null
+    if (mobile.value) panel.value = null
     const arrived = wall.value ? await wall.value.flyTo(f) : true
     if (!arrived) return
     onSelect(f)
@@ -376,7 +427,7 @@ function onSelect(frame: WallFrame | null) {
   litCommunity.value = frame?.community ?? null
   communityOpen.value = false
   emptyCell.value = null
-  if (frame) openWidget.value = null
+  if (frame) panel.value = null
   heartOpen.value = false
   reported.value = null
   if (frame?.id !== celebrate.value) notice.value = null
@@ -396,9 +447,7 @@ async function onReport(frame: WallFrame) {
 </script>
 
 <template>
-  <div class="page">
-    <SiteHeader />
-    <PriceStrip />
+  <div class="page" :class="{ 'page--moving': moving }">
     <main class="stage">
       <ClientOnly>
         <WallCanvas
@@ -421,71 +470,71 @@ async function onReport(frame: WallFrame) {
           @community="openCommunity($event)"
           @select="onSelect"
           @empty="onEmpty"
-          @heart="onSelect(null); heartOpen = true; openWidget = null"
+          @heart="onSelect(null); heartOpen = true; panel = null"
           @view="view = $event"
         />
       </ClientOnly>
 
+      <SiteHeader wall class="ui">
+        <template #center>
+          <WallSearch :preview="byNumber" :find="goToNumber" />
+        </template>
+      </SiteHeader>
+
       <WallStatus />
 
-      <TagFilterBar class="tagbar" :active="filter" :counts="counts" :country="litCountry" :mine="myFrames.length" :mine-on="myFilter" @pick="applyFilter" @clear-country="applyCountry(null)" @mine="applyMine" />
+      <TagFilterBar class="tagbar ui" :active="filter" :counts="counts" :country="litCountry" :mine="myFrames.length" :mine-on="myFilter" @pick="applyFilter" @clear-country="applyCountry(null)" @mine="applyMine" />
 
-      <WallWidget id="search" class="w-search" edge="left" label="Find a frame" icon="search" :sheet="false">
-        <WallSearch :preview="byNumber" :find="goToNumber" />
-      </WallWidget>
+      <!-- Wide screens: the panel buttons on a rail by the right edge. -->
+      <nav v-if="!mobile" class="rail surface toolbar toolbar--col ui" aria-label="Wall panels">
+        <button type="button" class="icon-btn" aria-label="Live: just immortalized" title="Live" :aria-pressed="panel === 'live'" @click="togglePanel('live')">
+          <UiIcon icon="feed" /><span v-if="liveUnseen" class="icon-btn__dot" aria-hidden="true" />
+        </button>
+        <button type="button" class="icon-btn" aria-label="Countries" title="Countries" :aria-pressed="panel === 'countries'" @click="togglePanel('countries')"><UiIcon icon="globe" /></button>
+        <button type="button" class="icon-btn" aria-label="Communities" title="Communities" :aria-pressed="panel === 'communities'" @click="togglePanel('communities')"><UiIcon icon="people" /></button>
+        <button type="button" class="icon-btn" aria-label="Prices" title="Prices" :aria-pressed="panel === 'prices'" @click="togglePanel('prices')"><UiIcon icon="stats" /></button>
+      </nav>
 
-      <WallWidget v-if="!mobile" id="feed" class="w-feed" edge="left" label="Just immortalized" icon="feed">
-        <RecentFeed @pick="show" />
-      </WallWidget>
+      <WallPanel v-model:tab="panel" :mobile="mobile" class="panel-host">
+        <template #live><RecentFeed embedded @pick="show($event); panel = null" @arrived="onArrived" @latest="onLatest" /></template>
+        <template #countries><WallCountries embedded only="countries" :active="countryFilter" @filter="applyCountry" /></template>
+        <template #communities><WallCommunities :active="litCommunity" @pick="flyToCommunity" /></template>
+        <template #prices><WallStats @highlight="highlightZone = $event" @fit="fitZone" /></template>
+      </WallPanel>
 
-      <div class="controls">
-        <button
-          type="button"
-          class="btn btn--ghost zones"
-          role="switch"
-          :aria-checked="showZones"
-          @click="toggleZones"
-        >
-          <span class="zones__track" aria-hidden="true"><span class="zones__thumb" /></span>
-          <span>Zones</span>
-        </button>
-        <button
-          type="button"
-          class="btn btn--ghost zones effects"
-          role="switch"
-          :aria-checked="effects"
-          title="Heartbeat, glow and pulses of new frames"
-          @click="toggleEffects"
-        >
-          <span class="zones__track" aria-hidden="true"><span class="zones__thumb" /></span>
-          <span>Effects</span>
-        </button>
-        <button type="button" class="btn btn--ghost btn--icon" aria-label="Zoom in" @click="wall?.zoomBy(1.5)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-        </button>
-        <button type="button" class="btn btn--ghost btn--icon" aria-label="Zoom out" @click="wall?.zoomBy(1 / 1.5)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
-        </button>
-        <button type="button" class="btn btn--ghost" @click="wall?.centerOnHeart()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg>
-          <span class="controls__label">Back to the heart</span>
-        </button>
-      </div>
+      <WallControls
+        class="controls ui"
+        :mobile="mobile"
+        :zones="showZones"
+        :effects="effects"
+        :map="mapPinned"
+        @zoom="wall?.zoomBy($event)"
+        @heart="wall?.centerOnHeart()"
+        @zones="toggleZones"
+        @effects="toggleEffects"
+        @map="toggleMap"
+      />
 
-      <div class="side">
-        <WallWidget v-if="mobile" id="feed" label="Just immortalized" icon="feed" :badge="feedBadge">
-          <RecentFeed embedded @pick="show($event); openWidget = null" @arrived="onArrived" />
-        </WallWidget>
-        <WallWidget id="countries" label="Countries" icon="globe" framed>
-          <WallCountries :embedded="mobile" :active="countryFilter" :community="litCommunity" @filter="applyCountry" @community="flyToCommunity" />
-        </WallWidget>
-        <WallWidget id="stats" label="The wall" icon="stats" framed>
-          <WallStats @highlight="highlightZone = $event" @fit="fitZone" />
-        </WallWidget>
-        <WallWidget id="map" label="Map" icon="map" framed>
-          <WallMinimap :view="view" @jump="wall?.centerOn($event.x, $event.y); openWidget = null" />
-        </WallWidget>
-      </div>
+      <Transition name="fade">
+        <div v-if="mapPinned || moving" class="minimap surface">
+          <WallMinimap bare :size="mobile ? 104 : 160" :view="view" @jump="wall?.centerOn($event.x, $event.y)" />
+        </div>
+      </Transition>
+
+      <Transition name="toast">
+        <WallToast v-if="toast && !selected" :key="toast.id" class="toast ui" :frame="toast" @open="openToast" @close="toast = null" />
+      </Transition>
+
+      <!-- Phones: everything at thumb reach, in one bar at the bottom. -->
+      <nav v-if="mobile" class="dock surface ui" aria-label="The wall">
+        <button type="button" class="icon-btn" aria-label="Live: just immortalized" :aria-pressed="panel === 'live'" @click="togglePanel('live')">
+          <UiIcon icon="feed" /><span v-if="liveUnseen" class="icon-btn__dot" aria-hidden="true" />
+        </button>
+        <button type="button" class="icon-btn" aria-label="Countries and communities" :aria-pressed="panel === 'countries' || panel === 'communities'" @click="togglePanel('countries')"><UiIcon icon="globe" /></button>
+        <button type="button" class="icon-btn" aria-label="Prices" :aria-pressed="panel === 'prices'" @click="togglePanel('prices')"><UiIcon icon="stats" /></button>
+        <NuxtLink :to="{ path: '/immortalize', query: { gift: '1' } }" class="icon-btn dock__gift" aria-label="Gift a spot"><UiIcon icon="gift" /></NuxtLink>
+        <NuxtLink to="/immortalize" class="btn dock__cta">Immortalize</NuxtLink>
+      </nav>
 
       <div v-if="communityOpen && litCommunity" class="selected">
         <CommunityCard :id="litCommunity" @close="closeCommunity" @head="openHead" />
@@ -510,117 +559,135 @@ async function onReport(frame: WallFrame) {
 
 <style scoped>
 .page { height: 100dvh; display: flex; flex-direction: column; }
-/* Clipped: widgets slide out past the screen edge without a sideways scroll. */
-.stage { position: relative; flex: 1; min-height: 0; background: #07050A; --edge: 16px; overflow: hidden; }
+/* Clipped: nothing spills sideways. --rail: the width of the rail plus a gap. */
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #07050A;
+  overflow: hidden;
+  --rail: calc(var(--tap) + 2 * var(--s-1) + 2px + var(--s-3));
+  --top: 84px;
+}
+/* While the wall moves, the floating UI steps back. */
+.ui { transition: opacity 0.3s var(--ease); }
+.page--moving .ui { opacity: 0.12; }
+.page--moving .ui:hover, .page--moving .ui:focus-within { opacity: 1; }
+
+.stage :deep(.status) { top: var(--top); }
+
+.rail {
+  position: absolute;
+  right: var(--gap-edge);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: var(--z-ui);
+}
+.panel-host {
+  position: absolute;
+  right: calc(var(--gap-edge) + var(--rail));
+  top: var(--top);
+  max-height: calc(100% - var(--top) - var(--gap-edge));
+  z-index: var(--z-ui);
+}
 .controls {
   position: absolute;
-  left: 16px;
-  bottom: 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
+  right: var(--gap-edge);
+  bottom: var(--gap-edge);
+  z-index: var(--z-ui);
 }
-.w-search { position: absolute; top: 12px; left: 16px; z-index: 3; }
-/* The tag filter bar: bottom center, between the zoom buttons and the widgets. */
+.minimap {
+  position: absolute;
+  right: calc(var(--gap-edge) + var(--rail));
+  bottom: var(--gap-edge);
+  padding: var(--s-2);
+  z-index: 2;
+}
+.toast {
+  position: absolute;
+  left: var(--gap-edge);
+  bottom: var(--gap-edge);
+  z-index: var(--z-ui);
+}
+/* The tag filter (until it moves into the search): bottom center, clear of the toast. */
 .tagbar {
   position: absolute;
-  bottom: 16px;
+  bottom: var(--gap-edge);
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100% - 560px);
-  z-index: 1;
-}
-/* The zones switch: a small track that fills with the zone colours when on. */
-.zones { gap: 8px; }
-.zones__track {
-  position: relative;
-  width: 30px;
-  height: 18px;
-  border-radius: 999px;
-  background: var(--line-strong);
-  transition: background 0.2s;
-}
-.zones__thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-  transition: transform 0.2s;
-}
-.zones[aria-checked='true'] .zones__track {
-  background: linear-gradient(90deg, #6F7CFF, #FF5A4E, #FF4D8D);
-}
-.zones[aria-checked='true'] .zones__thumb { transform: translateX(12px); }
-.effects[aria-checked='true'] .zones__track { background: linear-gradient(90deg, #FF3B52, #FFB36B); }
-@media (prefers-reduced-motion: reduce) {
-  .zones__track, .zones__thumb { transition: none; }
-}
-/* Under the search, above the zones and effects switches and zoom buttons (5 × 44px + gaps). */
-.w-feed {
-  position: absolute;
-  top: 68px;
-  left: 16px;
-  max-height: calc(100% - 68px - 292px);
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-}
-.side {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-end;
+  max-width: calc(100% - 2 * 470px);
   z-index: 1;
 }
 .selected {
   position: absolute;
-  top: 72px;
-  right: 16px;
+  top: var(--top);
+  right: calc(var(--gap-edge) + var(--rail));
   display: flex;
   flex-direction: column;
   gap: 8px;
   align-items: flex-end;
-  z-index: 2;
+  z-index: var(--z-ui);
 }
 .selected__toast {
   margin: 0;
   padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--panel);
+  border-radius: var(--r-sm);
+  background: var(--glass);
   border: 1px solid var(--line);
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--fs-md);
   max-width: 320px;
 }
 .selected__toast--mine { background: #FFD27A; color: #3A2606; }
+
+.fade-enter-active, .fade-leave-active { transition: opacity 0.3s var(--ease); }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+.toast-enter-active, .toast-leave-active { transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(12px); }
+@media (prefers-reduced-motion: reduce) {
+  .ui, .fade-enter-active, .fade-leave-active, .toast-enter-active, .toast-leave-active { transition: none; }
+}
+
+@media (max-width: 1100px) {
+  .tagbar { max-width: calc(100% - 2 * var(--gap-edge) - 2 * var(--rail)); bottom: calc(var(--gap-edge) + 72px); }
+}
+@media (max-width: 960px) {
+  .stage { --top: 120px; }
+}
 @media (max-width: 720px) {
-  .w-search { left: 12px; }
-  /* Right of the search icon, clear of the corner widgets. */
-  /* Right of the search icon; scrolls sideways. */
-  .tagbar { top: 12px; bottom: auto; left: 64px; right: 12px; transform: none; max-width: none; }
-  /* The status pills move below the search icon. */
-  .stage :deep(.status) { top: 68px; }
-  /* Feed, stats and map fold into icons in the bottom-right corner. */
-  .side { right: 12px; bottom: 16px; }
-  .controls__label { display: none; }
+  .stage { --top: 112px; --dock: 72px; }
+  /* Under the header and the price row; scrolls sideways. */
+  .tagbar { top: var(--top); bottom: auto; left: var(--gap-edge); right: var(--gap-edge); transform: none; max-width: none; }
+  .stage :deep(.status) { top: calc(var(--top) + 52px); }
+  .dock {
+    position: absolute;
+    left: var(--gap-edge);
+    right: var(--gap-edge);
+    bottom: max(var(--gap-edge), env(safe-area-inset-bottom));
+    z-index: var(--z-ui);
+    display: flex;
+    align-items: center;
+    gap: var(--s-1);
+    padding: 6px;
+    border-radius: 20px;
+  }
+  .dock__gift { margin-left: auto; }
+  .dock__cta { min-height: 48px; padding: 0 var(--s-4); border-radius: var(--r-lg); font-size: 15px; font-weight: 600; }
+  .controls { bottom: calc(var(--dock) + 2 * var(--gap-edge)); }
+  .toast { right: calc(var(--gap-edge) + var(--rail)); bottom: calc(var(--dock) + 2 * var(--gap-edge)); }
+  .toast :deep(.toast__go) { display: none; }
+  .minimap { top: var(--top); right: var(--gap-edge); bottom: auto; }
   .selected {
     top: auto;
     left: 0;
     right: 0;
     bottom: 0;
     align-items: stretch;
+    z-index: var(--z-sheet);
   }
   .selected :deep(.card), .selected :deep(.heart), .selected :deep(.spot), .selected :deep(.gift), .selected :deep(.comm) {
     width: 100%;
-    border-radius: 16px 16px 0 0;
+    border-radius: var(--r-sheet) var(--r-sheet) 0 0;
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
   .selected__toast { margin: 0 16px 8px; order: -1; }
