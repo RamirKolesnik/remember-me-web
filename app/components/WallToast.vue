@@ -22,14 +22,14 @@ const fmt = (n: number) => n.toLocaleString('en-US')
         <span class="toast__line">
           <b>{{ frame.gift === 'wrapped' ? 'A gift' : frame.name }}</b>
           <span v-if="frame.country" class="fi toast__flag" :class="`fi-${frame.country.toLowerCase()}`" aria-hidden="true" />
-          <span class="toast__muted">· #{{ fmt(frame.number ?? 0) }}</span>
+          <span class="toast__num num">#{{ fmt(frame.number ?? 0) }}</span>
         </span>
         <span class="toast__muted toast__sub">{{ tierOf(zoneOfFrame(frame.x, frame.y, frame.size).id).name }} · just immortalized</span>
       </span>
       <span class="toast__go">See →</span>
     </button>
     <button type="button" class="icon-btn toast__close" aria-label="Dismiss" @click="emit('close')">
-      <UiIcon icon="close" :size="16" />
+      <UiIcon icon="close" :size="12" />
     </button>
   </div>
 </template>
@@ -52,7 +52,7 @@ const fmt = (n: number) => n.toLocaleString('en-US')
   width: 36px;
   height: 36px;
   flex: none;
-  border-radius: var(--r-sm);
+  clip-path: var(--px-small);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -65,8 +65,9 @@ const fmt = (n: number) => n.toLocaleString('en-US')
 .toast__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .toast__line { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); white-space: nowrap; overflow: hidden; }
 .toast__line b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.toast__flag { width: 18px; height: 13px; flex: none; border-radius: 2px; }
+.toast__flag { width: 18px; height: 13px; flex: none; }
 .toast__muted { color: var(--muted); }
+.toast__num { font-size: 16px; color: var(--amber-ink); }
 .toast__sub { font-size: var(--fs-sm); }
 .toast__go { flex: none; font-size: var(--fs-md); color: var(--accent-ink); }
 .toast__close { width: 36px; height: 36px; color: var(--muted); }

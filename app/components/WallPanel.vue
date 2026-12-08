@@ -37,7 +37,7 @@ const label = computed(() => TABS.find((t) => t.id === props.tab)?.label ?? 'The
         >{{ t.label }}</button>
       </div>
       <button type="button" class="icon-btn" aria-label="Close" @click="emit('update:tab', null)">
-        <UiIcon icon="close" :size="18" />
+        <UiIcon icon="close" />
       </button>
     </div>
     <div class="wp__body">

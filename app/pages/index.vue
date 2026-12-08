@@ -635,9 +635,9 @@ async function onReport(frame: WallFrame) {
 .selected__toast {
   margin: 0;
   padding: 8px 12px;
-  border-radius: var(--r-sm);
-  background: var(--glass);
-  border: 1px solid var(--line);
+  clip-path: var(--px-soft);
+  background: var(--px-glass);
+  box-shadow: inset 0 0 0 2px var(--px-edge);
   color: var(--ink);
   font-size: var(--fs-md);
   max-width: 320px;
@@ -673,10 +673,9 @@ async function onReport(frame: WallFrame) {
     align-items: center;
     gap: var(--s-1);
     padding: 6px;
-    border-radius: 20px;
   }
   .dock__gift { margin-left: auto; }
-  .dock__cta { min-height: 48px; padding: 0 var(--s-4); border-radius: var(--r-lg); font-size: 15px; font-weight: 600; }
+  .dock__cta { min-height: 48px; padding: 0 var(--s-4); font-size: 15px; font-weight: 600; }
   .controls { bottom: calc(var(--dock) + 2 * var(--gap-edge)); }
   .toast { right: calc(var(--gap-edge) + var(--rail)); bottom: calc(var(--dock) + 2 * var(--gap-edge)); }
   .toast :deep(.toast__go) { display: none; }
