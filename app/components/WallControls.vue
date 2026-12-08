@@ -115,7 +115,7 @@ function flip(id: 'zones' | 'effects' | 'map') {
 }
 .ctl__row[aria-checked='true'] .ctl__track { background: var(--accent); }
 .ctl__row--zones[aria-checked='true'] .ctl__track { background: linear-gradient(90deg, #6F7CFF, #FF5A4E, #FF4D8D); }
-.ctl__row--effects[aria-checked='true'] .ctl__track { background: linear-gradient(90deg, #FF3B52, #FFB36B); }
+.ctl__row--effects[aria-checked='true'] .ctl__track { background: linear-gradient(90deg, #E5453A, #FFB36B); }
 .ctl__row[aria-checked='true'] .ctl__thumb { transform: translateX(14px); }
 @media (prefers-reduced-motion: reduce) {
   .ctl__track, .ctl__thumb { transition: none; }

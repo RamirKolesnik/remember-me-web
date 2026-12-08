@@ -107,7 +107,7 @@ h2 { margin: 0 0 2px; font-family: var(--font-pixel); font-weight: 800; letter-s
   min-height: 6px;
   border-radius: 0;
   background: var(--heart);
-  box-shadow: 0 0 18px 6px rgba(255, 59, 82, 0.55);
+  box-shadow: 0 0 18px 6px rgba(229, 69, 58, 0.55);
 }
 .sky__lines { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sky__lines path {

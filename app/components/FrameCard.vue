@@ -322,7 +322,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 /* 1. Founder: the Founder tag's look on the whole card (its red, softly
    filled), with a sheen that runs slowly round the rim. */
 .card--founder {
-  --founder: #FF3B52;
+  --founder: #E5453A;
   --px-bg: linear-gradient(180deg, color-mix(in srgb, var(--founder) 14%, transparent), transparent 140px), #160D11;
   filter: var(--px-shadow) drop-shadow(0 0 calc(8px + 14px * var(--glow-k, 0)) color-mix(in srgb, var(--founder) var(--glow), transparent));
 }
@@ -352,9 +352,9 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   justify-content: center;
   border: 0;
   clip-path: var(--px-small);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, #FF3B52 45%, transparent);
-  background: color-mix(in srgb, #FF3B52 22%, var(--paper));
-  color: #FF3B52;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, #E5453A 45%, transparent);
+  background: color-mix(in srgb, #E5453A 22%, var(--paper));
+  color: #E5453A;
   font-size: 11px;
 }
 
@@ -391,7 +391,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 .card--heart::after {
   background:
     linear-gradient(180deg, rgba(24, 8, 10, 0.55), rgba(24, 8, 10, 0.88) 55%),
-    linear-gradient(110deg, #FFB547, #FF5A3C, #FF3B52, #C2183A, #FF5A3C, #FFB547) 0 0 / 300% 100%;
+    linear-gradient(110deg, #FFB547, #FF5A3C, #E5453A, #C2183A, #FF5A3C, #FFB547) 0 0 / 300% 100%;
   animation: rm-flow 8s linear infinite;
 }
 .card--heart .card__avatar { box-shadow: 0 0 0 2px #160D11, 0 0 0 4px #FFB547; }

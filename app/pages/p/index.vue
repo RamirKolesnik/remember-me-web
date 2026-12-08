@@ -258,9 +258,9 @@ const day = (t: number | null) => t ? new Date(t).toLocaleDateString('en-US', { 
   align-items: center;
   justify-content: center;
   border-radius: 0;
-  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, #FF3B52 40%, transparent);
-  background: color-mix(in srgb, #FF3B52 22%, var(--paper));
-  color: #FF3B52;
+  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, #E5453A 40%, transparent);
+  background: color-mix(in srgb, #E5453A 22%, var(--paper));
+  color: #E5453A;
   font-size: 17px;
 }
 .who__main { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -339,8 +339,8 @@ h2 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
   gap: 16px;
   padding: 24px;
   border-radius: 0; clip-path: var(--px-soft);
-  background: linear-gradient(90deg, rgba(255, 59, 92, 0.18), rgba(255, 59, 92, 0.04));
-  border: 0; box-shadow: inset 0 0 0 2px rgba(255, 59, 92, 0.3);
+  background: linear-gradient(90deg, rgba(207, 49, 42, 0.18), rgba(207, 49, 42, 0.04));
+  border: 0; box-shadow: inset 0 0 0 2px rgba(207, 49, 42, 0.3);
 }
 .next div { display: flex; flex-direction: column; gap: 4px; }
 .next b { font-family: var(--font-display); font-size: 22px; font-weight: 600; }

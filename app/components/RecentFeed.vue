@@ -223,7 +223,7 @@ const stack = computed(() => items.value.slice(0, 3))
 }
 .feed__head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 0; clip-path: var(--px-soft); }
 .feed__live { width: 8px; height: 8px; border-radius: 0; background: var(--muted); flex-shrink: 0; }
-.feed__live--on { background: #FF3B52; box-shadow: 0 0 0 0 rgba(255, 59, 82, 0.5); animation: live 2s infinite; }
+.feed__live--on { background: #E5453A; box-shadow: 0 0 0 0 rgba(229, 69, 58, 0.5); animation: live 2s infinite; }
 .feed__title { flex: 1; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .feed__stack { display: flex; }
 .feed__mini {
@@ -304,9 +304,9 @@ const stack = computed(() => items.value.slice(0, 3))
   100% { background: transparent; }
 }
 @keyframes live {
-  0% { box-shadow: 0 0 0 0 rgba(255, 59, 82, 0.5); }
-  70% { box-shadow: 0 0 0 6px rgba(255, 59, 82, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(255, 59, 82, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(229, 69, 58, 0.5); }
+  70% { box-shadow: 0 0 0 6px rgba(229, 69, 58, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(229, 69, 58, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .feed__live--on, .feed__item--fresh { animation: none; }

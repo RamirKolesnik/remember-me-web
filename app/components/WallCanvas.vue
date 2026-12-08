@@ -294,7 +294,7 @@ function heartImages() {
   glow.width = HEART.w + 2
   glow.height = HEART.h + 2
   const g = glow.getContext('2d')!
-  g.fillStyle = '#FF3B52'
+  g.fillStyle = '#E5453A'
   for (let j = -1; j <= HEART.h; j++) {
     for (let i = -1; i <= HEART.w; i++) if (isHeartGlow(HEART.x + i, HEART.y + j)) g.fillRect(i + 1, j + 1, 1, 1)
   }
@@ -1448,7 +1448,7 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
     ctx.fill()
     ctx.shadowColor = 'rgba(255, 50, 80, 1)'
     ctx.shadowBlur = 20
-    ctx.fillStyle = '#FF3B52'
+    ctx.fillStyle = '#E5453A'
     ctx.beginPath()
     ctx.arc(sx(p.x), sy(p.y), r, 0, Math.PI * 2)
     ctx.fill()

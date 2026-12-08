@@ -61,9 +61,9 @@ const art = Object.entries(HEART_COLORS).map(([ch, fill]) => {
   justify-content: center;
   background: radial-gradient(circle at 50% 50%, #5A0F1E, #2A0710);
   border: 2px solid var(--heart);
-  box-shadow: 0 0 24px rgba(255, 59, 82, 0.45);
+  box-shadow: 0 0 24px rgba(229, 69, 58, 0.45);
 }
-.heart__badge svg { animation: beat 10s infinite; filter: drop-shadow(0 0 8px rgba(255, 59, 82, 0.7)); }
+.heart__badge svg { animation: beat 10s infinite; filter: drop-shadow(0 0 8px rgba(229, 69, 58, 0.7)); }
 @keyframes beat {
   0%, 6%, 100% { transform: scale(1); }
   1.5% { transform: scale(1.18); }

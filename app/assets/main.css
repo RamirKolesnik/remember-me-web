@@ -12,15 +12,15 @@
   /* Floating widgets over the wall: see-through, blurred. */
   --panel: rgba(24, 14, 18, 0.86);
   --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-  --accent: #FF3B5C;
-  --accent-hover: #FF5C77;
-  --accent-ink: #FF8FA2;
-  --accent-soft: rgba(255, 59, 92, 0.14);
+  --accent: #CF312A;
+  --accent-hover: #E0453A;
+  --accent-ink: #EE6A55;
+  --accent-soft: rgba(207, 49, 42, 0.16);
   --amber: #FFB547;
   --amber-ink: #FFD27A;
   --amber-soft: rgba(255, 181, 71, 0.14);
-  --heart: #FF3B52;
-  --heart-soft: rgba(255, 59, 82, 0.15);
+  --heart: #E5453A;
+  --heart-soft: rgba(229, 69, 58, 0.15);
   --mine: #FFD27A;
   /* The tag filter's rim on the wall (SPOTLIGHT_COLOR in shared/tags.ts). */
   --spot: #FFE14D;
@@ -238,7 +238,7 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 .icon-btn:hover { background: var(--line-soft); color: var(--ink); }
-.icon-btn[aria-pressed='true'], .icon-btn[aria-current='true'] { background: rgba(255, 59, 92, 0.22); color: var(--accent-ink); box-shadow: inset 0 0 0 2px rgba(255, 59, 92, 0.5); }
+.icon-btn[aria-pressed='true'], .icon-btn[aria-current='true'] { background: rgba(207, 49, 42, 0.22); color: var(--accent-ink); box-shadow: inset 0 0 0 2px rgba(207, 49, 42, 0.5); }
 /* Clipped corners would cut an outline: focus is drawn inside. */
 .icon-btn:focus-visible, .seg__tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 .chip:focus-visible { outline: none; --px-line: var(--accent); }
