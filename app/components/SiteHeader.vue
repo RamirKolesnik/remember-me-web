@@ -21,7 +21,7 @@ withDefaults(defineProps<{
     </NuxtLink>
     <div v-if="$slots.center" class="head__center"><slot name="center" /></div>
     <ol v-if="step" class="head__steps" aria-label="Purchase steps">
-      <li v-for="(label, i) in steps" :key="label" :class="step > i + 1 ? 'done' : step === i + 1 ? 'now' : ''">{{ i + 1 }} · {{ label }}</li>
+      <li v-for="(label, i) in steps" :key="label" :class="step > i + 1 ? 'done' : step === i + 1 ? 'now' : ''" :aria-current="step === i + 1 ? 'step' : undefined">{{ i + 1 }}<span class="head__step"> · {{ label }}</span></li>
     </ol>
     <div v-else class="head__right">
       <PriceChip v-if="wall" class="head__price" />
@@ -118,6 +118,10 @@ withDefaults(defineProps<{
   .head--wall .head__price { display: none; }
   .head--wall .head__price-row { display: flex; justify-content: center; grid-column: 1 / -1; }
 }
+/* Narrow phones: the mark alone, so the buttons fit. */
+@media (max-width: 480px) {
+  .head__name { display: none; }
+}
 @media (max-width: 720px) {
   .head--wall { grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-4); }
   .head--wall .head__gift, .head--wall .head__cta { display: none; }
@@ -126,6 +130,10 @@ withDefaults(defineProps<{
   .head__name { font-size: 16px; white-space: nowrap; }
   .head__right .btn { min-height: 38px; padding: 0 14px; font-size: 14px; }
   .head__more { display: none; }
+  /* Phones: only the current step keeps its name. */
+  .head__steps li:not(.now) .head__step { display: none; }
+  .head__steps { gap: 6px; }
+  .head__steps li { padding: 6px 10px; }
   .head__right { gap: 6px; }
   .head__gift { padding: 0 10px; }
   .head__gift span, .head__link span { display: none; }

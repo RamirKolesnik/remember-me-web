@@ -171,7 +171,7 @@ async function openFrame(id: number, status: unknown) {
   gap: 20px;
 }
 .main--wide { max-width: 760px; }
-h1 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 34px; }
+h1 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: clamp(26px, 8vw, 34px); }
 .muted { margin: 0; color: var(--muted); line-height: 1.5; }
 .gifthead { display: flex; gap: 18px; align-items: flex-start; }
 .gifthead__box { width: 88px; height: 88px; flex: none; }

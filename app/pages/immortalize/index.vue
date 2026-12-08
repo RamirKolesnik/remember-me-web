@@ -185,7 +185,8 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
               <span v-else-if="photoState === 'checking'" class="pill pill--wait" role="status">Checking…</span>
               <span v-else-if="photoState === 'error'" class="pill pill--danger" role="alert">{{ photoError }}</span>
               <span class="field__hint">Square crop, JPG, PNG or WebP up to 5 MB. Checked the moment you upload.</span>
-              <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" class="photo__input" @change="onPhoto">
+              <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" class="photo__input sr-only" @change="onPhoto">
+              <label for="photo" class="btn btn--ghost photo__pick"><UiIcon icon="plus" :size="12" />{{ photoState === 'ok' ? 'Change photo' : 'Choose a photo' }}</label>
             </div>
           </div>
         </div>
@@ -314,7 +315,7 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
   align-items: flex-start;
 }
 .form { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
-.intro h1 { margin: 0 0 8px; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 36px; }
+.intro h1 { margin: 0 0 8px; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: clamp(26px, 8vw, 36px); }
 .intro p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.5; }
 .joining {
   margin: 0;
@@ -355,7 +356,8 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
 }
 .photo__preview img, .preview__avatar img { width: 100%; height: 100%; object-fit: cover; }
 .photo__side { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; flex: 1; min-width: 200px; }
-.photo__input { font-size: 13px; color: var(--muted); max-width: 100%; }
+.photo__pick { min-height: 40px; padding: 0 14px; font-size: 14px; cursor: pointer; }
+.photo__input:focus-visible + .photo__pick { box-shadow: inset 0 0 0 2px var(--accent); }
 .prices { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .price {
   display: flex;

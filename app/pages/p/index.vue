@@ -228,7 +228,7 @@ const day = (t: number | null) => t ? new Date(t).toLocaleDateString('en-US', { 
 }
 .muted { margin: 0; color: var(--muted); line-height: 1.5; }
 .empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 40px 0; }
-.empty h1 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: 30px; }
+.empty h1 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing: 0.01em; font-size: clamp(26px, 8vw, 30px); }
 
 .who { display: flex; flex-wrap: wrap; gap: 32px; align-items: center; }
 .who__face { position: relative; flex: none; }
