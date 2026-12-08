@@ -222,6 +222,11 @@ function applyCountry(code: string | null) {
 function onKey(e: KeyboardEvent) {
   // Find handles its own keys (Esc there closes Find, not the filter).
   if (findOpen.value || e.defaultPrevented) return
+  // Esc closes the open panel first.
+  if (e.key === 'Escape' && panel.value) {
+    panel.value = null
+    return
+  }
   if (e.key === 'Escape' && communityOpen.value) {
     closeCommunity()
     return
