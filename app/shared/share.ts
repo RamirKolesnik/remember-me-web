@@ -10,6 +10,12 @@ export function frameLink(origin: string, baseURL: string, f: { id: number; numb
   return f.number ? `${root}f/${f.number}` : `${root}?frame=${f.id}`
 }
 
+/** A community's link: the wall opens on it, its plate open (/?community=<id>). */
+export function communityLink(origin: string, baseURL: string, id: number): string {
+  const base = `/${baseURL.replace(/^\/+|\/+$/g, '')}/`.replace(/\/+/g, '/')
+  return `${origin.replace(/\/+$/, '')}${base}?community=${id}`
+}
+
 /** "4812", "#4812", "#4,812", " 4 812 " → 4812. Anything else → null. */
 export function parseFrameNumber(input: string): number | null {
   const s = input.trim().replace(/^(?:№|#)\s*/, '').replace(/[\s,._']/g, '')

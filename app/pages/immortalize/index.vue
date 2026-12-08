@@ -4,7 +4,7 @@ import { tierOf } from '~/shared/tiers'
 import { nextStepText, unlockText } from '~/shared/news'
 import { squarePhoto } from '~/composables/useDraft'
 import { ApiError } from '~/composables/useApi'
-import { parseCell, spotQuery } from '~/shared/nearby'
+import { parseCell, parseId, spotQuery } from '~/shared/nearby'
 
 const route = useRoute()
 
@@ -112,6 +112,14 @@ function next() {
 
 const steps = computed(() => at.value ? ['Spot', 'Details', 'Pay'] : ['Details', 'Spot', 'Pay'])
 
+// "Join this community": its name, so the buyer knows where they're headed.
+const { info: communityInfo } = useCommunities()
+const joining = ref<string | null>(null)
+watch(() => parseId(route.query.join), async (id) => {
+  joining.value = null
+  if (id) joining.value = (await communityInfo(id))?.name ?? null
+}, { immediate: true })
+
 function setGift(on: boolean) {
   const { gift: _gift, ...rest } = route.query
   navigateTo({ query: on ? { ...rest, gift: '1' } : rest }, { replace: true })
@@ -144,6 +152,10 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
           <h1>Immortalize yourself</h1>
           <p>Your frame stays on the wall forever and can't be edited later — take a second to get it right.</p>
         </div>
+
+        <p v-if="joining" class="joining" role="status">
+          You're joining <b>{{ joining }}</b>. Next you pick a free spot touching its edge.<template v-if="draft.gift"> A gift doesn't join, though: whoever opens it chooses.</template>
+        </p>
 
         <section v-if="at" class="chosen" :style="{ '--zone': atZone ? tierOf(atZone.id).accent : 'var(--line)' }" aria-label="The spot you picked">
           <div class="chosen__cell" aria-hidden="true" />
@@ -304,6 +316,17 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
 .form { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
 .intro h1 { margin: 0 0 8px; font-family: var(--font-display); font-size: 36px; font-weight: 600; letter-spacing: -0.02em; }
 .intro p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.5; }
+.joining {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--community-soft);
+  border: 1px solid color-mix(in srgb, var(--community) 40%, transparent);
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.joining b { color: var(--community); }
 .field__row { display: flex; justify-content: space-between; align-items: baseline; }
 .photo {
   display: flex;

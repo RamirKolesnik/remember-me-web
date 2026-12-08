@@ -27,3 +27,9 @@ test('share text carries the number', () => {
 test('story file name', () => {
   assert.equal(storyFileName(12), 'remember-me-12.jpg')
 })
+
+test('a community link opens the wall on it', async () => {
+  const { communityLink } = await import('../app/shared/share.ts')
+  assert.equal(communityLink('https://ramirkolesnik.github.io', '/remember-me-web/', 3), 'https://ramirkolesnik.github.io/remember-me-web/?community=3')
+  assert.equal(communityLink('http://localhost:3000/', '/', 12), 'http://localhost:3000/?community=12')
+})

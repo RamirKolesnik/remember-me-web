@@ -7,13 +7,15 @@ import { frameLink, shareText, storyFileName } from '~/shared/share'
 import { beatStep, purchasesLastHour } from '~/shared/heartbeat'
 import { profileRoute } from '~/shared/pulse'
 import type { FrameProfile } from '~/composables/useProfile'
+import type { CommunityInfo } from '~/composables/useCommunities'
+import { canFound, COMMUNITY_THRESHOLD, membersToGo } from '~/shared/community'
 
 const props = withDefaults(defineProps<{
   frame: WallFrame
   /** Bought by this visitor (remembered in the browser). */
   mine?: boolean
 }>(), { mine: false })
-const emit = defineEmits<{ close: []; report: [frame: WallFrame]; filter: [tag: TagId] }>()
+const emit = defineEmits<{ close: []; report: [frame: WallFrame]; filter: [tag: TagId]; community: [id: number] }>()
 
 const api = useApi()
 const config = useRuntimeConfig()
@@ -98,6 +100,28 @@ watch(() => props.frame.id, async (id) => {
 }, { immediate: true })
 
 const nearby = () => navigateTo({ path: '/immortalize', query: { near: `${props.frame.x},${props.frame.y}` } })
+
+// The community this frame is in (as a member or its head): a line that opens its plate.
+const { info } = useCommunities()
+const community = ref<CommunityInfo | null>(null)
+watch(() => [props.frame.id, props.frame.community] as const, async ([id, cid]) => {
+  community.value = null
+  if (!cid) return
+  const c = await info(cid)
+  if (props.frame.id === id) community.value = c
+}, { immediate: true })
+const isHead = computed(() => !!community.value && community.value.head.id === props.frame.id)
+
+// Your own frame with no community yet: how many people settled round it.
+const { groups } = useMyGroups()
+const group = computed(() => (props.mine && !props.frame.community ? groups.value.get(props.frame.id) ?? null : null))
+const groupLine = computed(() => {
+  const g = group.value
+  if (!g || g.inGroup || g.members === 0) return null
+  if (canFound(g.members)) return { ready: true, text: `${g.members} people settled round you. Name your community →` }
+  const left = membersToGo(g.members)
+  return { ready: false, text: `${g.members} of ${COMMUNITY_THRESHOLD + 1} neighbours settled round you · ${left} more and it becomes a community` }
+})
 </script>
 
 <template>
@@ -147,6 +171,16 @@ const nearby = () => navigateTo({ path: '/immortalize', query: { near: `${props.
       </span>
       <span class="card__go">Profile<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></span>
     </NuxtLink>
+    <button v-if="community" type="button" class="card__comm" @click="emit('community', community.id)">
+      <svg class="card__comm-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
+      <span class="card__comm-text">
+        <b>{{ community.name }}</b>
+        <span>{{ isHead ? 'Head of the community' : `Head: ${community.head.name}` }} · {{ community.members.toLocaleString('en-US') }} members</span>
+      </span>
+      <span class="card__comm-go">Community<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></span>
+    </button>
+    <NuxtLink v-else-if="groupLine?.ready" class="card__grow card__grow--ready" :to="{ path: '/me', hash: `#community-${frame.id}` }">{{ groupLine.text }}</NuxtLink>
+    <p v-else-if="groupLine" class="card__grow">{{ groupLine.text }}</p>
     <FrameTags :frame="frame" clickable @filter="emit('filter', $event)" />
     <p v-if="frame.note" class="card__note">{{ frame.note }}</p>
     <div class="card__actions">
@@ -256,6 +290,40 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 .card__prof span { font-size: 12px; color: var(--ink-2); }
 .card__go { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; color: var(--amber-ink); }
 .card__note { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; }
+/* The community the frame is in: opens its plate. */
+.card__comm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--community-soft);
+  border: 1px solid color-mix(in srgb, var(--community) 40%, transparent);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.card__comm:hover { background: color-mix(in srgb, var(--community) 22%, transparent); }
+.card__comm-icon { flex: none; color: var(--community); }
+.card__comm-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.card__comm-text b { font-size: 14px; color: var(--community); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card__comm-text span { font-size: 12px; color: var(--ink-2); }
+.card__comm-go { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; color: var(--community); }
+/* Your frame, growing a group: how far from a community. */
+.card__grow {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--community) 45%, transparent);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.card__grow--ready { border-style: solid; background: var(--community-soft); color: var(--community); font-weight: 600; text-decoration: none; }
+.card__grow--ready:hover { color: var(--community); background: color-mix(in srgb, var(--community) 22%, transparent); }
 
 /* 1. Founder: the Founder tag's look on the whole card (its red, softly
    filled), with a sheen that runs slowly round the rim. */

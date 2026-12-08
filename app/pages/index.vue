@@ -17,6 +17,7 @@ const wall = ref<{
   centerOn: (x: number, y: number, s?: number) => void
   centerOnHeart: () => void
   fitZone: (id: number) => void
+  fitBox: (x0: number, y0: number, x1: number, y1: number) => void
   flyTo: (f: { id?: number | null; x: number; y: number; size: number }, finale?: Finale) => Promise<boolean>
 } | null>(null)
 const selected = ref<WallFrame | null>(null)
@@ -35,6 +36,49 @@ function onEmpty(cell: { x: number; y: number }) {
   emptyCell.value = cell
   heartOpen.value = false
   openWidget.value = null
+  litCommunity.value = null
+  communityOpen.value = false
+}
+
+// Communities: a member's card lights its community's whole outline on the
+// wall and shows a line that opens its plate. Far out, a tap on a community
+// opens the plate straight away; so do the top list and /?community=<id>.
+const { shapes: communityShapes, info: communityInfo } = useCommunities()
+const litCommunity = ref<number | null>(null)
+const communityOpen = ref(false)
+/** Opens a community's plate; from a member's card that card stays, to go back to. */
+function openCommunity(id: number, fromCard = false) {
+  if (!fromCard) selected.value = null
+  emptyCell.value = null
+  heartOpen.value = false
+  litCommunity.value = id
+  communityOpen.value = true
+  if (mobile.value) openWidget.value = null
+}
+function closeCommunity() {
+  communityOpen.value = false
+  if (!selected.value) litCommunity.value = null
+}
+/** The plate's head row: the head's card, the community still lit. */
+function openHead(f: WallFrame) {
+  communityOpen.value = false
+  show(byId(f.id) ?? f)
+}
+/** The top list and /?community=<id>: the flight to the head, then the plate. */
+async function flyToCommunity(id: number) {
+  const c = await communityInfo(id)
+  if (!c) return
+  onSelect(null)
+  if (mobile.value) openWidget.value = null
+  const arrived = wall.value ? await wall.value.flyTo(byId(c.head.id) ?? c.head) : true
+  if (!arrived) return
+  openCommunity(id)
+  // A big community: zoom out until all of it shows.
+  const box = communityShapes.value.find((sh) => sh.id === id)?.box
+  const v = view.value
+  if (box && v && (box.x1 - box.x0 + 1 > v.w * 0.8 || box.y1 - box.y0 + 1 > v.h * 0.8)) {
+    wall.value?.fitBox(box.x0, box.y0, box.x1, box.y1)
+  }
 }
 
 // Widgets: on phones they fold into icons, one open at a time.
@@ -109,6 +153,10 @@ function applyCountry(code: string | null) {
   }
 }
 function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && communityOpen.value) {
+    closeCommunity()
+    return
+  }
   if (e.key !== 'Escape' || selected.value) return
   if (emptyCell.value) {
     emptyCell.value = null
@@ -238,11 +286,13 @@ onMounted(() => {
 onBeforeUnmount(() => { if (unwrapTimer) clearInterval(unwrapTimer) })
 
 // Frames of this visitor's owner key, from any device that used the key.
+const { remember: rememberGroups } = useMyGroups()
 async function loadMine() {
   const headers = api.ownerIfAny()
   if (!api.live || !Object.keys(headers).length) return
   try {
-    const res = await api.get<{ frames: ApiFrame[] }>('/me/frames', headers)
+    const res = await api.get<{ frames: (ApiFrame & { members?: number; inGroup?: boolean })[] }>('/me/frames', headers)
+    rememberGroups(res.frames)
     const ids = res.frames.map((f) => f.id)
     if (ids.length) mine.value = [...new Set([...mine.value, ...ids])]
   } catch { /* the browser's own list still works */ }
@@ -295,6 +345,14 @@ watch([status, wall, () => route.query.tour], ([s, w, t]) => {
   void tour(numbers)
 }, { immediate: true })
 
+// /?community=<id> (a community's link): the flight to its head, then its plate.
+let communityFor = ''
+watch([status, wall, () => route.query.community], ([s, w, c]) => {
+  if (s !== 'ready' || !w || typeof c !== 'string' || c === communityFor) return
+  communityFor = c
+  if (Number(c) > 0) void flyToCommunity(Number(c))
+}, { immediate: true })
+
 async function tour(numbers: number[]) {
   for (const [i, n] of numbers.entries()) {
     let f = byNumber(n)
@@ -315,6 +373,8 @@ async function tour(numbers: number[]) {
 
 function onSelect(frame: WallFrame | null) {
   selected.value = frame
+  litCommunity.value = frame?.community ?? null
+  communityOpen.value = false
   emptyCell.value = null
   if (frame) openWidget.value = null
   heartOpen.value = false
@@ -356,6 +416,9 @@ async function onReport(frame: WallFrame) {
           :highlight-zone="highlightZone"
           :spotlight="spotlight"
           :ghost="emptyGhost"
+          :communities="communityShapes"
+          :community-id="litCommunity"
+          @community="openCommunity($event)"
           @select="onSelect"
           @empty="onEmpty"
           @heart="onSelect(null); heartOpen = true; openWidget = null"
@@ -414,7 +477,7 @@ async function onReport(frame: WallFrame) {
           <RecentFeed embedded @pick="show($event); openWidget = null" @arrived="onArrived" />
         </WallWidget>
         <WallWidget id="countries" label="Countries" icon="globe" framed>
-          <WallCountries :embedded="mobile" :active="countryFilter" @filter="applyCountry" />
+          <WallCountries :embedded="mobile" :active="countryFilter" :community="litCommunity" @filter="applyCountry" @community="flyToCommunity" />
         </WallWidget>
         <WallWidget id="stats" label="The wall" icon="stats" framed>
           <WallStats @highlight="highlightZone = $event" @fit="fitZone" />
@@ -424,7 +487,10 @@ async function onReport(frame: WallFrame) {
         </WallWidget>
       </div>
 
-      <div v-if="heartOpen" class="selected">
+      <div v-if="communityOpen && litCommunity" class="selected">
+        <CommunityCard :id="litCommunity" @close="closeCommunity" @head="openHead" />
+      </div>
+      <div v-else-if="heartOpen" class="selected">
         <HeartCard @close="heartOpen = false" />
       </div>
       <div v-else-if="emptyCell" class="selected">
@@ -434,7 +500,7 @@ async function onReport(frame: WallFrame) {
         <GiftCard :frame="selected" @close="onSelect(null)" />
       </div>
       <div v-else-if="selected" class="selected">
-        <FrameCard :frame="selected" :mine="mine.includes(selected.id)" @close="onSelect(null)" @report="onReport" @filter="applyFilter" />
+        <FrameCard :frame="selected" :mine="mine.includes(selected.id)" @close="onSelect(null)" @report="onReport" @filter="applyFilter" @community="openCommunity($event, true)" />
         <p v-if="reported" class="selected__toast" role="status">{{ reported }}</p>
         <p v-else-if="notice" class="selected__toast selected__toast--mine" role="status">{{ notice }}</p>
       </div>
@@ -552,7 +618,7 @@ async function onReport(frame: WallFrame) {
     bottom: 0;
     align-items: stretch;
   }
-  .selected :deep(.card), .selected :deep(.heart), .selected :deep(.spot), .selected :deep(.gift) {
+  .selected :deep(.card), .selected :deep(.heart), .selected :deep(.spot), .selected :deep(.gift), .selected :deep(.comm) {
     width: 100%;
     border-radius: 16px 16px 0 0;
     padding-bottom: max(16px, env(safe-area-inset-bottom));

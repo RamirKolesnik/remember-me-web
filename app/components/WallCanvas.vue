@@ -7,6 +7,7 @@ import { beatStep, heartbeatLabel, purchasesLastHour } from '~/shared/heartbeat'
 import { readMine } from '~/shared/mine'
 import { frameAccent } from '~/shared/tags'
 import type { WallFrame } from '~/composables/useWall'
+import type { CommunityShape } from '~/composables/useCommunities'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
 export interface WallView { cx: number; cy: number; w: number; h: number }
@@ -46,7 +47,14 @@ const props = withDefaults(defineProps<{
   effects?: boolean
   /** Open on the heart, zoomed so all of it fits on screen (the wall's front page). */
   fitHeart?: boolean
-}>(), { fitHeart: false, effects: true, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, initialCellPx: 32, showZones: false, closed: () => [] })
+  /**
+   * Named communities: their outlines. Far out (no faces to see) each shows
+   * faintly and a tap on one picks the whole community.
+   */
+  communities?: CommunityShape[]
+  /** The community lit on the wall (a member's card or its plate is open): its whole edge glows. */
+  communityId?: number | null
+}>(), { communities: () => [], communityId: null, fitHeart: false, effects: true, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, initialCellPx: 32, showZones: false, closed: () => [] })
 
 const emit = defineEmits<{
   select: [frame: WallFrame | null]
@@ -58,6 +66,8 @@ const emit = defineEmits<{
   hover: [cell: { x: number; y: number } | null]
   nudge: [delta: { dx: number; dy: number }]
   view: [view: WallView]
+  /** A tap on a community while zoomed far out. */
+  community: [id: number]
 }>()
 
 const MIN_CELL_PX = 0.6
@@ -201,6 +211,10 @@ let sleepTimer: ReturnType<typeof setTimeout> | null = null
 /** The gold heartbeat of a frame this visitor just bought. */
 const MINE_COLOR = '#FFD27A'
 const SUGGEST_COLOR = '#8BDB96'
+/** Communities: their outlines and the glow of the one lit. Same as --community in main.css. */
+const COMMUNITY_COLOR = '#6FE0F0'
+/** Below this cell size photos are not drawn: a tap picks a community, not a frame. */
+const COMMUNITY_PICK_PX = 8
 let ceremony: { id: number; at: number } | null = null
 const CEREMONY_MS = 12000
 
@@ -944,6 +958,40 @@ function draw() {
     ctx.restore()
   }
 
+  // Communities. Far out, a faint outline and tint round each (a tap there
+  // picks it). The one lit (a member's card or its plate is open) glows all
+  // round its edge, along the seams: the patch, not every frame in it.
+  const far = s < COMMUNITY_PICK_PX
+  if (props.communities.length && (far || props.communityId)) {
+    for (const c of props.communities) {
+      const on = c.id === props.communityId
+      if (!on && !far) continue
+      const b = c.box
+      if (b.x1 + 1 < x0 || b.x0 > x1 || b.y1 + 1 < y0 || b.y0 > y1) continue
+      ctx.save()
+      ctx.beginPath()
+      for (const loop of c.loops) {
+        ctx.moveTo(sx(loop[0]!), sy(loop[1]!))
+        for (let i = 2; i < loop.length; i += 2) ctx.lineTo(sx(loop[i]!), sy(loop[i + 1]!))
+        ctx.closePath()
+      }
+      ctx.lineJoin = 'round'
+      ctx.fillStyle = on ? 'rgba(111, 224, 240, 0.12)' : 'rgba(111, 224, 240, 0.07)'
+      ctx.fill('evenodd')
+      if (on) {
+        ctx.shadowColor = COMMUNITY_COLOR
+        ctx.shadowBlur = 12
+        ctx.strokeStyle = COMMUNITY_COLOR
+        ctx.lineWidth = clamp(s * 0.08, 2, 3.5)
+      } else {
+        ctx.strokeStyle = 'rgba(111, 224, 240, 0.5)'
+        ctx.lineWidth = 1.25
+      }
+      ctx.stroke()
+      ctx.restore()
+    }
+  }
+
   // New frames: a bright rim for a few seconds and, close enough, their heartbeat number.
   for (const { f, k } of lit) {
     if (k <= 0) continue
@@ -1474,7 +1522,33 @@ function centerOnHeart() {
   centerOn(HEART.cx, HEART.cy, heartFitPx())
 }
 
-defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, flyTo })
+/** Shows a box of cells (a community) whole, in the middle of the screen. */
+function fitBox(bx0: number, by0: number, bx1: number, by1: number) {
+  const w = bx1 - bx0 + 1, h = by1 - by0 + 1
+  centerOn(bx0 + w / 2, by0 + h / 2, clamp(Math.min((width * 0.45) / w, (height * 0.45) / h), MIN_CELL_PX, 48))
+}
+
+/**
+ * The community a far-out tap meant: the one under it, or the nearest within
+ * a few screen pixels (cells are tiny there). Null when there is none.
+ */
+function communityNear(fx: number, fy: number): number | null {
+  const r = Math.min(12, Math.ceil(10 / s))
+  let best: number | null = null
+  let bestD = Infinity
+  for (let dx = -r; dx <= r; dx++) {
+    for (let dy = -r; dy <= r; dy++) {
+      const x = Math.floor(fx) + dx, y = Math.floor(fy) + dy
+      const id = props.frameAt(x, y)?.community
+      if (!id) continue
+      const d = Math.hypot(x + 0.5 - fx, y + 0.5 - fy)
+      if (d < bestD) { bestD = d; best = id }
+    }
+  }
+  return best
+}
+
+defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, fitBox, flyTo })
 
 // Pointer input: one pointer pans, two pinch-zoom, a short tap selects.
 const pointers = new Map<number, { x: number; y: number }>()
@@ -1558,6 +1632,9 @@ function onPointerUp(e: PointerEvent) {
     const { fx, fy } = toCell(p.x, p.y)
     if (props.placing) {
       emit('pick', topLeftFor(fx, fy))
+    } else if (s < COMMUNITY_PICK_PX && props.communities.length && communityNear(fx, fy) !== null) {
+      // Far out, no faces to see: a tap on a community picks all of it.
+      emit('community', communityNear(fx, fy)!)
     } else {
       const cell = { x: Math.floor(fx), y: Math.floor(fy) }
       const onHeart = isHeartArea(cell.x, cell.y)
@@ -1758,6 +1835,7 @@ watch(() => props.effects, (on) => {
 
 watch(
   () => [props.selectedId, props.placing, props.mine, props.heartActive, props.highlightZone, props.frames, props.showZones, props.closed, props.spotlight, props.suggest,
+    props.communities, props.communityId,
     props.ghost?.x, props.ghost?.y, props.ghost?.size, props.ghost?.valid],
   requestDraw,
 )

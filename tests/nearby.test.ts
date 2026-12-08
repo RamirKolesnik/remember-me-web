@@ -32,3 +32,11 @@ test('the spot step keeps near, at and gift from the details step', async () => 
   assert.deepEqual(spotQuery({ near: '10,12', at: '400,401', gift: '1', x: 'y' }), { near: '10,12', at: '400,401', gift: '1' })
   assert.deepEqual(spotQuery({ at: 'nope', gift: '0' }), {})
 })
+
+test('the spot step keeps the community to join', async () => {
+  const { spotQuery, parseId } = await import('../app/shared/nearby.ts')
+  assert.deepEqual(spotQuery({ join: '7', gift: '1' }), { join: '7', gift: '1' })
+  assert.deepEqual(spotQuery({ join: '0' }), {})
+  for (const s of ['x', '-3', '1.5', '', undefined, 4]) assert.equal(parseId(s), null)
+  assert.equal(parseId(' 12 '), 12)
+})

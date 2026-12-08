@@ -1,5 +1,9 @@
 import { ApiError } from '~/composables/useApi'
 import { rememberGift } from '~/shared/gifts'
+import type { SourceKind } from '~/shared/community'
+
+/** The frame that brought the buyer: "Claim a spot nearby" or "Join this community" on it. */
+export interface ReserveSource { kind: SourceKind; frameId: number }
 
 const RESERVE_ERRORS: Record<string, string> = {
   spot_taken: 'Someone just took that spot. Pick another one.',
@@ -32,7 +36,7 @@ export function useReserve() {
   /** Demo site: nothing to pay, the hold is only pretended. */
   const demoHeld = ref(false)
 
-  async function reserve(cell: { x: number; y: number }) {
+  async function reserve(cell: { x: number; y: number }, source?: ReserveSource | null) {
     if (busy.value) return
     error.value = null
     code.value = null
@@ -43,12 +47,15 @@ export function useReserve() {
     }
     busy.value = true
     try {
+      // The source is kept for gifts too; only a gift never joins a community.
+      const from = source ? { source: source.kind, sourceFrameId: source.frameId } : {}
       const body = draft.value.gift
-        ? { x: cell.x, y: cell.y, gift: true }
+        ? { x: cell.x, y: cell.y, gift: true, ...from }
         : {
             x: cell.x, y: cell.y,
             name: draft.value.name.trim(), note: draft.value.note.trim(),
             ...(draft.value.photoKey ? { photoKey: draft.value.photoKey } : {}),
+            ...from,
           }
       const res = await api.post<{ id: number; checkoutUrl: string; giftToken?: string | null }>('/reservations', body, api.owner())
       // The gift link works once it's paid; the done page shows it from here.
