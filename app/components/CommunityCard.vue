@@ -43,9 +43,9 @@ async function share() {
 </script>
 
 <template>
-  <section class="comm" :aria-label="c ? `Community ${c.name}` : 'Community'">
-    <button type="button" class="comm__close btn btn--ghost btn--icon" aria-label="Close" @click="emit('close')">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+  <section class="comm px-box" :aria-label="c ? `Community ${c.name}` : 'Community'">
+    <button type="button" class="comm__close icon-btn" aria-label="Close" @click="emit('close')">
+      <UiIcon icon="close" />
     </button>
     <span class="comm__kind">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg>
@@ -95,18 +95,14 @@ async function share() {
   position: relative;
   width: 320px;
   max-width: 100%;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--community) 16%, transparent), transparent 140px),
-    var(--panel);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border: 1.5px solid color-mix(in srgb, var(--community) 70%, transparent);
-  border-radius: 14px;
+  --px-bg: linear-gradient(180deg, color-mix(in srgb, var(--community) 16%, transparent), transparent 140px),
+    #160D11;
+  --px-line: color-mix(in srgb, var(--community) 70%, #160D11);
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  box-shadow: var(--shadow), 0 0 22px color-mix(in srgb, var(--community) 30%, transparent);
+  filter: var(--px-shadow);
 }
 .comm__close { position: absolute; top: 8px; right: 8px; border: 0; }
 .comm__kind {
@@ -115,7 +111,7 @@ async function share() {
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: 0; clip-path: var(--px-round);
   background: var(--community-soft);
   color: var(--community);
   font-size: 12px;
@@ -124,7 +120,7 @@ async function share() {
 .comm__name {
   margin: 0;
   padding-right: 36px;
-  font-family: var(--font-display);
+  font-family: var(--font);
   font-size: 22px;
   font-weight: 600;
   line-height: 1.2;
@@ -140,8 +136,9 @@ async function share() {
   gap: 10px;
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border: 0;
+  clip-path: var(--px-soft);
+  box-shadow: inset 0 0 0 2px var(--px-edge);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -154,14 +151,13 @@ async function share() {
   width: 44px;
   height: 44px;
   flex: none;
-  border-radius: 8px;
+  border-radius: 0;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 600;
-  outline: 2px solid var(--community);
-  outline-offset: 1px;
+  box-shadow: 0 0 0 2px #160D11, 0 0 0 4px var(--community);
 }
 .comm__pic img { width: 100%; height: 100%; object-fit: cover; }
 .comm__who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -175,10 +171,11 @@ async function share() {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: 38px;
   padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
+  border: 0;
+  clip-path: var(--px-soft);
+  box-shadow: inset 0 0 0 2px var(--px-edge);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -188,7 +185,8 @@ async function share() {
   cursor: pointer;
 }
 .act:hover { background: var(--line); color: var(--ink); }
-.act--main { margin-left: auto; border-color: transparent; background: var(--community); color: #062A30; }
+.act:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.act--main { margin-left: auto; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22); background: var(--community); color: #062A30; }
 .act--main:hover { background: color-mix(in srgb, var(--community) 85%, #fff); color: #062A30; }
 .comm__toast { margin: -2px 0 0; font-size: 12px; color: var(--ok); overflow-wrap: anywhere; }
 .comm__hint { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.45; }

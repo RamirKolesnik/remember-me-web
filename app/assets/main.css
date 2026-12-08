@@ -371,7 +371,7 @@ textarea.input { padding: 12px 14px; line-height: 1.5; resize: vertical; }
 .rm-calm .card--founder::before,
 .rm-calm .card__lucky,
 .rm-calm .card--neighbour,
-.rm-calm .card--heart,
+.rm-calm .card--heart::after,
 .rm-calm .heart__badge svg,
 .rm-calm .feed__live--on,
 .rm-calm .feed__item--fresh { animation: none !important; }

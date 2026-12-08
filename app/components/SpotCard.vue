@@ -21,9 +21,9 @@ const at = computed(() => `${props.cell.x},${props.cell.y}`)
 </script>
 
 <template>
-  <section class="spot" :style="{ '--accent': tier.accent }" aria-label="A free spot">
-    <button type="button" class="spot__close btn btn--ghost btn--icon" aria-label="Close" @click="emit('close')">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+  <section class="spot px-box" :style="{ '--accent': tier.accent }" aria-label="A free spot">
+    <button type="button" class="spot__close icon-btn" aria-label="Close" @click="emit('close')">
+      <UiIcon icon="close" />
     </button>
     <div class="spot__top">
       <div class="spot__cell" aria-hidden="true" />
@@ -61,16 +61,13 @@ const at = computed(() => `${props.cell.x},${props.cell.y}`)
   position: relative;
   width: 320px;
   max-width: 100%;
-  background: var(--panel);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  border-radius: 14px;
+  --px-bg: #160D11;
+  --px-line: color-mix(in srgb, var(--accent) 45%, #160D11);
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  filter: var(--px-shadow);
 }
 .spot__close { position: absolute; top: 8px; right: 8px; border: 0; }
 .spot__top { display: flex; gap: 14px; align-items: center; padding-right: 40px; }
@@ -78,7 +75,7 @@ const at = computed(() => `${props.cell.x},${props.cell.y}`)
   width: 64px;
   height: 64px;
   flex-shrink: 0;
-  border-radius: 10px;
+  border-radius: 0;
   border: 2px dashed color-mix(in srgb, var(--accent) 70%, transparent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
@@ -86,7 +83,7 @@ const at = computed(() => `${props.cell.x},${props.cell.y}`)
 .spot__tag { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .spot__name { font-size: 17px; font-weight: 600; }
 .spot__zone { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
-.spot__zone i { width: 10px; height: 10px; border-radius: 3px; }
+.spot__zone i { width: 10px; height: 10px; border-radius: 0; }
 .spot__price { display: flex; flex-direction: column; gap: 2px; }
 .spot__price b { font-family: var(--font-display); font-size: 24px; font-weight: 600; }
 .spot__price span { font-size: 12px; color: var(--muted); }

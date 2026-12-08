@@ -15,9 +15,9 @@ const art = Object.entries(HEART_COLORS).map(([ch, fill]) => {
 </script>
 
 <template>
-  <section class="heart" aria-label="The heart of the wall">
-    <button type="button" class="heart__close btn btn--ghost btn--icon" aria-label="Close" @click="emit('close')">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+  <section class="heart px-box" aria-label="The heart of the wall">
+    <button type="button" class="heart__close icon-btn" aria-label="Close" @click="emit('close')">
+      <UiIcon icon="close" />
     </button>
     <div class="heart__top">
       <div class="heart__badge" aria-hidden="true">
@@ -41,16 +41,13 @@ const art = Object.entries(HEART_COLORS).map(([ch, fill]) => {
   position: relative;
   width: 320px;
   max-width: 100%;
-  background: var(--panel);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 59, 82, 0.45);
-  border-radius: 14px;
+  --px-bg: #160D11;
+  --px-line: color-mix(in srgb, var(--heart) 55%, #160D11);
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  box-shadow: 0 12px 40px rgba(255, 40, 70, 0.25);
+  filter: var(--px-shadow);
 }
 .heart__close { position: absolute; top: 8px; right: 8px; border: 0; }
 .heart__top { display: flex; gap: 14px; align-items: center; padding-right: 40px; }
@@ -58,7 +55,7 @@ const art = Object.entries(HEART_COLORS).map(([ch, fill]) => {
   width: 88px;
   height: 88px;
   flex-shrink: 0;
-  border-radius: 10px;
+  border-radius: 0;
   display: flex;
   align-items: center;
   justify-content: center;
