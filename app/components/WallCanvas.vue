@@ -8,6 +8,9 @@ import { readMine } from '~/shared/mine'
 import { frameAccent } from '~/shared/tags'
 import type { WallFrame } from '~/composables/useWall'
 import type { CommunityShape } from '~/composables/useCommunities'
+import { blast, ceremonyBeat, chime, fanfareNotes, plip, stethoscope } from '~/canvas/sound'
+import { beatShape, clamp, cruise, smooth, wayAt, wayScale } from '~/canvas/motion'
+import { BLOOD, DROP_PX, drawCongrats, drawGiftBox, drawSleepingHeart, dropImage, GIFT_BOX, GIFT_RIBBON, PIXEL_FONT, roundRectPath } from '~/canvas/art'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
 export interface WallView { cx: number; cy: number; w: number; h: number }
@@ -90,8 +93,6 @@ let height = 0
 let dpr = 1
 let frameRequested = false
 
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
-
 // Photos load lazily, only for frames big enough on screen to show them.
 const images = new Map<string, HTMLImageElement | 'error'>()
 function photo(url: string): HTMLImageElement | null {
@@ -125,67 +126,6 @@ function requestDraw() {
   })
 }
 
-/** A wrapped gift, seen from above: a red box, a gold ribbon cross and a bow. */
-const GIFT_BOX = '#D8283F'
-const GIFT_RIBBON = '#FFD27A'
-function drawGiftBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, r: number) {
-  ctx.save()
-  roundRectPath(ctx, x, y, w, w, r)
-  ctx.clip()
-  // The lid: lighter towards the top left.
-  const g = ctx.createLinearGradient(x, y, x + w, y + w)
-  g.addColorStop(0, '#F0485C')
-  g.addColorStop(1, '#B01E33')
-  ctx.fillStyle = g
-  ctx.fillRect(x, y, w, w)
-  const band = Math.max(1, w * 0.16)
-  const mid = x + w / 2, midY = y + w / 2
-  ctx.fillStyle = GIFT_RIBBON
-  ctx.fillRect(mid - band / 2, y, band, w)
-  ctx.fillRect(x, midY - band / 2, w, band)
-  if (w >= 14) {
-    // The bow: two loops and a knot.
-    const lw = w * 0.2, lh = w * 0.13
-    ctx.fillStyle = '#FFE3A3'
-    ctx.strokeStyle = '#C8902E'
-    ctx.lineWidth = Math.max(0.8, w / 48)
-    for (const side of [-1, 1]) {
-      ctx.beginPath()
-      ctx.ellipse(mid + side * lw * 0.75, midY - lh * 0.15, lw * 0.8, lh, side * -0.5, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.stroke()
-    }
-    ctx.beginPath()
-    ctx.arc(mid, midY, Math.max(1.5, w * 0.08), 0, Math.PI * 2)
-    ctx.fillStyle = GIFT_RIBBON
-    ctx.fill()
-    ctx.stroke()
-  }
-  ctx.restore()
-}
-
-/**
- * A rectangle with pixel corners: a staircase instead of a curve, like the
- * rest of the site (--px-soft in main.css). r is how far the corner reaches;
- * from 4px it steps twice (r, then r/2), below that once.
- */
-function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const a = Math.min(r, w / 2, h / 2)
-  if (a <= 0) { ctx.beginPath(); ctx.rect(x, y, w, h); return }
-  const b = a >= 4 ? a / 2 : a
-  const x1 = x + w, y1 = y + h
-  ctx.beginPath()
-  ctx.moveTo(x + a, y)
-  ctx.lineTo(x1 - a, y); ctx.lineTo(x1 - a, y + a - b); ctx.lineTo(x1 - b, y + a - b); ctx.lineTo(x1 - b, y + a); ctx.lineTo(x1, y + a)
-  ctx.lineTo(x1, y1 - a); ctx.lineTo(x1 - b, y1 - a); ctx.lineTo(x1 - b, y1 - a + b); ctx.lineTo(x1 - a, y1 - a + b); ctx.lineTo(x1 - a, y1)
-  ctx.lineTo(x + a, y1); ctx.lineTo(x + a, y1 - a + b); ctx.lineTo(x + b, y1 - a + b); ctx.lineTo(x + b, y1 - a); ctx.lineTo(x, y1 - a)
-  ctx.lineTo(x, y + a); ctx.lineTo(x + b, y + a); ctx.lineTo(x + b, y + a - b); ctx.lineTo(x + a, y + a - b)
-  ctx.closePath()
-}
-
-/** Numbers drawn on the wall: the site's dot-matrix face (--font-pixel). */
-const PIXEL_FONT = "800 14px Doto, Inter, system-ui, sans-serif"
-
 // Users who ask for less motion get a still heart and no pulses.
 const prefersStill = import.meta.client && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 /** Nothing moves: the system asks for less motion, or the effects switch is off. */
@@ -210,11 +150,6 @@ const COLORS = {
 let beatEvery = 10
 let lastBeat = -Infinity
 let perHour = 0
-/** Strength of the beat (0..~1.1) `dt` seconds after it started: "lub", then a softer "dub". */
-function beatShape(dt: number) {
-  const g = (c: number, w: number) => Math.exp(-(((dt - c) / w) ** 2))
-  return g(0.07, 0.06) + 0.55 * g(0.33, 0.07)
-}
 /** How long one beat shows (shape and the ring it sends out), in seconds. */
 const BEAT_SHOW = 1.4
 /**
@@ -307,79 +242,10 @@ function audioCtx(): AudioContext | null {
     return null // no Web Audio here: the heart beats in silence
   }
 }
-// Building blocks of the sounds: a gliding tone, a filtered noise burst, a small reverb.
-interface Tone { f0: number; f1: number; g: number; att: number; dec: number; glide: number; type?: OscillatorType }
-function tone(ac: AudioContext, out: AudioNode, t: number, o: Tone) {
-  const osc = ac.createOscillator()
-  const v = ac.createGain()
-  osc.type = o.type ?? 'sine'
-  osc.frequency.setValueAtTime(o.f0, t)
-  osc.frequency.exponentialRampToValueAtTime(o.f1, t + o.glide)
-  v.gain.setValueAtTime(0.0001, t)
-  v.gain.exponentialRampToValueAtTime(o.g, t + o.att)
-  v.gain.exponentialRampToValueAtTime(0.0001, t + o.att + o.dec)
-  osc.connect(v).connect(out)
-  osc.start(t)
-  osc.stop(t + o.att + o.dec + 0.05)
-}
-function noise(ac: AudioContext, out: AudioNode, t: number, o: { g: number; dec: number; f0: number; f1: number }) {
-  const len = Math.floor(ac.sampleRate * (o.dec + 0.05))
-  const buf = ac.createBuffer(1, len, ac.sampleRate)
-  const d = buf.getChannelData(0)
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
-  const src = ac.createBufferSource()
-  src.buffer = buf
-  const f = ac.createBiquadFilter()
-  f.type = 'lowpass'
-  f.Q.value = 0.7
-  f.frequency.setValueAtTime(o.f0, t)
-  f.frequency.exponentialRampToValueAtTime(o.f1, t + o.dec)
-  const v = ac.createGain()
-  v.gain.setValueAtTime(0.0001, t)
-  v.gain.exponentialRampToValueAtTime(o.g, t + 0.008)
-  v.gain.exponentialRampToValueAtTime(0.0001, t + o.dec)
-  src.connect(f).connect(v).connect(out)
-  src.start(t)
-  src.stop(t + o.dec + 0.05)
-}
-function lowpass(ac: AudioContext, out: AudioNode, hz: number) {
-  const f = ac.createBiquadFilter()
-  f.type = 'lowpass'
-  f.frequency.value = hz
-  f.connect(out)
-  return f
-}
-function reverb(ac: AudioContext, out: AudioNode, secs: number, wet: number) {
-  const len = Math.floor(ac.sampleRate * secs)
-  const buf = ac.createBuffer(2, len, ac.sampleRate)
-  for (let c = 0; c < 2; c++) {
-    const d = buf.getChannelData(c)
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3
-  }
-  const conv = ac.createConvolver()
-  conv.buffer = buf
-  const w = ac.createGain()
-  w.gain.value = wet
-  const input = ac.createGain()
-  input.connect(out)
-  input.connect(conv).connect(w).connect(out)
-  return input
-}
-
-/** A heartbeat as through a stethoscope: a muffled lub-dub (owner's pick, 09.12.2026), `strength` 0.2..1.5. */
+/** A heartbeat as through a stethoscope (canvas/sound.ts), when the heart's sound is on. */
 function thump(strength = 1, pace = 1) {
   const ac = audioCtx()
-  if (!ac) return
-  const t = ac.currentTime + 0.01
-  const k = clamp(strength, 0.2, 1.5)
-  // A racing heart beats tighter: lub and dub come closer and ring shorter.
-  const q = clamp(pace / 0.85, 0.35, 1)
-  const dub = 0.24 * q
-  const f = lowpass(ac, ac.destination, 260)
-  tone(ac, f, t, { f0: 62, f1: 40, g: 0.5 * k, att: 0.012, dec: 0.16 * q, glide: 0.12 * q })
-  noise(ac, f, t, { g: 0.18 * k, dec: 0.09 * q, f0: 180, f1: 60 })
-  tone(ac, f, t + dub, { f0: 70, f1: 48, g: 0.3 * k, att: 0.01, dec: 0.12 * q, glide: 0.1 * q })
-  noise(ac, f, t + dub, { g: 0.1 * k, dec: 0.07 * q, f0: 220, f1: 80 })
+  if (ac) stethoscope(ac, strength, pace)
 }
 /**
  * The heart has one voice. Its own beats (quiet, at the wall's bpm), the quicker
@@ -409,25 +275,11 @@ function wakeAudio() {
   else if (props.sound && !audio) audioCtx()
 }
 
-/** The explosion: an 8-bit blast (owner's pick, 09.12.2026), crunchy noise and a falling square tone over a low thud. */
+/** The explosion's sound (canvas/sound.ts). */
 function boomSound() {
   const ac = audioCtx()
-  if (!ac) return
-  const t = ac.currentTime + 0.01
-  const r = reverb(ac, ac.destination, 1.2, 0.2)
-  tone(ac, r, t, { f0: 440, f1: 40, type: 'square', g: 0.12, att: 0.003, dec: 0.7, glide: 0.6 })
-  noise(ac, lowpass(ac, r, 1800), t, { g: 0.3, dec: 0.9, f0: 4000, f1: 200 })
-  tone(ac, lowpass(ac, r, 200), t, { f0: 60, f1: 35, g: 0.5, att: 0.01, dec: 0.4, glide: 0.3 })
+  if (ac) blast(ac)
 }
-
-/** Blood, tail to head: [share of the drop's length behind the head, colour, alpha]. */
-const BLOOD: [number, string, number][] = [
-  [1, '90, 10, 22', 0.55],
-  [0.75, '130, 14, 30', 0.7],
-  [0.5, '175, 20, 38', 0.85],
-  [0.28, '215, 36, 48', 0.95],
-  [0.12, '245, 62, 62', 1],
-]
 
 /**
  * The visitor's own frame is born (a purchase) or unwrapped (a gift): joy.
@@ -470,34 +322,18 @@ function ceremonyCtx(): AudioContext | null {
     return null
   }
 }
-/** A drop of blood landing on the heart: a small wet "plip", then the heart answers (lub-dub). */
+/** A drop of blood landing on the heart; the heart's voice rests a moment after its own beat in it. */
 function dropSound() {
   const ac = ceremonyCtx()
   if (!ac) return
-  const t = ac.currentTime + 0.01
-  const r = reverb(ac, ac.destination, 0.9, 0.18)
-  tone(ac, r, t, { f0: 1100, f1: 320, g: 0.16, att: 0.004, dec: 0.12, glide: 0.08 })
-  tone(ac, lowpass(ac, r, 260), t, { f0: 90, f1: 50, g: 0.3, att: 0.006, dec: 0.15, glide: 0.1 })
-  // The heart's beat right after, in the chosen stethoscope voice.
-  const f = lowpass(ac, ac.destination, 260)
-  const b = t + 0.18
-  tone(ac, f, b, { f0: 62, f1: 40, g: 0.55, att: 0.012, dec: 0.16, glide: 0.12 })
-  noise(ac, f, b, { g: 0.2, dec: 0.09, f0: 180, f1: 60 })
-  tone(ac, f, b + 0.24, { f0: 70, f1: 48, g: 0.33, att: 0.01, dec: 0.12, glide: 0.1 })
-  noise(ac, f, b + 0.24, { g: 0.11, dec: 0.07, f0: 220, f1: 80 })
+  plip(ac)
   lastVoiceAt = performance.now() + 400
 }
-/** The celebration's fanfare: a bright 8-bit arpeggio up to a held chord, with a sparkle. */
+/** The celebration's fanfare; the heart's voice keeps quiet under it. */
 function fanfare() {
   const ac = ceremonyCtx()
   if (!ac) return
-  const t = ac.currentTime + 0.02
-  const r = reverb(ac, ac.destination, 1.6, 0.25)
-  const notes = [523.25, 659.25, 783.99, 1046.5] // C E G C
-  notes.forEach((f, i) => tone(ac, r, t + i * 0.09, { f0: f, f1: f, type: 'square', g: 0.07, att: 0.005, dec: 0.16, glide: 0.05 }))
-  for (const f of notes) tone(ac, lowpass(ac, r, 2600), t + 0.38, { f0: f, f1: f, type: 'triangle', g: 0.06, att: 0.02, dec: 1.3, glide: 0.1 })
-  for (let i = 0; i < 6; i++) tone(ac, r, t + 0.42 + i * 0.07, { f0: 1568 + i * 220, f1: 1568 + i * 220, g: 0.025, att: 0.003, dec: 0.12, glide: 0.05 })
-  tone(ac, lowpass(ac, r, 200), t + 0.38, { f0: 65, f1: 40, g: 0.35, att: 0.01, dec: 0.4, glide: 0.3 })
+  fanfareNotes(ac)
   quietUntil = performance.now() + 1800
 }
 
@@ -642,52 +478,10 @@ function heartImages() {
   return heartImgs
 }
 
-/**
- * The drop of blood that falls onto the heart when a frame is bought or a gift
- * opened: pixel art in the heart's own colours, one pixel per DROP_PX of a cell.
- */
-const DROP_ART = [
-  '.....o.....',
-  '....o3o....',
-  '....o3o....',
-  '...o233o...',
-  '...o234o...',
-  '..o12343o..',
-  '..o12334o..',
-  '.o1223343o.',
-  '.o1223334o.',
-  'o1122333w3o',
-  'o1122333w4o',
-  'o112233w44o',
-  'o112234443o',
-  '.o1223333o.',
-  '..ooooooo..',
-]
-const DROP_COLORS: Readonly<Record<string, string>> = { ...HEART_COLORS, w: '#FFEEEE' }
-const DROP_PX = 0.6
 /** Where the drop lands: on the heart's upper body, a little above its middle. */
 const IMPACT = { x: HEART.cx, y: HEART.y + 14 }
 /** Bits of the drop thrown up on impact: (sideways, upwards) speeds. */
 const SPLASH = [[-1.4, 1.6], [-0.7, 2.2], [0.6, 2.0], [1.3, 1.5], [0, 2.6]] as const
-let dropImg: HTMLCanvasElement | null = null
-function dropImage() {
-  if (dropImg) return dropImg
-  const c = document.createElement('canvas')
-  c.width = DROP_ART[0]!.length
-  c.height = DROP_ART.length
-  const g = c.getContext('2d')!
-  DROP_ART.forEach((row, j) => {
-    for (let i = 0; i < row.length; i++) {
-      const col = DROP_COLORS[row[i]!]
-      if (!col) continue
-      g.fillStyle = col
-      g.fillRect(i, j, 1, 1)
-    }
-  })
-  dropImg = c
-  return c
-}
-
 /**
  * A frame just bought or a gift just opened: a glowing drop falls onto the
  * heart, then an impulse of light runs through the heart from where it landed.
@@ -1726,36 +1520,6 @@ const SETTLE_MS = 400
 /** From the widest view (the whole way) in to the frame. */
 const ZOOM_IN_MS = 2200
 const BUY_ZOOM_IN_MS = 1550
-/** The first part of the way the view stays close on the drop. */
-const CLOSE_SHARE = 0.2
-const smooth = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t) }
-/** Cell size at share p of the way: from the heart in close, held, then out to the widest. */
-function wayScale(p: number, sHeart: number, sClose: number, sPeak: number) {
-  if (p < CLOSE_SHARE) return Math.exp(Math.log(sHeart) + (Math.log(sClose) - Math.log(sHeart)) * smooth(p / (CLOSE_SHARE * 0.45)))
-  return Math.exp(Math.log(sClose) + (Math.log(sPeak) - Math.log(sClose)) * smooth((p - CLOSE_SHARE) / (1 - CLOSE_SHARE)))
-}
-/** Share of the way covered at time share u of the travel (from the flight's pace table). */
-function wayAt(f: { pace: Float64Array }, u: number) {
-  const P = f.pace, N = P.length - 1
-  u = clamp(u, 0, 1)
-  let lo = 0, hi = N
-  while (hi - lo > 1) {
-    const m = (lo + hi) >> 1
-    if (P[m]! < u) lo = m
-    else hi = m
-  }
-  const span = P[hi]! - P[lo]!
-  return (lo + (span > 0 ? (u - P[lo]!) / span : 0)) / N
-}
-/** Speeds up gently, keeps an even pace for most of the way, slows gently: never a sudden rush. */
-function cruise(t: number, edge = 0.18) {
-  t = clamp(t, 0, 1)
-  const v = 1 / (1 - edge) // the even pace that covers the way in time
-  if (t < edge) return (v / (2 * edge)) * t * t
-  if (t > 1 - edge) return 1 - (v / (2 * edge)) * (1 - t) ** 2
-  return v * (t - edge / 2)
-}
-
 function flyTo(target: { id?: number | null; x: number; y: number; size: number }, finale: Finale = 'select'): Promise<boolean> {
   skipFlight(false)
   arrival = null
@@ -1882,18 +1646,11 @@ const syncLive = () => !!flight?.sync?.live && !flight.sync.doneAt
 
 function ceremonyThump(k = 1) {
   const ac = ceremonyCtx()
-  if (!ac) return
-  const t = ac.currentTime + 0.01
-  const f = lowpass(ac, ac.destination, 260)
-  tone(ac, f, t, { f0: 62, f1: 40, g: 0.5 * k, att: 0.012, dec: 0.16, glide: 0.12 })
-  noise(ac, f, t, { g: 0.18 * k, dec: 0.09, f0: 180, f1: 60 })
-  tone(ac, f, t + 0.24, { f0: 70, f1: 48, g: 0.3 * k, att: 0.01, dec: 0.12, glide: 0.1 })
+  if (ac) ceremonyBeat(ac, k)
 }
 function syncChime(i: number) {
   const ac = ceremonyCtx()
-  if (!ac) return
-  const fr = [523.25, 659.25, 783.99][i] ?? 1046.5
-  tone(ac, ac.destination, ac.currentTime + 0.01, { f0: fr, f1: fr, type: 'square', g: 0.05, att: 0.004, dec: 0.22, glide: 0.05 })
+  if (ac) chime(ac, i)
 }
 
 /** A tap on the little heart (or Space / Enter) while the game is on: it wakes a bit, blood goes back. */
@@ -2008,25 +1765,7 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
   syncCell = sy.doneAt ? null : { x: fcx, y: fcy, r: cs / 2 + (width < 720 ? 16 : 10) }
   ctx.save()
   if (!sy.doneAt) {
-    const wake = Math.max(0, 1 - (now - sy.cellBeat) / 400)
-    ctx.fillStyle = 'rgba(40, 24, 30, 0.95)'
-    ctx.fillRect(fcx - cs / 2, fcy - cs / 2, cs, cs)
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)'
-    ctx.lineWidth = 2
-    ctx.strokeRect(fcx - cs / 2, fcy - cs / 2, cs, cs)
-    const life = sy.hits / 3
-    const col = `rgb(${Math.round(110 + 120 * life)}, ${Math.round(100 - 50 * life)}, ${Math.round(108 - 50 * life)})`
-    const px = (cs * 0.07) * (1 + 0.25 * wake)
-    const ox = fcx
-    ctx.fillStyle = col
-    SYNC_HEART.forEach((row, j) => {
-      for (let i = 0; i < row.length; i++) if (row[i] === '#') ctx.fillRect(Math.round(ox + (i - 5.5) * px), Math.round(fcy + (j - 5) * px), Math.ceil(px), Math.ceil(px))
-    })
-    for (let i = 0; i < 3; i++) {
-      ctx.fillStyle = i < sy.hits ? '#FF5A6E' : 'rgba(255, 255, 255, 0.22)'
-      const d = cs >= 72 ? 11 : 7
-      ctx.fillRect(Math.round(fcx - d * 2.1 + i * d * 1.5), Math.round(fcy + cs / 2 + 8), d, d)
-    }
+    drawSleepingHeart(ctx, fcx, fcy, cs, sy.hits, Math.max(0, 1 - (now - sy.cellBeat) / 400))
   } else {
     const k = (now - sy.doneAt) / 500
     if (k < 1) {
@@ -2045,51 +1784,13 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
     const k = (now - sy.doneAt - 450) / (SYNC_HOLD_MS - 200)
     const num = f.id !== null ? props.frames.find((x) => x.id === f.id)?.number ?? null : null
     if (k > 0 && k < 1 && num !== null) {
-      const a = k < 0.1 ? k / 0.1 : k > 0.85 ? (1 - k) / 0.15 : 1
-      ctx.globalAlpha = a
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'alphabetic'
-      const title = `Heartbeat #${num.toLocaleString('en-US')}`
-      const line = 'You are part of the heart now'
-      // A dark plate behind the words, so the flash and the wall never wash them out.
-      ctx.font = PIXEL_FONT.replace('14px', `${narrow ? 28 : 40}px`)
-      const pw = Math.min(width - 16, Math.max(ctx.measureText(title).width, narrow ? 300 : 340) + 48)
-      // Solid (owner: not see-through), like a widget card: --paper with a --line rim.
-      const ph = narrow ? 76 : 92, py = height * 0.2 - (narrow ? 40 : 52)
-      // Pixel-stepped corners (owner: a strong pixel rounding): a staircase, not an arc.
-      pixelPlate(ctx, Math.round(width / 2 - pw / 2), Math.round(py), Math.round(pw), ph, narrow ? 3 : 4)
-      ctx.fillStyle = '#1A1014'
-      ctx.fill()
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)'
-      ctx.lineWidth = 2
-      ctx.stroke()
-      ctx.fillStyle = '#FFE9A8'
-      ctx.fillText(title, width / 2, height * 0.2)
-      ctx.fillStyle = '#F3E9EA'
-      ctx.font = `500 ${narrow ? 13 : 16}px Inter, system-ui, sans-serif`
-      ctx.fillText(line, width / 2, height * 0.2 + 28)
+      ctx.globalAlpha = k < 0.1 ? k / 0.1 : k > 0.85 ? (1 - k) / 0.15 : 1
+      drawCongrats(ctx, width / 2, height * 0.2, width - 16, narrow, num)
       ctx.globalAlpha = 1
     }
   }
   ctx.restore()
 }
-/** Corner staircase of the pixel plate, in pixel units: how far each row from the edge is inset. */
-const PLATE_CORNER = [5, 3, 2, 1, 1]
-
-/** Path of a rectangle whose corners are a pixel staircase (PLATE_CORNER) of `u` px pixels. */
-function pixelPlate(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, u: number) {
-  const steps = PLATE_CORNER.length
-  const inset = (j: number) => PLATE_CORNER[j]! * u
-  c.beginPath()
-  c.moveTo(x + inset(0), y)
-  for (let j = 0; j < steps; j++) { const d = inset(j); c.lineTo(x + w - d, y + j * u); c.lineTo(x + w - d, y + (j + 1) * u) }
-  for (let j = steps - 1; j >= 0; j--) { const d = inset(j); c.lineTo(x + w - d, y + h - (j + 1) * u); c.lineTo(x + w - d, y + h - j * u) }
-  for (let j = 0; j < steps; j++) { const d = inset(j); c.lineTo(x + d, y + h - j * u); c.lineTo(x + d, y + h - (j + 1) * u) }
-  for (let j = steps - 1; j >= 0; j--) { const d = inset(j); c.lineTo(x + d, y + (j + 1) * u); c.lineTo(x + d, y + j * u) }
-  c.closePath()
-}
-const SYNC_HEART = ['..##...##..', '.####.####.', '###########', '###########', '###########', '.#########.', '..#######..', '...#####...', '....###....', '.....#.....']
-
 /** The visitor's own frame has arrived: the celebration from its center, and the fanfare. */
 function celebrate(f: { x: number; y: number; size: number }, now: number) {
   fanfare()
