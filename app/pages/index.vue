@@ -271,6 +271,13 @@ function toggleEffects() {
   effects.value = !effects.value
   try { localStorage.setItem(EFFECTS_KEY, effects.value ? '1' : '0') } catch { /* private mode */ }
 }
+// The heart's sound (a tap or a hold on it): off until the visitor turns it on.
+const SOUND_KEY = 'rm.wall.sound'
+const sound = ref(false)
+function toggleSound() {
+  sound.value = !sound.value
+  try { localStorage.setItem(SOUND_KEY, sound.value ? '1' : '0') } catch { /* private mode */ }
+}
 watch(effects, (on) => {
   if (import.meta.client) document.documentElement.classList.toggle('rm-calm', !on)
 })
@@ -281,6 +288,7 @@ onBeforeUnmount(() => {
 onMounted(() => {
   try { showZones.value = localStorage.getItem(ZONES_KEY) === '1' } catch { /* private mode */ }
   try { effects.value = localStorage.getItem(EFFECTS_KEY) !== '0' } catch { /* private mode */ }
+  try { sound.value = localStorage.getItem(SOUND_KEY) === '1' } catch { /* private mode */ }
   document.documentElement.classList.toggle('rm-calm', !effects.value)
   mine.value = readMine()
   loadMine()
@@ -289,6 +297,13 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   load()
 })
+
+/** A row of the Live tab: the same flight from the heart as the toast and search. */
+function pickLive(f: WallFrame) {
+  panel.value = null
+  if (isHeart(f.x, f.y, f.size)) show(f)
+  else void fly(byId(f.id) ?? f)
+}
 
 function show(f: WallFrame) {
   if (isHeart(f.x, f.y, f.size)) wall.value?.centerOnHeart()
@@ -472,6 +487,7 @@ async function onReport(frame: WallFrame) {
           :selected-id="selected?.id ?? null"
           :show-zones="showZones"
           :effects="effects"
+          :sound="sound"
           :closed="closed"
           :mine="mine"
           :celebrate="celebrate"
@@ -534,11 +550,11 @@ async function onReport(frame: WallFrame) {
         </button>
         <button type="button" class="icon-btn" aria-label="Countries" title="Countries" :aria-pressed="panel === 'countries'" @click="togglePanel('countries')"><UiIcon icon="globe" /></button>
         <button type="button" class="icon-btn" aria-label="Communities" title="Communities" :aria-pressed="panel === 'communities'" @click="togglePanel('communities')"><UiIcon icon="people" /></button>
-        <button type="button" class="icon-btn" aria-label="Prices" title="Prices" :aria-pressed="panel === 'prices'" @click="togglePanel('prices')"><UiIcon icon="stats" /></button>
+        <button type="button" class="icon-btn" aria-label="Prices" title="Prices" :aria-pressed="panel === 'prices'" @click="togglePanel('prices')"><UiIcon icon="prices" /></button>
       </nav>
 
       <WallPanel v-model:tab="panel" :mobile="mobile" class="panel-host">
-        <template #live><RecentFeed embedded @pick="show($event); panel = null" @arrived="onArrived" @latest="onLatest" /></template>
+        <template #live><RecentFeed embedded @pick="pickLive" @arrived="onArrived" @latest="onLatest" /></template>
         <template #countries><WallCountries embedded only="countries" :active="countryFilter" @filter="applyCountry" /></template>
         <template #communities><WallCommunities :active="litCommunity" @pick="flyToCommunity" /></template>
         <template #prices><WallStats @highlight="highlightZone = $event" @fit="fitZone" /></template>
@@ -549,8 +565,10 @@ async function onReport(frame: WallFrame) {
         :mobile="mobile"
         :zones="showZones"
         :effects="effects"
+        :sound="sound"
         @zones="toggleZones"
         @effects="toggleEffects"
+        @sound="toggleSound"
       />
 
       <Transition name="toast">
@@ -563,7 +581,7 @@ async function onReport(frame: WallFrame) {
           <UiIcon icon="feed" /><span v-if="liveUnseen" class="icon-btn__dot" aria-hidden="true" />
         </button>
         <button type="button" class="icon-btn" aria-label="Countries and communities" :aria-pressed="panel === 'countries' || panel === 'communities'" @click="togglePanel('countries')"><UiIcon icon="globe" /></button>
-        <button type="button" class="icon-btn" aria-label="Prices" :aria-pressed="panel === 'prices'" @click="togglePanel('prices')"><UiIcon icon="stats" /></button>
+        <button type="button" class="icon-btn" aria-label="Prices" :aria-pressed="panel === 'prices'" @click="togglePanel('prices')"><UiIcon icon="prices" /></button>
         <NuxtLink :to="{ path: '/immortalize', query: { gift: '1' } }" class="icon-btn dock__gift" aria-label="Gift a spot"><UiIcon icon="gift" /></NuxtLink>
         <NuxtLink to="/immortalize" class="btn dock__cta">Immortalize</NuxtLink>
       </nav>

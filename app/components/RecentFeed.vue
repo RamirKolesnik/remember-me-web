@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { fromApi, type ApiFrame, type WallFrame } from '~/composables/useWall'
 import { newcomers, newestNumber, timeAgo } from '~/shared/recent'
+import { isHeart, zoneOfFrame } from '~/shared/wall'
+import { tierOf } from '~/shared/tiers'
+import { heartbeatLabel, purchasesLastHour } from '~/shared/heartbeat'
 
 // embedded: inside a phone sheet, which does the folding; no header of its own.
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
@@ -27,6 +30,18 @@ let busy = false
 let mobile = false
 
 const fmt = (n: number) => n.toLocaleString('en-US')
+/** The heart's pace over the last hour ("6 bpm · …"), at the top of the Live tab. */
+const pulse = computed(() => {
+  const [rate = '', ...rest] = heartbeatLabel(purchasesLastHour(wallFrames.value, now.value)).split(' · ')
+  return { rate, note: rest.join(' · ') }
+})
+
+/** Where the frame is, as plain text in the zone's colour (no tag chips in the feed). */
+function placeOf(f: WallFrame): { name: string; color: string } {
+  if (isHeart(f.x, f.y, f.size)) return { name: 'Heart', color: 'var(--heart)' }
+  const t = tierOf(zoneOfFrame(f.x, f.y, f.size).id)
+  return { name: t.name, color: t.accent }
+}
 
 /** Takes a fresh list of the newest frames: marks newcomers, puts them on the wall. */
 function take(list: WallFrame[]) {
@@ -155,6 +170,11 @@ const stack = computed(() => items.value.slice(0, 3))
     </button>
 
     <div v-show="!collapsed" id="feed-list" class="feed__body">
+      <p v-if="embedded" class="feed__now">
+        <UiIcon icon="heart" :size="24" class="feed__beat" :class="{ 'feed__beat--on': !isDemo }" />
+        <span class="feed__bpm">{{ pulse.rate }}</span>
+        <span v-if="pulse.note" class="feed__bpm-note">{{ pulse.note }}</span>
+      </p>
       <p v-if="!items.length" class="feed__empty">
         Nobody yet. <NuxtLink to="/immortalize">Be the first.</NuxtLink>
       </p>
@@ -167,10 +187,13 @@ const stack = computed(() => items.value.slice(0, 3))
               <template v-else>{{ f.initials }}</template>
             </span>
             <span class="feed__who">
-              <span class="feed__name">{{ f.name }}</span>
+              <span class="feed__name">
+                <span v-if="f.country" class="fi feed__flag" :class="`fi-${f.country.toLowerCase()}`" aria-hidden="true" />
+                <span class="feed__nm">{{ f.name }}</span>
+              </span>
               <span class="feed__meta">
-                <template v-if="f.number">#{{ fmt(f.number) }}</template>
-                <FrameTags :frame="f" compact />
+                <span v-if="f.number" class="feed__num num" :style="{ color: placeOf(f).color }">#{{ fmt(f.number) }}</span>
+                <span class="feed__zone">{{ placeOf(f).name }}</span>
               </span>
             </span>
             <time
@@ -204,6 +227,8 @@ const stack = computed(() => items.value.slice(0, 3))
   width: 100%;
   background: transparent;
   border: 0;
+  clip-path: none;
+  --ring: transparent;
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -231,7 +256,7 @@ const stack = computed(() => items.value.slice(0, 3))
   height: 22px;
   margin-left: -6px;
   border: 2px solid var(--paper);
-  border-radius: 0; clip-path: var(--px-soft);
+  border-radius: 0; clip-path: var(--px-small);
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -278,7 +303,7 @@ const stack = computed(() => items.value.slice(0, 3))
   width: 36px;
   height: 36px;
   flex-shrink: 0;
-  border-radius: 0; clip-path: var(--px-soft);
+  border-radius: 0; clip-path: var(--px-small); /* the faintest pixel corner: one 2-px step */
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -289,8 +314,22 @@ const stack = computed(() => items.value.slice(0, 3))
 }
 .feed__avatar img { width: 100%; height: 100%; object-fit: cover; }
 .feed__who { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.feed__name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.feed__meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; min-width: 0; overflow: hidden; }
+.feed__name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }
+.feed__nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed__flag { width: 16px; height: 12px; flex: none; line-height: 1; border-radius: 0; background-size: cover; }
+.feed__meta { display: flex; align-items: baseline; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; min-width: 0; overflow: hidden; }
+.feed__num { font-size: 15px; line-height: 1; } /* Doto, like "Heartbeat #N" on the card */
+.feed__zone { overflow: hidden; text-overflow: ellipsis; }
+.feed__now {
+  display: flex; align-items: center; gap: 8px; margin: 0 6px 4px; padding: 10px 4px;
+  color: var(--accent-ink);
+  border-bottom: 2px solid var(--line); /* divider between the heart's pace and the rows */
+}
+.feed__bpm { flex: none; font-family: var(--font-pixel); font-weight: 800; font-size: 18px; line-height: 1; letter-spacing: 0.02em; white-space: nowrap; }
+.feed__bpm-note { min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed__beat { color: var(--heart); flex: none; }
+.feed__beat--on { animation: beat 1.2s ease-in-out infinite; }
+@keyframes beat { 0%, 60%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1.05); } 45% { transform: scale(1.2); } }
 .feed__time { align-self: flex-start; padding-top: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .feed-enter-active { transition: opacity 0.4s, transform 0.4s; }
@@ -309,7 +348,7 @@ const stack = computed(() => items.value.slice(0, 3))
   100% { box-shadow: 0 0 0 0 rgba(229, 69, 58, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .feed__live--on, .feed__item--fresh { animation: none; }
+  .feed__live--on, .feed__item--fresh, .feed__beat--on { animation: none; }
   .feed__item--fresh { background: var(--accent-soft); }
   .feed-enter-active, .feed-leave-active, .feed-move { transition: none; }
 }

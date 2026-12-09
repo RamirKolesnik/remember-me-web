@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// One settings button (zones, effects) by the screen edge. Zoom is the wheel,
+// The heart's sound (a speaker) and one settings button (zones, effects) by the screen edge. Zoom is the wheel,
 // pinch or keyboard; the way back to the heart is the logo (09.12.2026: the
 // zoom, heart and minimap buttons were removed).
-const props = defineProps<{ mobile: boolean; zones: boolean; effects: boolean }>()
-const emit = defineEmits<{ zones: []; effects: [] }>()
+const props = defineProps<{ mobile: boolean; zones: boolean; effects: boolean; sound: boolean }>()
+const emit = defineEmits<{ zones: []; effects: []; sound: [] }>()
 
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
@@ -32,6 +32,14 @@ function flip(id: 'zones' | 'effects') {
 <template>
   <div ref="root" class="ctl">
     <div class="surface toolbar toolbar--col">
+      <button
+        type="button"
+        class="icon-btn"
+        :aria-pressed="sound"
+        :aria-label="sound ? 'Mute the heart' : 'Hear the heart'"
+        :title="sound ? 'Mute the heart' : 'Hear the heart beat'"
+        @click="emit('sound')"
+      ><UiIcon :icon="sound ? 'sound-on' : 'sound-off'" /></button>
       <button
         type="button"
         class="icon-btn"
@@ -104,9 +112,8 @@ function flip(id: 'zones' | 'effects') {
   background: #fff;
   transition: transform var(--dur);
 }
-.ctl__row[aria-checked='true'] .ctl__track { background: var(--accent); }
-.ctl__row--zones[aria-checked='true'] .ctl__track { background: linear-gradient(90deg, #6F7CFF, #FF5A4E, #FF4D8D); }
-.ctl__row--effects[aria-checked='true'] .ctl__track { background: linear-gradient(90deg, #E5453A, #FFB36B); }
+/* Both switches share one gradient in the colours of an active widget button. */
+.ctl__row[aria-checked='true'] .ctl__track { background: linear-gradient(90deg, var(--accent), var(--accent-ink)); }
 .ctl__row[aria-checked='true'] .ctl__thumb { transform: translateX(14px); }
 @media (prefers-reduced-motion: reduce) {
   .ctl__track, .ctl__thumb { transition: none; }

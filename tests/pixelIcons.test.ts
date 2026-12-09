@@ -1,11 +1,20 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { PIXEL_ICONS, pixelPath, pixelSize } from '../app/shared/pixelIcons.ts'
+import { PIXEL_ICONS, SMALL_ICONS, pixelPath, pixelSize } from '../app/shared/pixelIcons.ts'
 
-test('every icon is a 12×12 bitmap of # and .', () => {
-  for (const [name, rows] of Object.entries(PIXEL_ICONS)) {
-    assert.equal(rows.length, 12, name)
-    for (const row of rows) assert.match(row, /^[#.]{12}$/, name)
+test('every icon is a Pixelarticons path on the 24×24 grid', () => {
+  for (const [name, d] of Object.entries(PIXEL_ICONS)) {
+    assert.match(d, /^M[\d\sMmHhVvZz.,-]+$/, name)
+    // Every absolute coordinate stays inside the grid.
+    for (const n of d.match(/-?\d+(\.\d+)?/g) ?? []) assert.ok(Math.abs(Number(n)) <= 24, `${name}: ${n}`)
+  }
+})
+
+test('small icons are 12×12 bitmaps of # and ., each for a known icon', () => {
+  for (const [name, rows] of Object.entries(SMALL_ICONS)) {
+    assert.ok(name in PIXEL_ICONS, name)
+    assert.equal(rows!.length, 12, name)
+    for (const row of rows!) assert.match(row, /^[#.]{12}$/, name)
   }
 })
 
