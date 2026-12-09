@@ -1799,8 +1799,12 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
   // A purchase follows the drop close all the way (then the game shows the whole way).
   const sPeak = fall ? sClose : Math.min(sClose, clamp(Math.min((width * 0.45) / hx, (height * 0.42) / hy), MIN_CELL_PX, MAX_CELL_PX))
   // The game's view: heart and frame both in sight, room left below for the monitor.
-  const syncS = clamp(Math.min((width * 0.8) / (bx1 - bx0 + 8), (height * 0.55) / (by1 - by0 + 8)), MIN_CELL_PX, MAX_CELL_PX)
-  const syncView = { x: (bx0 + bx1) / 2, y: (by0 + by1) / 2 + (SYNC_MON_PX * 0.6) / syncS, s: syncS }
+  // Fit between the header (~70 px) and the monitor (with the dock below it on phones).
+  const topPx = 76, bottomPx = SYNC_MON_PX + (width < 720 ? 104 : 28) + 20
+  const availH = Math.max(120, height - topPx - bottomPx)
+  const syncS = clamp(Math.min((width * 0.78) / (bx1 - bx0 + 8), (availH * 0.92) / (by1 - by0 + 8)), MIN_CELL_PX, MAX_CELL_PX)
+  const areaMidY = topPx + availH / 2
+  const syncView = { x: (bx0 + bx1) / 2, y: (by0 + by1) / 2 - (areaMidY - height / 2) / syncS, s: syncS }
   const mid = { x: tx, y: ty }
   const zoomToFrame = route.length
     ? smoothZoom({ x: tx, y: ty, w: width / sPeak }, { x: tx, y: ty, w: width / sEnd })
