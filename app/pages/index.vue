@@ -274,8 +274,12 @@ function toggleEffects() {
 // The heart's sound (a tap or a hold on it): off until the visitor turns it on.
 const SOUND_KEY = 'rm.wall.sound'
 const sound = ref(false)
+// The visitor turned the heart off on purpose ('0' saved): then the sounds of
+// their own purchase (the drop, the fanfare) stay silent too. Never asked: they play.
+const soundMuted = ref(false)
 function toggleSound() {
   sound.value = !sound.value
+  soundMuted.value = !sound.value
   try { localStorage.setItem(SOUND_KEY, sound.value ? '1' : '0') } catch { /* private mode */ }
 }
 watch(effects, (on) => {
@@ -288,7 +292,11 @@ onBeforeUnmount(() => {
 onMounted(() => {
   try { showZones.value = localStorage.getItem(ZONES_KEY) === '1' } catch { /* private mode */ }
   try { effects.value = localStorage.getItem(EFFECTS_KEY) !== '0' } catch { /* private mode */ }
-  try { sound.value = localStorage.getItem(SOUND_KEY) === '1' } catch { /* private mode */ }
+  try {
+    const saved = localStorage.getItem(SOUND_KEY)
+    sound.value = saved === '1'
+    soundMuted.value = saved === '0'
+  } catch { /* private mode */ }
   document.documentElement.classList.toggle('rm-calm', !effects.value)
   mine.value = readMine()
   loadMine()
@@ -488,6 +496,7 @@ async function onReport(frame: WallFrame) {
           :show-zones="showZones"
           :effects="effects"
           :sound="sound"
+          :ceremony-sound="sound || !soundMuted"
           :closed="closed"
           :mine="mine"
           :celebrate="celebrate"
