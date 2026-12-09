@@ -47,6 +47,8 @@ const props = withDefaults(defineProps<{
   effects?: boolean
   /** A soft heartbeat sound when the heart is tapped or held (off by default; the settings menu turns it on). */
   sound?: boolean
+  /** The sounds of the visitor's own purchase (the drop, the celebration): on unless they muted the heart. */
+  ceremonySound?: boolean
   /** Open on the heart, zoomed so all of it fits on screen (the wall's front page). */
   fitHeart?: boolean
   /**
@@ -56,7 +58,7 @@ const props = withDefaults(defineProps<{
   communities?: CommunityShape[]
   /** The community lit on the wall (a member's card or its plate is open): its whole edge glows. */
   communityId?: number | null
-}>(), { communities: () => [], communityId: null, fitHeart: false, effects: true, sound: false, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, initialCellPx: 32, showZones: false, closed: () => [] })
+}>(), { communities: () => [], communityId: null, fitHeart: false, effects: true, sound: false, ceremonySound: true, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, initialCellPx: 32, showZones: false, closed: () => [] })
 
 const emit = defineEmits<{
   select: [frame: WallFrame | null]
@@ -253,14 +255,16 @@ function endHold() {
   if (holdTimer) clearTimeout(holdTimer)
   holdTimer = null
 }
-const heartWaves: { at: number; speed: number; max: number; a: number; w: number; rgb: string }[] = []
+/** Waves across the wall: from the heart, or (x, y in cells) from a frame just bought. */
+const heartWaves: { at: number; speed: number; max: number; a: number; w: number; rgb: string; x?: number; y?: number }[] = []
 /** Blood sent down the vessels: one per beat while the visitor is on the heart. */
 const bloods: { at: number; speed: number; power: number }[] = []
 /** The explosion: shake, flash, heart pump (ms timestamps). */
 let boom: { at: number } | null = null
 const BOOM_MS = 1400
 /** Pixel drops thrown out by the explosion, in cells from the heart's center. */
-const drops: { at: number; vx: number; vy: number; life: number; size: number; color: string }[] = []
+/** Pixel drops: the explosion's blood from the heart, or the celebration's confetti from a frame (ox, oy in cells; g: fall, cells/s²). */
+const drops: { at: number; vx: number; vy: number; life: number; size: number; color: string; ox?: number; oy?: number; g?: number }[] = []
 /** How stirred the heart is (0..1), eased so the glow fades in and out. */
 let stirLevel = 0
 let lastDrawAt = 0
@@ -412,6 +416,91 @@ function boomSound() {
   tone(ac, r, t, { f0: 440, f1: 40, type: 'square', g: 0.12, att: 0.003, dec: 0.7, glide: 0.6 })
   noise(ac, lowpass(ac, r, 1800), t, { g: 0.3, dec: 0.9, f0: 4000, f1: 200 })
   tone(ac, lowpass(ac, r, 200), t, { f0: 60, f1: 35, g: 0.5, att: 0.01, dec: 0.4, glide: 0.3 })
+}
+
+/** Blood, tail to head: [share of the drop's length behind the head, colour, alpha]. */
+const BLOOD: [number, string, number][] = [
+  [1, '90, 10, 22', 0.55],
+  [0.75, '130, 14, 30', 0.7],
+  [0.5, '175, 20, 38', 0.85],
+  [0.28, '215, 36, 48', 0.95],
+  [0.12, '245, 62, 62', 1],
+]
+
+/**
+ * The visitor's own frame is born (a purchase) or unwrapped (a gift): joy.
+ * A golden flash from the frame, confetti bursting out of it and drifting
+ * down, three golden waves across the wall lighting every frame they pass,
+ * the heart's big beat with blood surging down every vessel, and a fanfare.
+ */
+let joy: { at: number; x: number; y: number } | null = null
+const JOY_MS = 1600
+function celebrateAt(x: number, y: number, at: number) {
+  joy = { at, x, y }
+  lastBeat = at
+  bloods.push({ at, speed: 700 / s, power: 2.2 }, { at: at + 220, speed: 560 / s, power: 1.6 })
+  const waves = [
+    { d: 0, speed: 900, w: 14, a: 0.8, rgb: '255, 214, 120' },
+    { d: 260, speed: 760, w: 10, a: 0.65, rgb: '255, 240, 200' },
+    { d: 560, speed: 620, w: 8, a: 0.5, rgb: '255, 190, 90' },
+  ]
+  for (const w of waves) heartWaves.push({ at: at + w.d, speed: w.speed, max: 3000, a: w.a, w: w.w, rgb: w.rgb, x, y })
+  const palette = ['#FFD27A', '#FFE9A8', '#FFFFFF', '#FF6B6B', '#CF312A', '#4D8BFF', '#3FBF7A', '#FFB347']
+  for (let i = 0; i < 240; i++) {
+    const a = -Math.PI / 2 + (Math.random() * 2 - 1) * Math.PI * 0.95
+    const sp = (220 + Math.random() * 900) / s
+    drops.push({
+      at: at + Math.random() * 180,
+      ox: x, oy: y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      g: 260 / s,
+      life: 1600 + Math.random() * 1600,
+      size: 3 + Math.floor(Math.random() * 3) * 2,
+      color: palette[i % palette.length]!,
+    })
+  }
+}
+/** Ceremony sounds play when the heart's sound is on, or simply not muted by the visitor. */
+function ceremonyCtx(): AudioContext | null {
+  if (!props.ceremonySound || !import.meta.client || document.hidden) return null
+  try {
+    audio ??= new AudioContext()
+    if (audio.state === 'suspended') void audio.resume()
+    return audio
+  } catch {
+    return null
+  }
+}
+/** A drop of blood landing on the heart: a small wet "plip", then the heart answers (lub-dub). */
+function dropSound() {
+  const ac = ceremonyCtx()
+  if (!ac) return
+  const t = ac.currentTime + 0.01
+  const r = reverb(ac, ac.destination, 0.9, 0.18)
+  tone(ac, r, t, { f0: 1100, f1: 320, g: 0.16, att: 0.004, dec: 0.12, glide: 0.08 })
+  tone(ac, lowpass(ac, r, 260), t, { f0: 90, f1: 50, g: 0.3, att: 0.006, dec: 0.15, glide: 0.1 })
+  // The heart's beat right after, in the chosen stethoscope voice.
+  const f = lowpass(ac, ac.destination, 260)
+  const b = t + 0.18
+  tone(ac, f, b, { f0: 62, f1: 40, g: 0.55, att: 0.012, dec: 0.16, glide: 0.12 })
+  noise(ac, f, b, { g: 0.2, dec: 0.09, f0: 180, f1: 60 })
+  tone(ac, f, b + 0.24, { f0: 70, f1: 48, g: 0.33, att: 0.01, dec: 0.12, glide: 0.1 })
+  noise(ac, f, b + 0.24, { g: 0.11, dec: 0.07, f0: 220, f1: 80 })
+  lastVoiceAt = performance.now() + 400
+}
+/** The celebration's fanfare: a bright 8-bit arpeggio up to a held chord, with a sparkle. */
+function fanfare() {
+  const ac = ceremonyCtx()
+  if (!ac) return
+  const t = ac.currentTime + 0.02
+  const r = reverb(ac, ac.destination, 1.6, 0.25)
+  const notes = [523.25, 659.25, 783.99, 1046.5] // C E G C
+  notes.forEach((f, i) => tone(ac, r, t + i * 0.09, { f0: f, f1: f, type: 'square', g: 0.07, att: 0.005, dec: 0.16, glide: 0.05 }))
+  for (const f of notes) tone(ac, lowpass(ac, r, 2600), t + 0.38, { f0: f, f1: f, type: 'triangle', g: 0.06, att: 0.02, dec: 1.3, glide: 0.1 })
+  for (let i = 0; i < 6; i++) tone(ac, r, t + 0.42 + i * 0.07, { f0: 1568 + i * 220, f1: 1568 + i * 220, g: 0.025, att: 0.003, dec: 0.12, glide: 0.05 })
+  tone(ac, lowpass(ac, r, 200), t + 0.38, { f0: 65, f1: 40, g: 0.35, att: 0.01, dec: 0.4, glide: 0.3 })
+  quietUntil = performance.now() + 1800
 }
 
 /** Let go after the easter egg: flash, shake, shock waves, a burst of drops and blood. */
@@ -1040,7 +1129,7 @@ function draw() {
         heartWaves.splice(i, 1)
         continue
       }
-      rings.push({ x: hcx, y: hcy, r, a: hw.a * (1 - r / hw.max) ** 1.5, rgb: hw.rgb, w: hw.w })
+      rings.push({ x: hw.x === undefined ? hcx : sx(hw.x), y: hw.y === undefined ? hcy : sy(hw.y), r, a: hw.a * (1 - r / hw.max) ** 1.5, rgb: hw.rgb, w: hw.w })
     }
     for (let i = pulses.length - 1; i >= 0; i--) {
       const p = pulses[i]!
@@ -1125,13 +1214,6 @@ function draw() {
     const farCorner = Math.max(Math.hypot(hcx, hcy), Math.hypot(width - hcx, hcy), Math.hypot(hcx, height - hcy), Math.hypot(width - hcx, height - hcy))
     ctx.lineCap = 'butt'
     // Tail to head: [share of the drop's length behind the head, colour, alpha].
-    const BLOOD: [number, string, number][] = [
-      [1, '90, 10, 22', 0.55],
-      [0.75, '130, 14, 30', 0.7],
-      [0.5, '175, 20, 38', 0.85],
-      [0.28, '215, 36, 48', 0.95],
-      [0.12, '245, 62, 62', 1],
-    ]
     for (let i = bloods.length - 1; i >= 0; i--) {
       const bl = bloods[i]!
       const d = ((now - bl.at) / 1000) * bl.speed // cells along the path
@@ -1401,8 +1483,8 @@ function draw() {
   drawFall(ctx, now, sx, sy)
   // No labels round the heart (09.12.2026): its price is in Prices, its pace (bpm) in Live.
 
-  // A frame this visitor just bought: a gold rim and its number for a few
-  // seconds. Their frames carry no lasting mark: "My" in the filter bar finds them.
+  // A frame this visitor just bought: a gold rim for a few seconds (no label:
+  // owner, 09.12.2026). Their frames carry no lasting mark: "My" in the filter bar finds them.
   // While a filter is on, its yellow rims are the only ones.
   if (ceremony && now - ceremony.at > CEREMONY_MS) ceremony = null
   for (const f of props.frames) {
@@ -1434,21 +1516,6 @@ function draw() {
     roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 0)
     ctx.stroke()
     ctx.restore()
-    if (s >= 10 && f.number !== null) {
-      const label = `Heartbeat #${f.number.toLocaleString('en-US')}`
-      ctx.save()
-      ctx.font = PIXEL_FONT
-      const tw = ctx.measureText(label).width + 20
-      const lx = fcx - tw / 2, ly = py - 32
-      ctx.fillStyle = MINE_COLOR
-      roundRectPath(ctx, lx, ly, tw, 24, 12)
-      ctx.fill()
-      ctx.fillStyle = '#3A2606'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(label, fcx, ly + 12.5)
-      ctx.restore()
-    }
   }
 
   // The zone lit from the stats panel: a bright outline over the photos.
@@ -1513,7 +1580,8 @@ function draw() {
       // They slow down as they fly (drag), then fade.
       const k = 1.6
       const dist = (1 - Math.exp(-k * t)) / k
-      const px = sx(HEART.cx + p.vx * dist), py = sy(HEART.cy + p.vy * dist)
+      const fall = p.g ? 0.5 * p.g * t * t : 0
+      const px = sx((p.ox ?? HEART.cx) + p.vx * dist), py = sy((p.oy ?? HEART.cy) + p.vy * dist + fall)
       ctx.globalAlpha = Math.max(0, 1 - (t * 1000) / p.life)
       ctx.fillStyle = p.color
       ctx.fillRect(Math.round(px), Math.round(py), p.size, p.size)
@@ -1529,6 +1597,20 @@ function draw() {
     flash.addColorStop(1, `rgba(120, 10, 25, ${0.35 * (1 - k)})`)
     ctx.fillStyle = flash
     ctx.fillRect(0, 0, width, height)
+  }
+  if (joy) {
+    const k = (now - joy.at) / JOY_MS
+    if (k >= 1) joy = null
+    else if (k >= 0 && !still()) {
+      const jx = sx(joy.x), jy = sy(joy.y)
+      const glow = ctx.createRadialGradient(jx, jy, 0, jx, jy, Math.max(width, height) * 0.8)
+      const a = (1 - k) ** 2
+      glow.addColorStop(0, `rgba(255, 250, 230, ${0.85 * a})`)
+      glow.addColorStop(0.2, `rgba(255, 210, 122, ${0.45 * a})`)
+      glow.addColorStop(1, 'rgba(255, 170, 60, 0)')
+      ctx.fillStyle = glow
+      ctx.fillRect(0, 0, width, height)
+    }
   }
   if (!still() && heartHold && hk > 0.05) {
     const edge = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.35, width / 2, height / 2, Math.max(width, height) * 0.75)
@@ -1547,7 +1629,7 @@ function draw() {
     requestDraw()
   } else if (still()) {
     if ((!calm() && fresh.size) || ceremony || zoneTip) sleepTimer = setTimeout(requestDraw, 1000)
-  } else if (pulses.length || heartWaves.length || bloods.length || drops.length || boom || heartHold || stir > 0 || fresh.size || ceremony || zoneTip || (heartVisible && dt < BEAT_SHOW)) {
+  } else if (pulses.length || heartWaves.length || bloods.length || drops.length || boom || joy || heartHold || stir > 0 || fresh.size || ceremony || zoneTip || (heartVisible && dt < BEAT_SHOW)) {
     requestDraw()
   } else {
     sleepTimer = setTimeout(requestDraw, Math.max(16, lastBeat + pace * 1000 - now))
@@ -1625,17 +1707,20 @@ let arrival: { id: number | null; x: number; y: number; size: number; finale: Fi
 const ARRIVE_MS = 1800
 /**
  * Timing (owner, 09.12.2026: slower, so a visitor sees what happens). A frame
- * just bought or a gift just opened: ~20 s in all — the view settles on the
+ * just bought or a gift just opened: ~14 s in all (20 s before 09.12 evening) — the view settles on the
  * heart, a drop falls onto it, an impulse runs through it, then the blood
  * leaves slowly and the view follows it. Search, Live, a link: 7-9 s (09.12: faster).
  * Any key, click or tap (a drag or a pinch on a phone) skips to the end.
  */
-const FALL_MS = 2200
-const IMPULSE_MS = 1500
+const FALL_MS = 1500
+const IMPULSE_MS = 1050
 const FINALE_MS = { select: 0, birth: 1000, unwrap: 1100 }
-const BUY_TOTAL_MS = 20000
+const BUY_TOTAL_MS = 14000
+/** A purchase rests on the heart this long before the drop falls. */
+const SETTLE_MS = 400
 /** From the widest view (the whole way) in to the frame. */
 const ZOOM_IN_MS = 2200
+const BUY_ZOOM_IN_MS = 1550
 /** The first part of the way the view stays close on the drop. */
 const CLOSE_SHARE = 0.2
 const smooth = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t) }
@@ -1684,15 +1769,15 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
   const zoomToHeart = smoothZoom({ x: cx, y: cy, w: width / s }, { x: HEART.cx, y: HEART.cy, w: width / sHeart })
   const fall = finale !== 'select'
   // To the heart: unhurried, longer from far away.
-  const aEnd = fall ? clamp(1400 + zoomToHeart.S * 500, 1800, 3200) + 600 : clamp(900 + zoomToHeart.S * 300, 1100, 1700)
+  const aEnd = fall ? clamp(1000 + zoomToHeart.S * 350, 1300, 2200) + SETTLE_MS : clamp(900 + zoomToHeart.S * 300, 1100, 1700)
   const fallEnd = fall ? aEnd + FALL_MS : aEnd
   const beatEnd = fall ? fallEnd + IMPULSE_MS : aEnd + 500
   // Along the vessels: a purchase fills the rest of its ~20 s; a search takes 8-11 s.
   const travel = !route.length ? 0 : fall
-    ? Math.max(9000, BUY_TOTAL_MS - beatEnd - ZOOM_IN_MS)
+    ? Math.max(6000, BUY_TOTAL_MS - beatEnd - BUY_ZOOM_IN_MS)
     : clamp(3800 + route.length * 4, 4500, 6000)
   const bEnd = beatEnd + travel
-  const cEnd = bEnd + (fall ? ZOOM_IN_MS : 1500)
+  const cEnd = bEnd + (fall ? BUY_ZOOM_IN_MS : 1500)
   // The zoom along the way (owner, 09.12.2026): very close on the drop for the
   // first CLOSE_SHARE of the way, then widening steadily until, as the drop
   // reaches the cell, the whole way from the heart is in view; then in to the frame.
@@ -1736,6 +1821,12 @@ function onFlightPress() {
   skipFlight()
 }
 
+/** The visitor's own frame has arrived: the celebration from its center, and the fanfare. */
+function celebrate(f: { x: number; y: number; size: number }, now: number) {
+  fanfare()
+  if (!still()) celebrateAt(f.x + f.size / 2, f.y + f.size / 2, now + 250)
+}
+
 /** Ends the flight now: the view jumps to the frame. `arrived` false: a new flight replaces it. */
 function skipFlight(arrived = true) {
   const f = flight
@@ -1749,6 +1840,7 @@ function skipFlight(arrived = true) {
     clampCenter()
   }
   arrival = null
+  if (arrived && f.finale !== 'select') celebrate(f, performance.now())
   requestDraw()
   f.done(arrived)
 }
@@ -1775,13 +1867,16 @@ function stepFlight(now: number) {
   const t = now - f.t0
   if (t < f.aEnd) {
     // A purchase rests on the heart a moment before the drop falls.
-    const settle = f.fall ? f.aEnd - 600 : f.aEnd
+    const settle = f.fall ? f.aEnd - SETTLE_MS : f.aEnd
     const v = f.zoomToHeart.at(cruise(Math.min(1, t / settle), 0.35))
     cx = v.x; cy = v.y; s = width / v.w
   } else if (t < f.beatEnd) {
     cx = HEART.cx; cy = HEART.cy; s = f.sHeart
     // The heart beats as the view arrives, or when the drop lands on it.
-    if (t >= f.fallEnd && lastBeat < f.t0 + f.fallEnd - 1) lastBeat = f.t0 + f.fallEnd
+    if (t >= f.fallEnd && lastBeat < f.t0 + f.fallEnd - 1) {
+      lastBeat = f.t0 + f.fallEnd
+      if (f.fall) dropSound()
+    }
   } else if (t < f.bEnd) {
     const p = wayAt(f, cruise((t - f.beatEnd) / (f.bEnd - f.beatEnd)))
     s = wayScale(p, f.sHeart, f.sClose, f.sPeak)
@@ -1807,6 +1902,7 @@ function stepFlight(now: number) {
     const c = centerOf(f)
     cx = c.x; cy = c.y; s = f.sEnd
     arrival = { id: f.id, x: f.x, y: f.y, size: f.size, finale: f.finale, route: f.route, at: now }
+    if (f.finale !== 'select') celebrate(f, now)
     // A plain arrival opens the card at once; a birth or an unwrap after it plays.
     if (f.finale === 'select') f.done(true)
     else setTimeout(() => f.done(true), FINALE_MS[f.finale])
@@ -1858,44 +1954,38 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
     ctx.beginPath()
     ctx.moveTo(sx(way[0]!), sy(way[1]!))
     for (let i = 2; i < way.length; i += 2) ctx.lineTo(sx(way[i]!), sy(way[i + 1]!))
-    ctx.shadowColor = 'rgba(255, 60, 90, 0.9)'
-    ctx.shadowBlur = 12
-    ctx.strokeStyle = `rgba(255, 95, 115, ${0.95 * fade})`
+    // The way the blood has come: a deep red line, darker than the blood itself.
+    ctx.shadowColor = 'rgba(200, 30, 50, 0.6)'
+    ctx.shadowBlur = 8
+    ctx.strokeStyle = `rgba(185, 28, 44, ${0.85 * fade})`
     ctx.lineWidth = w
     ctx.stroke()
-    // A brighter stretch right behind the drop.
-    if (f) {
-      const tail = routeUpTo(route, l, Math.max(0, l - 140 / s))
+    ctx.shadowBlur = 0
+  }
+  // The drop: the same blood that runs from the heart when it is tapped,
+  // burgundy at the tail to scarlet at the head (owner, 09.12.2026), swelling
+  // out of the heart on its beat.
+  if (f && dropR > 0) {
+    const len = Math.max(7 * s, 64) * (0.35 + 0.65 * dropR)
+    const bw = clamp(s * 0.2, 4, 10)
+    ctx.lineCap = 'butt'
+    for (const [share, rgb, a] of BLOOD) {
+      const piece = routeUpTo(route, l, Math.max(0, l - (len * share) / s))
+      if (piece.length < 4) continue
       ctx.beginPath()
-      ctx.moveTo(sx(tail[0]!), sy(tail[1]!))
-      for (let i = 2; i < tail.length; i += 2) ctx.lineTo(sx(tail[i]!), sy(tail[i + 1]!))
-      ctx.strokeStyle = 'rgba(255, 120, 120, 0.95)' // a brighter red right behind the drop, not white
-      ctx.lineWidth = w * 0.6
+      ctx.moveTo(sx(piece[0]!), sy(piece[1]!))
+      for (let i = 2; i < piece.length; i += 2) ctx.lineTo(sx(piece[i]!), sy(piece[i + 1]!))
+      ctx.strokeStyle = `rgba(${rgb}, ${a})`
+      ctx.lineWidth = bw * (1 + 0.6 * (1 - share))
       ctx.stroke()
     }
-  }
-  if (f && dropR > 0) {
-    const p = pointAt(route, l)
-    const r = clamp(s * 0.22, 6, 10) * (0.4 + 0.6 * dropR)
-    // A soft halo, so the drop is easy to follow when the view is far out.
-    const halo = ctx.createRadialGradient(sx(p.x), sy(p.y), 0, sx(p.x), sy(p.y), r * 4)
-    halo.addColorStop(0, 'rgba(255, 80, 105, 0.55)')
-    halo.addColorStop(1, 'rgba(255, 80, 105, 0)')
-    ctx.fillStyle = halo
-    ctx.beginPath()
-    ctx.arc(sx(p.x), sy(p.y), r * 4, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.shadowColor = 'rgba(255, 50, 80, 1)'
-    ctx.shadowBlur = 20
-    ctx.fillStyle = '#E5453A'
-    ctx.beginPath()
-    ctx.arc(sx(p.x), sy(p.y), r, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.shadowBlur = 0
-    ctx.fillStyle = 'rgba(255, 225, 230, 0.95)'
-    ctx.beginPath()
-    ctx.arc(sx(p.x) - r * 0.25, sy(p.y) - r * 0.25, r * 0.4, 0, Math.PI * 2)
-    ctx.fill()
+    // At the very start it is still a bead at the heart's edge.
+    if (l < 0.5) {
+      const p = pointAt(route, 0)
+      ctx.fillStyle = 'rgb(245, 62, 62)'
+      const r = bw * 0.8 * dropR
+      ctx.fillRect(sx(p.x) - r, sy(p.y) - r, 2 * r, 2 * r)
+    }
   }
   ctx.restore()
 
