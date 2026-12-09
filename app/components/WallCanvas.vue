@@ -271,6 +271,8 @@ let lastDrawAt = 0
 const holdK = (now: number) => (heartHold ? clamp((now - heartHold.at) / HOLD_FULL_MS, 0, 1) : 0)
 /** Seconds between beats right now: the wall's own pace, quicker while the visitor is on the heart. */
 function paceNow(now: number) {
+  // During the game the heart beats from stepSync, once a second.
+  if (syncLive()) return 1e6
   if (heartHold && now - heartHold.at > HOLD_MS) {
     const k = holdK(now)
     return 0.85 - 0.6 * (1 - (1 - k) ** 2)
@@ -430,7 +432,7 @@ const BLOOD: [number, string, number][] = [
 /**
  * The visitor's own frame is born (a purchase) or unwrapped (a gift): joy.
  * A golden flash from the frame, confetti bursting out of it and drifting
- * down, three golden waves across the wall lighting every frame they pass,
+ * down, one red wave across the wall lighting every frame it passes,
  * the heart's big beat with blood surging down every vessel, and a fanfare.
  */
 let joy: { at: number; x: number; y: number } | null = null
@@ -439,12 +441,8 @@ function celebrateAt(x: number, y: number, at: number) {
   joy = { at, x, y }
   lastBeat = at
   bloods.push({ at, speed: 700 / s, power: 2.2 }, { at: at + 220, speed: 560 / s, power: 1.6 })
-  const waves = [
-    { d: 0, speed: 900, w: 14, a: 0.8, rgb: '255, 214, 120' },
-    { d: 260, speed: 760, w: 10, a: 0.65, rgb: '255, 240, 200' },
-    { d: 560, speed: 620, w: 8, a: 0.5, rgb: '255, 190, 90' },
-  ]
-  for (const w of waves) heartWaves.push({ at: at + w.d, speed: w.speed, max: 3000, a: w.a, w: w.w, rgb: w.rgb, x, y })
+  // One red wave, like the heart's (owner, 09.12.2026: not a lot of golden ones).
+  heartWaves.push({ at, speed: 820, max: 3000, a: 0.7, w: 26, rgb: '255, 80, 105', x, y })
   const palette = ['#FFD27A', '#FFE9A8', '#FFFFFF', '#FF6B6B', '#CF312A', '#4D8BFF', '#3FBF7A', '#FFB347']
   for (let i = 0; i < 240; i++) {
     const a = -Math.PI / 2 + (Math.random() * 2 - 1) * Math.PI * 0.95
@@ -1620,6 +1618,9 @@ function draw() {
     ctx.fillRect(0, 0, width, height)
   }
 
+  // The game on top of everything, flashes included, so its words stay readable.
+  drawSync(ctx, now, sx, sy)
+
   // Keep it alive while something moves; between beats, sleep until the next one.
   if (sleepTimer) {
     clearTimeout(sleepTimer)
@@ -1699,6 +1700,10 @@ interface Flight {
   pace: Float64Array
   /** From the widest view to the frame. */
   zoomToFrame: ReturnType<typeof smoothZoom>
+  /** A purchase or a gift: the "beat in time" game at the end (see SYNC_*). */
+  sync: SyncState | null
+  /** Its view: the whole way, heart and frame both in sight. */
+  syncView: { x: number; y: number; s: number }
   done: (arrived: boolean) => void
 }
 let flight: Flight | null = null
@@ -1791,7 +1796,11 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
   // The drop stays in the middle of the screen all the way (owner, 09.12.2026),
   // so at the widest the whole way must fit around the frame, not around its middle.
   const hx = Math.max(tx - bx0, bx1 - tx) + 3, hy = Math.max(ty - by0, by1 - ty) + 3
-  const sPeak = Math.min(sClose, clamp(Math.min((width * 0.45) / hx, (height * 0.42) / hy), MIN_CELL_PX, MAX_CELL_PX))
+  // A purchase follows the drop close all the way (then the game shows the whole way).
+  const sPeak = fall ? sClose : Math.min(sClose, clamp(Math.min((width * 0.45) / hx, (height * 0.42) / hy), MIN_CELL_PX, MAX_CELL_PX))
+  // The game's view: heart and frame both in sight, room left below for the monitor.
+  const syncS = clamp(Math.min((width * 0.8) / (bx1 - bx0 + 8), (height * 0.55) / (by1 - by0 + 8)), MIN_CELL_PX, MAX_CELL_PX)
+  const syncView = { x: (bx0 + bx1) / 2, y: (by0 + by1) / 2 + (SYNC_MON_PX * 0.6) / syncS, s: syncS }
   const mid = { x: tx, y: ty }
   const zoomToFrame = route.length
     ? smoothZoom({ x: tx, y: ty, w: width / sPeak }, { x: tx, y: ty, w: width / sEnd })
@@ -1806,7 +1815,7 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
     flight = {
       id: target.id ?? null, x: target.x, y: target.y, size: target.size, finale, route,
       t0: performance.now(), aEnd, fallEnd, beatEnd, bEnd, cEnd, fall, zoomToHeart, sHeart, sEnd,
-      sClose, sPeak, mid, pace, zoomToFrame,
+      sClose, sPeak, mid, pace, zoomToFrame, sync: null, syncView,
       done: resolve,
     }
     window.addEventListener('keydown', onFlightKey, true)
@@ -1818,8 +1827,293 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
 /** A click or a tap anywhere (the wall, a panel, the header) skips the flight. */
 function onFlightPress() {
   if (!flight || performance.now() - flight.t0 < 250) return
+  // In the game a tap is a beat, not a skip.
+  if (flight.sync) {
+    syncTap()
+    return
+  }
   skipFlight()
 }
+
+/**
+ * "Beat in time" (owner's pick, 09.12.2026): after a purchase or a gift the drop
+ * reaches the frame, the view widens to the whole way, and the frame is a
+ * small sleeping heart. The big heart beats once a second; a monitor at the
+ * bottom scrolls its ECG. A tap (anywhere) or Space when a peak is in the box
+ * is a hit: the little heart wakes a bit and sends blood back to the heart,
+ * which beats when it arrives. The third arrival closes the circle: one red
+ * wave, confetti, the frame's number, then the view closes in on the frame.
+ * Esc skips; with no hits the heart finishes by itself after SYNC_AUTO_MS.
+ */
+interface SyncState {
+  at: number
+  live: boolean
+  liveAt: number
+  beatAt: number
+  nextBeat: number
+  hits: number
+  perfect: number
+  back: { at: number; n: number; arrived?: boolean }[]
+  cellBeat: number
+  cellShake: number
+  msg: { text: string; at: number; good: boolean } | null
+  doneAt: number
+  zoomOut: ReturnType<typeof smoothZoom> | null
+  zoomIn: ReturnType<typeof smoothZoom> | null
+}
+const SYNC_IN_MS = 1300
+const SYNC_BEAT_MS = 1000
+const SYNC_WINDOW_MS = 200
+const SYNC_PERFECT_MS = 80
+const SYNC_RETURN_MS = 1200
+const SYNC_AUTO_MS = 20000
+const SYNC_HOLD_MS = 2600
+const SYNC_OUT_MS = 1500
+/** The monitor strip at the bottom of the screen, in px. */
+const SYNC_MON_PX = 84
+const syncLive = () => !!flight?.sync?.live && !flight.sync.doneAt
+
+function ceremonyThump(k = 1) {
+  const ac = ceremonyCtx()
+  if (!ac) return
+  const t = ac.currentTime + 0.01
+  const f = lowpass(ac, ac.destination, 260)
+  tone(ac, f, t, { f0: 62, f1: 40, g: 0.5 * k, att: 0.012, dec: 0.16, glide: 0.12 })
+  noise(ac, f, t, { g: 0.18 * k, dec: 0.09, f0: 180, f1: 60 })
+  tone(ac, f, t + 0.24, { f0: 70, f1: 48, g: 0.3 * k, att: 0.01, dec: 0.12, glide: 0.1 })
+}
+function syncChime(i: number) {
+  const ac = ceremonyCtx()
+  if (!ac) return
+  const fr = [523.25, 659.25, 783.99][i] ?? 1046.5
+  tone(ac, ac.destination, ac.currentTime + 0.01, { f0: fr, f1: fr, type: 'square', g: 0.05, att: 0.004, dec: 0.22, glide: 0.05 })
+}
+
+/** A tap or Space while the game is on: a hit if a beat of the big heart is near. */
+function syncTap() {
+  const sy = flight?.sync
+  if (!sy || !sy.live || sy.doneAt || sy.hits >= 3) return
+  const now = performance.now()
+  // No spamming: after a miss taps rest a moment; one hit per beat.
+  if (now - sy.cellShake < 350 || now - sy.cellBeat < 650) return
+  const since = (((now - sy.beatAt) % SYNC_BEAT_MS) + SYNC_BEAT_MS) % SYNC_BEAT_MS
+  const off = Math.min(since, SYNC_BEAT_MS - since)
+  if (off <= SYNC_WINDOW_MS) {
+    const perfect = off <= SYNC_PERFECT_MS
+    sy.hits++
+    if (perfect) sy.perfect++
+    sy.cellBeat = now
+    sy.back.push({ at: now, n: sy.hits })
+    sy.msg = { text: perfect ? 'Perfect!' : 'Nice', at: now, good: true }
+    syncChime(sy.hits - 1)
+  } else {
+    sy.cellShake = now
+    sy.msg = { text: since < SYNC_BEAT_MS / 2 ? 'Late' : 'Early', at: now, good: false }
+  }
+  requestDraw()
+}
+
+/** The circle is closed (or the game skipped / timed out): the celebration from the frame. */
+function finishSync(f: Flight, now: number) {
+  const sy = f.sync!
+  if (sy.doneAt) return
+  sy.doneAt = now
+  lastBeat = now
+  celebrate(f, now)
+}
+
+/** The game's part of the flight: the view, the big heart's beats, blood coming back. */
+function stepSync(f: Flight, now: number) {
+  const sy = (f.sync ??= {
+    at: now, live: false, liveAt: 0, beatAt: 0, nextBeat: 0, hits: 0, perfect: 0, back: [],
+    cellBeat: -1e9, cellShake: -1e9, msg: null, doneAt: 0,
+    zoomOut: smoothZoom({ x: cx, y: cy, w: width / s }, { x: f.syncView.x, y: f.syncView.y, w: width / f.syncView.s }),
+    zoomIn: null,
+  })
+  if (!sy.doneAt) {
+    const k = (now - sy.at) / SYNC_IN_MS
+    const v = sy.zoomOut!.at(cruise(Math.min(1, k), 0.35))
+    cx = v.x; cy = v.y; s = width / v.w
+    if (k >= 1 && !sy.live) {
+      sy.live = true
+      sy.liveAt = now
+      sy.nextBeat = now + 500
+    }
+    if (sy.live && now >= sy.nextBeat) {
+      sy.beatAt = sy.nextBeat
+      sy.nextBeat += SYNC_BEAT_MS
+      lastBeat = now
+      ceremonyThump(0.7)
+    }
+    for (const b of sy.back) {
+      if (b.arrived || now - b.at < SYNC_RETURN_MS) continue
+      b.arrived = true
+      lastBeat = now
+      ceremonyThump(1)
+      if (b.n === 3) finishSync(f, now)
+    }
+    if (sy.live && !sy.doneAt && now - sy.liveAt > SYNC_AUTO_MS && !sy.back.length) finishSync(f, now)
+    return
+  }
+  // After the celebration: in to the frame, then the card.
+  const k = (now - sy.doneAt - SYNC_HOLD_MS) / SYNC_OUT_MS
+  if (k < 0) return
+  if (!sy.zoomIn) {
+    const c = centerOf(f)
+    sy.zoomIn = smoothZoom({ x: cx, y: cy, w: width / s }, { x: c.x, y: c.y, w: width / f.sEnd })
+  }
+  if (k < 1) {
+    const v = sy.zoomIn.at(cruise(k, 0.35))
+    cx = v.x; cy = v.y; s = width / v.w
+    return
+  }
+  flight = null
+  window.removeEventListener('keydown', onFlightKey, true)
+  window.removeEventListener('pointerdown', onFlightPress, true)
+  const c = centerOf(f)
+  cx = c.x; cy = c.y; s = f.sEnd
+  f.done(true)
+}
+
+/** The game on screen: the sleeping little heart at the frame, blood coming back, the monitor, the number. */
+function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) => number, sy0: (y: number) => number) {
+  const f = flight
+  const sy = f?.sync
+  if (!f || !sy) return
+  const route = f.route
+  // Blood going back: the same blood, its head towards the heart.
+  ctx.save()
+  ctx.lineCap = 'butt'
+  ctx.lineJoin = 'round'
+  const bw = clamp(s * 0.2, 4, 10)
+  for (const b of sy.back) {
+    const k = (now - b.at) / SYNC_RETURN_MS
+    if (k < 0 || k > 1) continue
+    const head = route.length * (1 - k)
+    const len = Math.max(7 * s, 64) / s
+    for (const [share, rgb, a] of BLOOD) {
+      const piece = routeUpTo(route, Math.min(route.length, head + len * share), head)
+      if (piece.length < 4) continue
+      ctx.beginPath()
+      ctx.moveTo(sx(piece[0]!), sy0(piece[1]!))
+      for (let i = 2; i < piece.length; i += 2) ctx.lineTo(sx(piece[i]!), sy0(piece[i + 1]!))
+      ctx.strokeStyle = `rgba(${rgb}, ${a})`
+      ctx.lineWidth = bw * (1 + 0.6 * (1 - share))
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
+
+  // The frame: a sleeping little heart until the circle closes, then the photo out of a flash.
+  const c = centerOf(f)
+  const fcx = sx(c.x), fcy = sy0(c.y)
+  const cs = Math.max(f.size * s, 44)
+  ctx.save()
+  if (!sy.doneAt) {
+    const shake = Math.max(0, 1 - (now - sy.cellShake) / 300) * 5
+    const wake = Math.max(0, 1 - (now - sy.cellBeat) / 400)
+    ctx.fillStyle = 'rgba(40, 24, 30, 0.95)'
+    ctx.fillRect(fcx - cs / 2, fcy - cs / 2, cs, cs)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)'
+    ctx.lineWidth = 2
+    ctx.strokeRect(fcx - cs / 2, fcy - cs / 2, cs, cs)
+    const life = sy.hits / 3
+    const col = `rgb(${Math.round(110 + 120 * life)}, ${Math.round(100 - 50 * life)}, ${Math.round(108 - 50 * life)})`
+    const px = (cs * 0.07) * (1 + 0.25 * wake)
+    const ox = fcx + (Math.random() * 2 - 1) * shake
+    ctx.fillStyle = col
+    SYNC_HEART.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) if (row[i] === '#') ctx.fillRect(Math.round(ox + (i - 5.5) * px), Math.round(fcy + (j - 5) * px), Math.ceil(px), Math.ceil(px))
+    })
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i < sy.hits ? '#FF5A6E' : 'rgba(255, 255, 255, 0.22)'
+      ctx.fillRect(Math.round(fcx - 14 + i * 10), Math.round(fcy + cs / 2 + 8), 7, 7)
+    }
+  } else {
+    const k = (now - sy.doneAt) / 500
+    if (k < 1) {
+      ctx.fillStyle = `rgba(255, 245, 230, ${1 - k})`
+      ctx.fillRect(fcx - cs / 2 - 8, fcy - cs / 2 - 8, cs + 16, cs + 16)
+    }
+  }
+  ctx.restore()
+
+  // Screen space from here: the monitor, the words.
+  ctx.save()
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const narrow = width < 720
+  const mw = Math.min(560, width - 32), mh = SYNC_MON_PX
+  const mx = (width - mw) / 2, my = height - mh - (narrow ? 104 : 28)
+  if (!sy.doneAt) {
+    // In the site's colours (owner, 09.12.2026): a widget panel (--panel, --line), the trace in --accent.
+    ctx.fillStyle = 'rgba(24, 14, 18, 0.86)'
+    ctx.fillRect(mx, my, mw, mh)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'
+    ctx.lineWidth = 2
+    ctx.strokeRect(mx, my, mw, mh)
+    const tx = mx + mw * 0.22, pxPerMs = 0.26, base = my + mh * 0.66
+    ctx.strokeStyle = sy.live ? 'rgba(238, 106, 85, 0.55)' : 'rgba(255, 255, 255, 0.12)'
+    ctx.strokeRect(tx - SYNC_WINDOW_MS * pxPerMs, my + 8, 2 * SYNC_WINDOW_MS * pxPerMs, mh - 16)
+    ctx.beginPath()
+    ctx.strokeStyle = sy.live ? '#CF312A' : 'rgba(207, 49, 42, 0.4)'
+    ctx.lineWidth = 2.5
+    for (let x = mx + 2; x <= mx + mw - 2; x += 2) {
+      let y = base
+      if (sy.live) {
+        const tm = now + (x - tx) / pxPerMs
+        const ph = (((tm - sy.beatAt) % SYNC_BEAT_MS) + SYNC_BEAT_MS) % SYNC_BEAT_MS
+        if (ph < 30) y -= ph * 1.3
+        else if (ph < 60) y -= (60 - ph) * 1.3 - (ph - 30) * 0.35
+        else if (ph < 90) y += 7 * Math.sin(((ph - 60) / 30) * Math.PI)
+      }
+      if (x === mx + 2) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    ctx.stroke()
+    ctx.fillStyle = '#F6ECEE'
+    ctx.font = '500 13px Inter, system-ui, sans-serif'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    const back = sy.back.some((b) => !b.arrived)
+    const label = !sy.live ? 'Your heart is waking…' : sy.hits >= 3 || (back && sy.hits === 3) ? 'Blood returns to the heart…' : `Tap in time with the heart · ${sy.hits} of 3`
+    ctx.fillText(label, mx + mw * 0.42, my + 22)
+    if (sy.live && now - sy.liveAt > 6000 && sy.hits === 0) {
+      ctx.fillStyle = '#A3919A'
+      ctx.fillText('Tap anywhere or press Space when a peak is in the box', mx + mw * 0.42, my + 40)
+    }
+    if (sy.msg && now - sy.msg.at < 700) {
+      ctx.fillStyle = sy.msg.good ? '#EE6A55' : '#A3919A'
+      ctx.font = PIXEL_FONT.replace('14px', '20px')
+      ctx.textAlign = 'center'
+      ctx.fillText(sy.msg.text, tx, my - 12)
+    }
+  } else {
+    // The number of this heartbeat, big, for a moment.
+    const k = (now - sy.doneAt - 450) / SYNC_HOLD_MS
+    const num = f.id !== null ? props.frames.find((x) => x.id === f.id)?.number ?? null : null
+    if (k > 0 && k < 1 && num !== null) {
+      const a = k < 0.15 ? k / 0.15 : k > 0.75 ? (1 - k) / 0.25 : 1
+      ctx.globalAlpha = a
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'alphabetic'
+      const title = `Heartbeat #${num.toLocaleString('en-US')}`
+      const line = sy.perfect === 3 ? 'Perfect sync · you are part of the heart now' : 'You are part of the heart now'
+      // A dark plate behind the words, so the flash and the wall never wash them out.
+      ctx.font = PIXEL_FONT.replace('14px', `${narrow ? 28 : 40}px`)
+      const pw = Math.min(width - 16, Math.max(ctx.measureText(title).width, narrow ? 300 : 340) + 48)
+      ctx.fillStyle = 'rgba(20, 11, 15, 0.82)'
+      ctx.fillRect(width / 2 - pw / 2, height * 0.2 - (narrow ? 40 : 52), pw, narrow ? 76 : 92)
+      ctx.fillStyle = '#FFE9A8'
+      ctx.fillText(title, width / 2, height * 0.2)
+      ctx.fillStyle = '#F3E9EA'
+      ctx.font = `500 ${narrow ? 13 : 16}px Inter, system-ui, sans-serif`
+      ctx.fillText(line, width / 2, height * 0.2 + 28)
+      ctx.globalAlpha = 1
+    }
+  }
+  ctx.restore()
+}
+const SYNC_HEART = ['..##...##..', '.####.####.', '###########', '###########', '###########', '.#########.', '..#######..', '...#####...', '....###....', '.....#.....']
 
 /** The visitor's own frame has arrived: the celebration from its center, and the fanfare. */
 function celebrate(f: { x: number; y: number; size: number }, now: number) {
@@ -1840,7 +2134,7 @@ function skipFlight(arrived = true) {
     clampCenter()
   }
   arrival = null
-  if (arrived && f.finale !== 'select') celebrate(f, performance.now())
+  if (arrived && f.finale !== 'select' && !f.sync?.doneAt) celebrate(f, performance.now())
   requestDraw()
   f.done(arrived)
 }
@@ -1856,6 +2150,12 @@ function onFlightKey(e: KeyboardEvent) {
   if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
     e.preventDefault()
     e.stopPropagation()
+  }
+  // In the game Space and Enter are a beat; Esc skips it; other keys do nothing.
+  if (flight.sync) {
+    if (e.key === ' ' || e.key === 'Spacebar' || e.key === 'Enter') syncTap()
+    else if (e.key === 'Escape') skipFlight()
+    return
   }
   skipFlight()
 }
@@ -1891,6 +2191,10 @@ function stepFlight(now: number) {
     }
     cx = ax / 9
     cy = ay / 9
+  } else if (f.fall) {
+    // A purchase or a gift: the "beat in time" game, then in to the frame.
+    stepSync(f, now)
+    return
   } else if (t < f.cEnd) {
     // The drop has arrived; the view, at its widest, closes in on the frame.
     const v = f.zoomToFrame.at(cruise((t - f.bEnd) / (f.cEnd - f.bEnd), 0.35))
@@ -1913,6 +2217,10 @@ function stepFlight(now: number) {
 /** How the flight's frame shows now: hidden before a birth, still wrapped before an unwrap. */
 function finaleState(id: number, now: number): { hide?: boolean; box?: boolean; k?: number; kind?: Finale } | null {
   if (flight && flight.id === id) {
+    if (flight.sync?.doneAt) {
+      const k = (now - flight.sync.doneAt) / 700
+      return k < 1 ? { k: Math.max(0, k), kind: 'birth' } : null
+    }
     if (flight.finale === 'birth') return { hide: true }
     if (flight.finale === 'unwrap') return { box: true }
     return null
@@ -1965,7 +2273,8 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
   // The drop: the same blood that runs from the heart when it is tapped,
   // burgundy at the tail to scarlet at the head (owner, 09.12.2026), swelling
   // out of the heart on its beat.
-  if (f && dropR > 0) {
+  // (During the game the drop has become the little heart at the frame.)
+  if (f && dropR > 0 && !f.sync) {
     const len = Math.max(7 * s, 64) * (0.35 + 0.65 * dropR)
     const bw = clamp(s * 0.2, 4, 10)
     ctx.lineCap = 'butt'
@@ -2112,6 +2421,8 @@ function startPinch() {
 }
 
 function onPointerDown(e: PointerEvent) {
+  // The game takes taps on the wall (through onFlightPress): no drag, no skip.
+  if (flight?.sync) return
   skipFlight()
   wakeAudio()
   try {
