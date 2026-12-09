@@ -322,7 +322,7 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
   padding: 10px 14px;
   border-radius: 0; clip-path: var(--px-soft);
   background: var(--community-soft);
-  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--community) 40%, transparent);
+  border: 0; --ring: color-mix(in srgb, var(--community) 40%, transparent);
   color: var(--ink-2);
   font-size: 14px;
   line-height: 1.5;
@@ -335,7 +335,7 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
   gap: 16px;
   align-items: center;
   padding: 16px;
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   border-radius: 0; clip-path: var(--px-soft);
   background: var(--paper);
 }
@@ -364,7 +364,7 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
   flex-direction: column;
   gap: 4px;
   padding: 12px;
-  border: 0; box-shadow: inset 0 0 0 2px var(--line-strong);
+  border: 0; --ring: var(--line-strong);
   border-radius: 0; clip-path: var(--px-soft);
   background: var(--paper);
 }
@@ -385,7 +385,7 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
   align-items: center;
   gap: 14px;
   padding: 14px 16px;
-  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--zone) 50%, var(--line));
+  border: 0; --ring: color-mix(in srgb, var(--zone) 50%, var(--line));
   border-radius: 0; clip-path: var(--px-soft);
   background: color-mix(in srgb, var(--zone) 8%, var(--paper));
 }
@@ -430,13 +430,13 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
   font-weight: 500;
   cursor: pointer;
 }
-.mode__opt[aria-checked='true'] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.mode__opt[aria-checked='true'] { background: var(--paper); color: var(--ink); }
 .preview__avatar--gift { background: none; }
 .aside { flex: 1 1 300px; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 24px; }
 .aside__label { font-size: 13px; font-weight: 500; color: var(--muted); }
 .preview {
   background: var(--paper);
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   border-radius: 0; clip-path: var(--px-soft);
   padding: 16px;
   display: flex;
@@ -470,4 +470,22 @@ const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => 
   .next { align-self: stretch; }
   .aside { position: static; }
 }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.joining) { position: relative; }
+.joining { isolation: isolate; }
+.joining::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.photo) { position: relative; }
+.photo { isolation: isolate; }
+.photo::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.price) { position: relative; }
+.price { isolation: isolate; }
+.price::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.chosen) { position: relative; }
+.chosen { isolation: isolate; }
+.chosen::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.preview) { position: relative; }
+.preview { isolation: isolate; }
+.preview::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

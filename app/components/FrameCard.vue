@@ -232,7 +232,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   display: flex;
   flex-direction: column;
   gap: 12px;
-  filter: var(--px-shadow) drop-shadow(0 0 calc(8px + 14px * var(--glow-k, 0)) color-mix(in srgb, var(--zone) var(--glow), transparent));
+  filter: drop-shadow(0 0 calc(8px + 14px * var(--glow-k, 0)) color-mix(in srgb, var(--zone) var(--glow), transparent));
 }
 .card__close { position: absolute; top: 8px; right: 8px; border: 0; z-index: 1; }
 .card__top { display: flex; gap: 14px; align-items: center; padding-right: 40px; }
@@ -311,12 +311,12 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   padding: 8px 12px;
   border: 0;
   clip-path: var(--px-soft);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--community) 35%, transparent);
+  --ring: color-mix(in srgb, var(--community) 35%, transparent);
   font-size: 12px;
   line-height: 1.45;
   color: var(--ink-2);
 }
-.card__grow--ready { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--community) 60%, transparent); background: var(--community-soft); color: var(--community); font-weight: 600; text-decoration: none; }
+.card__grow--ready { --ring: color-mix(in srgb, var(--community) 60%, transparent); background: var(--community-soft); color: var(--community); font-weight: 600; text-decoration: none; }
 .card__grow--ready:hover { color: var(--community); background: color-mix(in srgb, var(--community) 22%, transparent); }
 
 /* 1. Founder: the Founder tag's look on the whole card (its red, softly
@@ -324,7 +324,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 .card--founder {
   --founder: #E5453A;
   --px-bg: linear-gradient(180deg, color-mix(in srgb, var(--founder) 14%, transparent), transparent 140px), #160D11;
-  filter: var(--px-shadow) drop-shadow(0 0 calc(8px + 14px * var(--glow-k, 0)) color-mix(in srgb, var(--founder) var(--glow), transparent));
+  filter: drop-shadow(0 0 calc(8px + 14px * var(--glow-k, 0)) color-mix(in srgb, var(--founder) var(--glow), transparent));
 }
 /* The rim is the pixel box's border layer: the sheen runs round the steps. */
 .card--founder::before {
@@ -352,7 +352,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   justify-content: center;
   border: 0;
   clip-path: var(--px-small);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, #E5453A 45%, transparent);
+  --ring: color-mix(in srgb, #E5453A 45%, transparent);
   background: color-mix(in srgb, #E5453A 22%, var(--paper));
   color: #E5453A;
   font-size: 11px;
@@ -375,17 +375,17 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 /* 3. Heart neighbours: the rim beats with the heart. */
 .card--neighbour { animation: card-beat var(--beat, 6s) ease-out infinite; }
 @keyframes card-beat {
-  0%, 30%, 100% { filter: var(--px-shadow) drop-shadow(0 0 8px color-mix(in srgb, var(--heart) 25%, transparent)); }
-  6% { filter: var(--px-shadow) drop-shadow(0 0 18px color-mix(in srgb, var(--heart) 75%, transparent)); }
-  13% { filter: var(--px-shadow) drop-shadow(0 0 10px color-mix(in srgb, var(--heart) 30%, transparent)); }
-  19% { filter: var(--px-shadow) drop-shadow(0 0 15px color-mix(in srgb, var(--heart) 55%, transparent)); }
+  0%, 30%, 100% { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--heart) 25%, transparent)); }
+  6% { filter: drop-shadow(0 0 18px color-mix(in srgb, var(--heart) 75%, transparent)); }
+  13% { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--heart) 30%, transparent)); }
+  19% { filter: drop-shadow(0 0 15px color-mix(in srgb, var(--heart) 55%, transparent)); }
 }
 .card--neighbour { --px-line: var(--heart); }
 
 /* 4. The heart's owner: fire flows through the card, like the heart on the wall. */
 .card--heart {
   --px-line: rgba(255, 181, 71, 0.9);
-  filter: var(--px-shadow) drop-shadow(0 0 18px rgba(255, 90, 60, 0.55));
+  filter: drop-shadow(0 0 18px rgba(255, 90, 60, 0.55));
 }
 /* The fire flows in the pixel box's fill layer. */
 .card--heart::after {
@@ -423,7 +423,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   padding: 0 12px;
   border: 0;
   clip-path: var(--px-soft);
-  box-shadow: inset 0 0 0 2px var(--px-edge);
+  --ring: var(--px-edge);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -433,7 +433,7 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
   cursor: pointer;
 }
 .act:hover { background: var(--line); color: var(--ink); }
-.act:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.act:focus-visible { outline: none; --ring: var(--accent); }
 .act:disabled { cursor: progress; color: var(--muted); }
 .act--main { margin-left: auto; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.22); background: var(--accent); color: #fff; }
 .act--main:hover { background: var(--accent-hover); }
@@ -465,4 +465,16 @@ function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FramePro
 @media (prefers-reduced-motion: reduce) {
   .card--founder::before, .card__lucky, .card--neighbour, .card--heart::after { animation: none; }
 }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.card__grow) { position: relative; }
+.card__grow { isolation: isolate; }
+.card__grow::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.card__star) { position: relative; }
+.card__star { isolation: isolate; }
+.card__star::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-small-ring); }
+:where(.act) { position: relative; }
+.act { isolation: isolate; }
+.act::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

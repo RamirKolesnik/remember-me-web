@@ -1,11 +1,11 @@
 <script setup lang="ts">
-const { status, load, isDemo } = useWall()
+// Only loading and errors show here: the demo / test-environment note was
+// removed on 09.12.2026.
+const { status, load } = useWall()
 </script>
 
 <template>
   <div class="status">
-    <p v-if="isDemo" class="status__pill status__pill--demo">Preview with demo frames — purchases aren't live yet.</p>
-    <p v-else class="status__pill status__pill--dev">Test environment — payments are fake, no money moves.</p>
     <p v-if="status === 'loading'" class="status__pill status__pill--wait" role="status">
       Loading the wall… the test server may take up to a minute to wake up.
     </p>
@@ -38,7 +38,6 @@ const { status, load, isDemo } = useWall()
   font-weight: 500;
   text-align: center;
 }
-.status__pill--demo, .status__pill--dev { background: var(--amber-soft); color: var(--amber-ink); }
 .status__pill--wait { background: var(--panel); color: var(--ink-2); border: 1px solid var(--line); }
 .status__pill--error { background: var(--danger-soft); color: var(--danger); pointer-events: auto; }
 .status__pill--error button {

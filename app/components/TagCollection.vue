@@ -51,7 +51,7 @@ const list = (ns: number[]) => {
 .coll {
   padding: 20px;
   border-radius: 0; clip-path: var(--px-soft);
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   background: var(--paper);
   display: flex;
   flex-direction: column;
@@ -63,7 +63,7 @@ ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-colum
 .slot {
   padding: 14px;
   border-radius: 0; clip-path: var(--px-soft);
-  border: 0; box-shadow: inset 0 0 0 2px var(--line-strong);
+  border: 0; --ring: var(--line-strong);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -73,7 +73,7 @@ ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-colum
 .slot b { font-size: 15px; font-weight: 600; color: var(--muted); }
 .slot__what { font-size: 12px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
 .slot--on {
-  border: 0; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tag) 45%, transparent);
+  border: 0; --ring: color-mix(in srgb, var(--tag) 45%, transparent);
   background: color-mix(in srgb, var(--tag) 12%, transparent);
 }
 .slot--on .slot__icon, .slot--on b { color: var(--tag); }
@@ -81,4 +81,13 @@ ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-colum
 @media (max-width: 400px) {
   ul { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.coll) { position: relative; }
+.coll { isolation: isolate; }
+.coll::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
+:where(.slot) { position: relative; }
+.slot { isolation: isolate; }
+.slot::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

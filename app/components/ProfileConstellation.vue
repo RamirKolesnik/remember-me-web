@@ -66,7 +66,7 @@ const zoneStyle = (z: { id: number; left: number; top: number; width: number; he
 .sky {
   padding: 20px;
   border-radius: 0; clip-path: var(--px-soft);
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   background: var(--paper);
   display: flex;
   flex-direction: column;
@@ -148,6 +148,11 @@ h2 { margin: 0 0 2px; font-family: var(--font-pixel); font-weight: 800; letter-s
   font-weight: 600;
   color: var(--ink);
   white-space: nowrap;
-  text-shadow: 0 1px 3px #000;
 }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.sky) { position: relative; }
+.sky { isolation: isolate; }
+.sky::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

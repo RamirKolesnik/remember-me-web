@@ -128,8 +128,8 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === 'Enter') { e.preventDefault(); actions.value[cursor.value]?.() }
 }
 
-// ⌘K / Ctrl+K from anywhere opens it.
-const shortcut = ref('Ctrl K')
+// ⌘K / Ctrl+K from anywhere opens it. The keys work but are not shown
+// anywhere on the site (09.12.2026).
 function onGlobal(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
@@ -138,10 +138,8 @@ function onGlobal(e: KeyboardEvent) {
 }
 onMounted(() => {
   window.addEventListener('keydown', onGlobal)
-  if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) shortcut.value = '⌘K'
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onGlobal))
-defineExpose({ shortcut })
 </script>
 
 <template>
@@ -160,7 +158,6 @@ defineExpose({ shortcut })
             placeholder="Heartbeat #, country, tag or community"
             aria-label="Find on the wall"
           >
-          <kbd v-if="!mobile" class="kbd">Esc</kbd>
         </label>
         <button v-if="mobile" type="button" class="find__cancel" @click="close">Cancel</button>
       </div>
@@ -181,7 +178,6 @@ defineExpose({ shortcut })
               <span class="find__title">{{ match ? match.name || 'A gift' : busy ? 'Looking…' : `Go to heartbeat #${fmt(n)}` }}</span>
               <span class="find__sub"><span class="num">#{{ fmt(n) }}</span><FrameTags v-if="match" :frame="match" compact /></span>
             </span>
-            <span class="find__go" aria-hidden="true">↵</span>
           </button>
         </section>
 
@@ -258,7 +254,6 @@ defineExpose({ shortcut })
           <p v-else-if="!tags.length && !countries.length && !communities.length && !showMine" class="find__hint">Nothing found for “{{ query }}”.</p>
         </template>
       </div>
-      <footer v-if="!mobile" class="find__foot"><span>↑ ↓ move</span><span>Enter pick</span><span>Esc close</span></footer>
     </div>
   </Teleport>
 </template>
@@ -349,8 +344,7 @@ defineExpose({ shortcut })
 .find__sub { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
 .find__sub .num { font-size: 15px; color: var(--amber-ink); }
 .find__act { flex: none; font-size: var(--fs-md); color: var(--spot); }
-.find__go, .find__chev { flex: none; color: var(--muted); }
+.find__chev { flex: none; color: var(--muted); }
 .find__hint { margin: 0; padding: 0 var(--s-3); font-size: var(--fs-md); color: var(--muted); }
 .find__hint .num { font-size: 15px; color: var(--ink); }
-.find__foot { display: flex; gap: var(--s-4); padding: var(--s-2) var(--s-4) var(--s-1); border-top: 2px solid var(--px-edge); font-size: var(--fs-sm); color: var(--muted); }
 </style>

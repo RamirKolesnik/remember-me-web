@@ -81,7 +81,7 @@ async function copy() {
     // Older browsers and some in-app browsers: select the text so it can be copied by hand.
     const input = document.getElementById('share-link') as HTMLInputElement | null
     input?.select()
-    note.value = 'Press Ctrl+C (⌘C) to copy the link.'
+    note.value = 'The link is selected: copy it.'
     return
   }
   copied.value = true
@@ -150,7 +150,7 @@ async function copy() {
   border-radius: 0; clip-path: var(--px-soft);
   overflow: hidden;
   background: var(--paper);
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   filter: var(--px-shadow);
 }
 .share__story img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -190,4 +190,10 @@ async function copy() {
   .share__story { width: min(260px, 70vw); justify-self: center; }
   .share__actions .btn { flex: 1; }
 }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.share__story) { position: relative; }
+.share__story { isolation: isolate; }
+.share__story::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

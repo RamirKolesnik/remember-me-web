@@ -269,7 +269,7 @@ h1 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
   gap: 16px;
   align-items: center;
   padding: 16px;
-  border: 0; box-shadow: inset 0 0 0 2px var(--line);
+  border: 0; --ring: var(--line);
   border-radius: 0; clip-path: var(--px-soft);
   background: var(--paper);
 }
@@ -314,4 +314,10 @@ h1 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
   .hero { flex-direction: column; }
   .next { align-self: stretch; }
 }
+
+/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
+   that follows the stepped corner (an inset box-shadow is cut off there). */
+:where(.photo) { position: relative; }
+.photo { isolation: isolate; }
+.photo::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>
