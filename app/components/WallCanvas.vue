@@ -1798,10 +1798,9 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
   const hx = Math.max(tx - bx0, bx1 - tx) + 3, hy = Math.max(ty - by0, by1 - ty) + 3
   // A purchase follows the drop close all the way (then the game shows the whole way).
   const sPeak = fall ? sClose : Math.min(sClose, clamp(Math.min((width * 0.45) / hx, (height * 0.42) / hy), MIN_CELL_PX, MAX_CELL_PX))
-  // The game's view: heart and frame both in sight, room left below for the monitor.
-  // Fit between the header (~70 px) and the monitor (with the dock below it on phones).
-  const mon = syncMonitor()
-  const topPx = 76, bottomPx = height - mon.my + mon.above + 16
+  // The game's view: heart and frame both in sight, between the header (~70 px)
+  // and the bottom (the dock on phones).
+  const topPx = 76, bottomPx = width < 720 ? 112 : 48
   const availH = Math.max(120, height - topPx - bottomPx)
   const syncS = clamp(Math.min((width * 0.78) / (bx1 - bx0 + 8), (availH * 0.92) / (by1 - by0 + 8)), MIN_CELL_PX, MAX_CELL_PX)
   const areaMidY = topPx + availH / 2
@@ -1823,6 +1822,7 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
       sClose, sPeak, mid, pace, zoomToFrame, sync: null, syncView,
       done: resolve,
     }
+    syncCell = null
     window.addEventListener('keydown', onFlightKey, true)
     window.addEventListener('pointerdown', onFlightPress, true)
     requestDraw()
@@ -1830,25 +1830,24 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
 }
 
 /** A click or a tap anywhere (the wall, a panel, the header) skips the flight. */
-function onFlightPress() {
+function onFlightPress(e: PointerEvent) {
   if (!flight || performance.now() - flight.t0 < 250) return
-  // In the game a tap is a beat, not a skip.
+  // In the game only a tap on the little heart counts; elsewhere a tap does nothing.
   if (flight.sync) {
-    syncTap()
+    if (onSyncCell(e)) syncTap()
     return
   }
   skipFlight()
 }
 
 /**
- * "Beat in time" (owner's pick, 09.12.2026): after a purchase or a gift the drop
- * reaches the frame, the view widens to the whole way, and the frame is a
- * small sleeping heart. The big heart beats once a second; a monitor at the
- * bottom scrolls its ECG. A tap (anywhere) or Space when a peak is in the box
- * is a hit: the little heart wakes a bit and sends blood back to the heart,
+ * "Wake the heart" (owner, 09.12.2026; was "beat in time" with an ECG monitor):
+ * after a purchase or a gift the drop reaches the frame, the view widens to the
+ * whole way, and the frame is a small sleeping heart. Each of three taps on it
+ * (or Space / Enter) wakes it a bit and sends blood back to the big heart,
  * which beats when it arrives. The third arrival closes the circle: one red
  * wave, confetti, the frame's number, then the view closes in on the frame.
- * Esc skips; with no hits the heart finishes by itself after SYNC_AUTO_MS.
+ * Esc skips; with no taps the heart finishes by itself after SYNC_AUTO_MS.
  */
 interface SyncState {
   at: number
@@ -1857,37 +1856,27 @@ interface SyncState {
   beatAt: number
   nextBeat: number
   hits: number
-  perfect: number
   back: { at: number; n: number; arrived?: boolean }[]
   cellBeat: number
-  cellShake: number
-  msg: { text: string; at: number; good: boolean } | null
-  /** Hit and miss words flying up over the monitor, each at its own spot and tilt. */
-  pops: { text: string; at: number; good: boolean; x: number; rot: number }[]
   doneAt: number
   zoomOut: ReturnType<typeof smoothZoom> | null
   zoomIn: ReturnType<typeof smoothZoom> | null
 }
 const SYNC_IN_MS = 1300
 const SYNC_BEAT_MS = 1000
-const SYNC_WINDOW_MS = 200
-const SYNC_PERFECT_MS = 80
 const SYNC_RETURN_MS = 1200
 const SYNC_AUTO_MS = 20000
 /** How long the congratulation stays up before the view closes in (owner: a little longer). */
 const SYNC_HOLD_MS = 4200
 const SYNC_OUT_MS = 1500
-/**
- * The monitor at the bottom of the screen, its title above it in the pixel
- * font. Bigger on a desktop (owner, 09.12.2026), compact on a phone (above the dock).
- */
-function syncMonitor() {
-  const narrow = width < 720
-  const mw = narrow ? Math.min(560, width - 32) : Math.min(860, width - 160)
-  const mh = narrow ? 84 : 128
-  const bottom = narrow ? 104 : 36
-  const title = narrow ? 18 : 28
-  return { narrow, mw, mh, mx: (width - mw) / 2, my: height - mh - bottom, title, above: title + 22 }
+/** Where the little heart is on screen (CSS px of the canvas), for taps on it. */
+let syncCell: { x: number; y: number; r: number } | null = null
+/** A press on the little heart (with a little slack around it, for fingers). */
+function onSyncCell(e: PointerEvent) {
+  if (!syncCell || !canvas.value) return false
+  const r = canvas.value.getBoundingClientRect()
+  const x = e.clientX - r.left, y = e.clientY - r.top
+  return Math.abs(x - syncCell.x) <= syncCell.r && Math.abs(y - syncCell.y) <= syncCell.r
 }
 const syncLive = () => !!flight?.sync?.live && !flight.sync.doneAt
 
@@ -1907,29 +1896,17 @@ function syncChime(i: number) {
   tone(ac, ac.destination, ac.currentTime + 0.01, { f0: fr, f1: fr, type: 'square', g: 0.05, att: 0.004, dec: 0.22, glide: 0.05 })
 }
 
-/** A tap or Space while the game is on: a hit if a beat of the big heart is near. */
+/** A tap on the little heart (or Space / Enter) while the game is on: it wakes a bit, blood goes back. */
 function syncTap() {
   const sy = flight?.sync
   if (!sy || !sy.live || sy.doneAt || sy.hits >= 3) return
   const now = performance.now()
-  // No spamming: after a miss taps rest a moment; one hit per beat.
-  if (now - sy.cellShake < 350 || now - sy.cellBeat < 650) return
-  const since = (((now - sy.beatAt) % SYNC_BEAT_MS) + SYNC_BEAT_MS) % SYNC_BEAT_MS
-  const off = Math.min(since, SYNC_BEAT_MS - since)
-  if (off <= SYNC_WINDOW_MS) {
-    const perfect = off <= SYNC_PERFECT_MS
-    sy.hits++
-    if (perfect) sy.perfect++
-    sy.cellBeat = now
-    sy.back.push({ at: now, n: sy.hits })
-    sy.msg = { text: perfect ? 'Perfect!' : 'Nice', at: now, good: true }
-    sy.pops.push({ text: sy.msg.text, at: now, good: true, x: 0.12 + Math.random() * 0.76, rot: (Math.random() * 2 - 1) * 0.32 })
-    syncChime(sy.hits - 1)
-  } else {
-    sy.cellShake = now
-    sy.msg = { text: since < SYNC_BEAT_MS / 2 ? 'Late' : 'Early', at: now, good: false }
-    sy.pops.push({ text: sy.msg.text, at: now, good: false, x: 0.12 + Math.random() * 0.76, rot: (Math.random() * 2 - 1) * 0.32 })
-  }
+  // A double tap is one tap.
+  if (now - sy.cellBeat < 250) return
+  sy.hits++
+  sy.cellBeat = now
+  sy.back.push({ at: now, n: sy.hits })
+  syncChime(sy.hits - 1)
   requestDraw()
 }
 
@@ -1945,8 +1922,8 @@ function finishSync(f: Flight, now: number) {
 /** The game's part of the flight: the view, the big heart's beats, blood coming back. */
 function stepSync(f: Flight, now: number) {
   const sy = (f.sync ??= {
-    at: now, live: false, liveAt: 0, beatAt: 0, nextBeat: 0, hits: 0, perfect: 0, back: [],
-    cellBeat: -1e9, cellShake: -1e9, msg: null, pops: [], doneAt: 0,
+    at: now, live: false, liveAt: 0, beatAt: 0, nextBeat: 0, hits: 0, back: [],
+    cellBeat: -1e9, doneAt: 0,
     zoomOut: smoothZoom({ x: cx, y: cy, w: width / s }, { x: f.syncView.x, y: f.syncView.y, w: width / f.syncView.s }),
     zoomIn: null,
   })
@@ -1995,7 +1972,7 @@ function stepSync(f: Flight, now: number) {
   f.done(true)
 }
 
-/** The game on screen: the sleeping little heart at the frame, blood coming back, the monitor, the number. */
+/** The game on screen: the sleeping little heart at the frame, blood coming back, the number. */
 function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) => number, sy0: (y: number) => number) {
   const f = flight
   const sy = f?.sync
@@ -2028,9 +2005,9 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
   const c = centerOf(f)
   const fcx = sx(c.x), fcy = sy0(c.y)
   const cs = Math.max(f.size * s, width < 720 ? 44 : 72)
+  syncCell = sy.doneAt ? null : { x: fcx, y: fcy, r: cs / 2 + (width < 720 ? 16 : 10) }
   ctx.save()
   if (!sy.doneAt) {
-    const shake = Math.max(0, 1 - (now - sy.cellShake) / 300) * 5
     const wake = Math.max(0, 1 - (now - sy.cellBeat) / 400)
     ctx.fillStyle = 'rgba(40, 24, 30, 0.95)'
     ctx.fillRect(fcx - cs / 2, fcy - cs / 2, cs, cs)
@@ -2040,7 +2017,7 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
     const life = sy.hits / 3
     const col = `rgb(${Math.round(110 + 120 * life)}, ${Math.round(100 - 50 * life)}, ${Math.round(108 - 50 * life)})`
     const px = (cs * 0.07) * (1 + 0.25 * wake)
-    const ox = fcx + (Math.random() * 2 - 1) * shake
+    const ox = fcx
     ctx.fillStyle = col
     SYNC_HEART.forEach((row, j) => {
       for (let i = 0; i < row.length; i++) if (row[i] === '#') ctx.fillRect(Math.round(ox + (i - 5.5) * px), Math.round(fcy + (j - 5) * px), Math.ceil(px), Math.ceil(px))
@@ -2059,82 +2036,10 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
   }
   ctx.restore()
 
-  // Screen space from here: the monitor, the words.
+  // Screen space from here: the number.
   ctx.save()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  const { narrow, mw, mh, mx, my, title: titlePx } = syncMonitor()
-  if (!sy.doneAt) {
-    // In the site's colours (owner, 09.12.2026): a widget panel (--panel, --line), the trace in --accent.
-    ctx.fillStyle = 'rgba(24, 14, 18, 0.86)'
-    ctx.fillRect(mx, my, mw, mh)
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'
-    ctx.lineWidth = 2
-    ctx.strokeRect(mx, my, mw, mh)
-    const tx = mx + mw * 0.2, pxPerMs = narrow ? 0.26 : 0.4, base = my + mh * 0.62, amp = mh / 84
-    ctx.strokeStyle = sy.live ? 'rgba(238, 106, 85, 0.55)' : 'rgba(255, 255, 255, 0.12)'
-    ctx.strokeRect(tx - SYNC_WINDOW_MS * pxPerMs, my + 8, 2 * SYNC_WINDOW_MS * pxPerMs, mh - 16)
-    ctx.beginPath()
-    ctx.strokeStyle = sy.live ? '#CF312A' : 'rgba(207, 49, 42, 0.4)'
-    ctx.lineWidth = narrow ? 2.5 : 3.5
-    for (let x = mx + 2; x <= mx + mw - 2; x += 2) {
-      let y = base
-      if (sy.live) {
-        const tm = now + (x - tx) / pxPerMs
-        const ph = (((tm - sy.beatAt) % SYNC_BEAT_MS) + SYNC_BEAT_MS) % SYNC_BEAT_MS
-        if (ph < 30) y -= ph * 1.3 * amp
-        else if (ph < 60) y -= ((60 - ph) * 1.3 - (ph - 30) * 0.35) * amp
-        else if (ph < 90) y += 7 * amp * Math.sin(((ph - 60) / 30) * Math.PI)
-      }
-      if (x === mx + 2) ctx.moveTo(x, y)
-      else ctx.lineTo(x, y)
-    }
-    ctx.stroke()
-    // The title above the monitor, big, in the pixel font; no plate (owner), a dark outline keeps it readable.
-    const label = !sy.live ? 'Your heart is waking…' : sy.hits >= 3 ? 'Blood returns to the heart…' : `Tap in time with the heart · ${sy.hits} of 3`
-    ctx.font = PIXEL_FONT.replace('14px', `${titlePx}px`)
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'alphabetic'
-    ctx.lineJoin = 'round'
-    ctx.strokeStyle = 'rgba(12, 6, 9, 0.9)'
-    ctx.lineWidth = 6
-    ctx.strokeText(label, width / 2, my - 12)
-    ctx.fillStyle = '#F6ECEE'
-    ctx.fillText(label, width / 2, my - 12)
-    if (sy.live && now - sy.liveAt > 6000 && sy.hits === 0) {
-      ctx.fillStyle = '#A3919A'
-      ctx.font = `500 ${narrow ? 12 : 14}px Inter, system-ui, sans-serif`
-      ctx.textAlign = 'left'
-      ctx.fillText('Tap anywhere or press Space when a peak is in the box', tx + SYNC_WINDOW_MS * pxPerMs + 16, my + 24)
-    }
-  }
-  // Hit or miss: the word pops out above the monitor at a random spot and tilt,
-  // flies up and fades (owner, 09.12.2026). Big enough to read at a glance.
-  for (let i = sy.pops.length - 1; i >= 0; i--) {
-    const p = sy.pops[i]!
-    const k = (now - p.at) / 1000
-    if (k > 1) {
-      sy.pops.splice(i, 1)
-      continue
-    }
-    const pop = k < 0.12 ? 0.6 + (k / 0.12) * 0.55 : 1.15 - Math.min(0.15, (k - 0.12) * 0.4)
-    const rise = (1 - (1 - k) ** 2) * (narrow ? 50 : 80)
-    const px0 = mx + mw * p.x, py0 = my - titlePx - (narrow ? 28 : 40) - rise
-    ctx.save()
-    ctx.translate(px0, py0)
-    ctx.rotate(p.rot)
-    ctx.scale(pop, pop)
-    ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4
-    ctx.font = PIXEL_FONT.replace('14px', `${narrow ? 30 : 48}px`)
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.lineJoin = 'round'
-    ctx.strokeStyle = 'rgba(12, 6, 9, 0.9)'
-    ctx.lineWidth = 7
-    ctx.strokeText(p.text, 0, 0)
-    ctx.fillStyle = p.good ? '#EE6A55' : '#A3919A'
-    ctx.fillText(p.text, 0, 0)
-    ctx.restore()
-  }
+  const narrow = width < 720
   if (sy.doneAt) {
     // The number of this heartbeat, big, for a moment.
     const k = (now - sy.doneAt - 450) / (SYNC_HOLD_MS - 200)
@@ -2145,7 +2050,7 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
       ctx.textAlign = 'center'
       ctx.textBaseline = 'alphabetic'
       const title = `Heartbeat #${num.toLocaleString('en-US')}`
-      const line = sy.perfect === 3 ? 'Perfect sync · you are part of the heart now' : 'You are part of the heart now'
+      const line = 'You are part of the heart now'
       // A dark plate behind the words, so the flash and the wall never wash them out.
       ctx.font = PIXEL_FONT.replace('14px', `${narrow ? 28 : 40}px`)
       const pw = Math.min(width - 16, Math.max(ctx.measureText(title).width, narrow ? 300 : 340) + 48)
