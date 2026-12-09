@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { CELL_PX, cellsOf, HEART, HEART_ART, HEART_COLORS, HEART_PRICE_FROM, isHeart, isHeartArea, isHeartGlow, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
+import { CELL_PX, cellsOf, HEART, HEART_ART, HEART_COLORS, isHeart, isHeartArea, isHeartGlow, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
 import { makeVessels } from '~/shared/vessels'
-import { easeIn, easeInOut, pointAt, routeTo, routeUpTo, smoothZoom, type Route } from '~/shared/flight'
-import { beatStep, heartbeatLabel, purchasesLastHour } from '~/shared/heartbeat'
+import { pointAt, routeTo, routeUpTo, smoothZoom, type Route } from '~/shared/flight'
+import { beatStep, purchasesLastHour } from '~/shared/heartbeat'
 import { readMine } from '~/shared/mine'
 import { frameAccent } from '~/shared/tags'
 import type { WallFrame } from '~/composables/useWall'
@@ -45,6 +45,8 @@ const props = withDefaults(defineProps<{
    * for (the selected frame, the filter, zones) still shows.
    */
   effects?: boolean
+  /** A soft heartbeat sound when the heart is tapped or held (off by default; the settings menu turns it on). */
+  sound?: boolean
   /** Open on the heart, zoomed so all of it fits on screen (the wall's front page). */
   fitHeart?: boolean
   /**
@@ -54,7 +56,7 @@ const props = withDefaults(defineProps<{
   communities?: CommunityShape[]
   /** The community lit on the wall (a member's card or its plate is open): its whole edge glows. */
   communityId?: number | null
-}>(), { communities: () => [], communityId: null, fitHeart: false, effects: true, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, initialCellPx: 32, showZones: false, closed: () => [] })
+}>(), { communities: () => [], communityId: null, fitHeart: false, effects: true, sound: false, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, initialCellPx: 32, showZones: false, closed: () => [] })
 
 const emit = defineEmits<{
   select: [frame: WallFrame | null]
@@ -213,6 +215,232 @@ function beatShape(dt: number) {
 }
 /** How long one beat shows (shape and the ring it sends out), in seconds. */
 const BEAT_SHOW = 1.4
+/**
+ * The heart answers the visitor (09.12.2026).
+ * Hover: it beats faster, glows (easing in and out) and every beat sends blood
+ * down the vessels; after the pointer leaves, the last blood runs on to the
+ * end of its path. A tap: one beat and a wave that lights the frames it passes.
+ * Held down (the easter egg): the pace climbs for EPIC_MS, then the heart
+ * explodes by itself (let go earlier: a wave as strong as the hold was long). All motion rests when the system asks for less
+ * motion or the effects are off; the sound (if on) still plays.
+ */
+let heartHold: { at: number } | null = null
+/** Shorter than this a press is a tap (the card opens). */
+const HOLD_MS = 600
+/** The easter egg: the pace climbs for 12 s, then the heart explodes by itself. */
+const EPIC_MS = 12000
+const HOLD_FULL_MS = EPIC_MS
+let holdTimer: ReturnType<typeof setTimeout> | null = null
+/** The heart has already exploded under this press: letting go does nothing more. */
+let holdSpent = false
+function startHold() {
+  heartHold = { at: performance.now() }
+  holdSpent = false
+  if (holdTimer) clearTimeout(holdTimer)
+  holdTimer = setTimeout(() => {
+    holdTimer = null
+    if (!heartHold) return
+    heartHold = null
+    holdSpent = true
+    boomSound()
+    quietUntil = performance.now() + 1500
+    if (!still()) explode(performance.now())
+    requestDraw()
+  }, EPIC_MS)
+}
+function endHold() {
+  heartHold = null
+  if (holdTimer) clearTimeout(holdTimer)
+  holdTimer = null
+}
+const heartWaves: { at: number; speed: number; max: number; a: number; w: number; rgb: string }[] = []
+/** Blood sent down the vessels: one per beat while the visitor is on the heart. */
+const bloods: { at: number; speed: number; power: number }[] = []
+/** The explosion: shake, flash, heart pump (ms timestamps). */
+let boom: { at: number } | null = null
+const BOOM_MS = 1400
+/** Pixel drops thrown out by the explosion, in cells from the heart's center. */
+const drops: { at: number; vx: number; vy: number; life: number; size: number; color: string }[] = []
+/** How stirred the heart is (0..1), eased so the glow fades in and out. */
+let stirLevel = 0
+let lastDrawAt = 0
+const holdK = (now: number) => (heartHold ? clamp((now - heartHold.at) / HOLD_FULL_MS, 0, 1) : 0)
+/** Seconds between beats right now: the wall's own pace, quicker while the visitor is on the heart. */
+function paceNow(now: number) {
+  if (heartHold && now - heartHold.at > HOLD_MS) {
+    const k = holdK(now)
+    return 0.85 - 0.6 * (1 - (1 - k) ** 2)
+  }
+  if (heartHover || heartHold) return Math.min(beatEvery, 0.9)
+  return beatEvery
+}
+/** 0..1: how much the visitor wants the heart stirred right now. */
+function stirTarget(now: number) {
+  if (heartHold && now - heartHold.at > HOLD_MS) return 0.55 + 0.45 * holdK(now)
+  return heartHover || heartHold ? 0.55 : 0
+}
+/** A beat starts now; while the visitor is on the heart it sends blood down the vessels. */
+function beatNow(now: number) {
+  lastBeat = now
+  if (!still() && (heartHover || heartHold)) sendBlood(now, heartHold ? 1 + holdK(now) : 1)
+}
+function sendBlood(now: number, power = 1) {
+  // Screen px per second, kept in cells so zooming does not change the path.
+  bloods.push({ at: now, speed: (360 + 120 * power) / s, power })
+}
+
+// The sound of the heart, made on the spot (no audio file): soft and low.
+let audio: AudioContext | null = null
+function audioCtx(): AudioContext | null {
+  if (!props.sound || !import.meta.client) return null
+  try {
+    audio ??= new AudioContext()
+    if (audio.state === 'suspended') void audio.resume()
+    return audio
+  } catch {
+    return null // no Web Audio here: the heart beats in silence
+  }
+}
+// Building blocks of the sounds: a gliding tone, a filtered noise burst, a small reverb.
+interface Tone { f0: number; f1: number; g: number; att: number; dec: number; glide: number; type?: OscillatorType }
+function tone(ac: AudioContext, out: AudioNode, t: number, o: Tone) {
+  const osc = ac.createOscillator()
+  const v = ac.createGain()
+  osc.type = o.type ?? 'sine'
+  osc.frequency.setValueAtTime(o.f0, t)
+  osc.frequency.exponentialRampToValueAtTime(o.f1, t + o.glide)
+  v.gain.setValueAtTime(0.0001, t)
+  v.gain.exponentialRampToValueAtTime(o.g, t + o.att)
+  v.gain.exponentialRampToValueAtTime(0.0001, t + o.att + o.dec)
+  osc.connect(v).connect(out)
+  osc.start(t)
+  osc.stop(t + o.att + o.dec + 0.05)
+}
+function noise(ac: AudioContext, out: AudioNode, t: number, o: { g: number; dec: number; f0: number; f1: number }) {
+  const len = Math.floor(ac.sampleRate * (o.dec + 0.05))
+  const buf = ac.createBuffer(1, len, ac.sampleRate)
+  const d = buf.getChannelData(0)
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
+  const src = ac.createBufferSource()
+  src.buffer = buf
+  const f = ac.createBiquadFilter()
+  f.type = 'lowpass'
+  f.Q.value = 0.7
+  f.frequency.setValueAtTime(o.f0, t)
+  f.frequency.exponentialRampToValueAtTime(o.f1, t + o.dec)
+  const v = ac.createGain()
+  v.gain.setValueAtTime(0.0001, t)
+  v.gain.exponentialRampToValueAtTime(o.g, t + 0.008)
+  v.gain.exponentialRampToValueAtTime(0.0001, t + o.dec)
+  src.connect(f).connect(v).connect(out)
+  src.start(t)
+  src.stop(t + o.dec + 0.05)
+}
+function lowpass(ac: AudioContext, out: AudioNode, hz: number) {
+  const f = ac.createBiquadFilter()
+  f.type = 'lowpass'
+  f.frequency.value = hz
+  f.connect(out)
+  return f
+}
+function reverb(ac: AudioContext, out: AudioNode, secs: number, wet: number) {
+  const len = Math.floor(ac.sampleRate * secs)
+  const buf = ac.createBuffer(2, len, ac.sampleRate)
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c)
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3
+  }
+  const conv = ac.createConvolver()
+  conv.buffer = buf
+  const w = ac.createGain()
+  w.gain.value = wet
+  const input = ac.createGain()
+  input.connect(out)
+  input.connect(conv).connect(w).connect(out)
+  return input
+}
+
+/** A heartbeat as through a stethoscope: a muffled lub-dub (owner's pick, 09.12.2026), `strength` 0.2..1.5. */
+function thump(strength = 1, pace = 1) {
+  const ac = audioCtx()
+  if (!ac) return
+  const t = ac.currentTime + 0.01
+  const k = clamp(strength, 0.2, 1.5)
+  // A racing heart beats tighter: lub and dub come closer and ring shorter.
+  const q = clamp(pace / 0.85, 0.35, 1)
+  const dub = 0.24 * q
+  const f = lowpass(ac, ac.destination, 260)
+  tone(ac, f, t, { f0: 62, f1: 40, g: 0.5 * k, att: 0.012, dec: 0.16 * q, glide: 0.12 * q })
+  noise(ac, f, t, { g: 0.18 * k, dec: 0.09 * q, f0: 180, f1: 60 })
+  tone(ac, f, t + dub, { f0: 70, f1: 48, g: 0.3 * k, att: 0.01, dec: 0.12 * q, glide: 0.1 * q })
+  noise(ac, f, t + dub, { g: 0.1 * k, dec: 0.07 * q, f0: 220, f1: 80 })
+}
+/**
+ * The heart has one voice. Its own beats (quiet, at the wall's bpm), the quicker
+ * beats while the pointer is on it, the beats of new purchases (louder), a tap
+ * and a hold all ask for a beat here, and the heart never sounds two beats on
+ * top of each other: a beat asked for while the last one still sounds (a
+ * lub-dub is ~0.36 s) is dropped, the heart has just beaten. A tap may follow
+ * sooner. After the explosion the heart is silent for a moment. Nothing plays
+ * in a hidden tab.
+ */
+let lastVoiceAt = -Infinity
+let quietUntil = 0
+const VOICE: Record<'wall' | 'hover' | 'buy' | 'tap', number> = { wall: 0.28, hover: 0.4, buy: 0.65, tap: 1 }
+function heartVoice(level: number, kind: 'wall' | 'hover' | 'hold' | 'buy' | 'tap', pace = 1) {
+  if (!props.sound || !import.meta.client || document.hidden) return
+  const now = performance.now()
+  if (now < quietUntil) return
+  // Held, the heart races: every quickened beat is heard, each a shorter lub-dub.
+  const gap = kind === 'hold' ? Math.min(420, pace * 1000 * 0.8) : kind === 'tap' ? 250 : 420
+  if (now - lastVoiceAt < gap) return
+  lastVoiceAt = now
+  thump(level, kind === 'hold' ? pace : 1)
+}
+// Browsers keep sound off until the visitor touches the page: wake it then.
+function wakeAudio() {
+  if (props.sound && audio?.state === 'suspended') void audio.resume()
+  else if (props.sound && !audio) audioCtx()
+}
+
+/** The explosion: an 8-bit blast (owner's pick, 09.12.2026), crunchy noise and a falling square tone over a low thud. */
+function boomSound() {
+  const ac = audioCtx()
+  if (!ac) return
+  const t = ac.currentTime + 0.01
+  const r = reverb(ac, ac.destination, 1.2, 0.2)
+  tone(ac, r, t, { f0: 440, f1: 40, type: 'square', g: 0.12, att: 0.003, dec: 0.7, glide: 0.6 })
+  noise(ac, lowpass(ac, r, 1800), t, { g: 0.3, dec: 0.9, f0: 4000, f1: 200 })
+  tone(ac, lowpass(ac, r, 200), t, { f0: 60, f1: 35, g: 0.5, att: 0.01, dec: 0.4, glide: 0.3 })
+}
+
+/** Let go after the easter egg: flash, shake, shock waves, a burst of drops and blood. */
+function explode(now: number) {
+  boom = { at: now }
+  lastBeat = now
+  const waves = [
+    { d: 0, speed: 1300, w: 22, a: 0.85, rgb: '255, 230, 230' },
+    { d: 140, speed: 1050, w: 16, a: 0.75, rgb: '255, 90, 110' },
+    { d: 320, speed: 850, w: 12, a: 0.6, rgb: '255, 70, 95' },
+    { d: 600, speed: 650, w: 8, a: 0.45, rgb: '255, 140, 150' },
+  ]
+  for (const w of waves) heartWaves.push({ at: now + w.d, speed: w.speed, max: 4200, a: w.a, w: w.w, rgb: w.rgb })
+  for (let k = 0; k < 4; k++) bloods.push({ at: now + k * 160, speed: (900 - k * 120) / s, power: 2.4 - k * 0.4 })
+  const palette = ['#FF4A5C', '#E5453A', '#CF312A', '#FF8A8A', '#FFD0D0', '#8E1B22']
+  for (let i = 0; i < 180; i++) {
+    const a = Math.random() * Math.PI * 2
+    const sp = (250 + Math.random() * 1100) / s // cells per second
+    drops.push({
+      at: now + Math.random() * 120,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      life: 1100 + Math.random() * 1500,
+      size: 3 + Math.floor(Math.random() * 4) * 2,
+      color: palette[i % palette.length]!,
+    })
+  }
+}
+
 function countPurchases() {
   perHour = purchasesLastHour(props.frames, Date.now())
   beatEvery = beatStep(perHour).every
@@ -244,7 +472,7 @@ const beatQueue: number[] = []
 const FRESH_MS = 9000
 const fresh = new Map<number, number>()
 
-const VESSELS = makeVessels().map((v) => {
+const VESSELS_RAW = makeVessels().map((v) => {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   for (let i = 0; i < v.points.length; i += 2) {
     x0 = Math.min(x0, v.points[i]!); x1 = Math.max(x1, v.points[i]!)
@@ -252,16 +480,41 @@ const VESSELS = makeVessels().map((v) => {
   }
   return { ...v, box: { x0, y0, x1, y1 } }
 })
-
-function heartPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number) {
-  const h = w * 0.9
-  const top = cy - h * 0.35
-  ctx.beginPath()
-  ctx.moveTo(cx, cy + h * 0.5)
-  ctx.bezierCurveTo(cx - w * 0.6, cy + h * 0.05, cx - w * 0.5, top - h * 0.3, cx, top + h * 0.05)
-  ctx.bezierCurveTo(cx + w * 0.5, top - h * 0.3, cx + w * 0.6, cy + h * 0.05, cx, cy + h * 0.5)
-  ctx.closePath()
-}
+/**
+ * Each vessel with its length and `from`: how far blood has run (in cells)
+ * when it reaches the vessel's start. Main vessels start at the heart (0);
+ * a branch starts where it leaves its parent.
+ */
+const VESSELS = (() => {
+  const list = VESSELS_RAW.map((v) => {
+    let len = 0
+    for (let i = 2; i < v.points.length; i += 2) len += Math.abs(v.points[i]! - v.points[i - 2]!) + Math.abs(v.points[i + 1]! - v.points[i - 1]!)
+    return { ...v, len, from: -1 }
+  })
+  const along = (v: (typeof list)[number], x: number, y: number): number => {
+    let acc = 0
+    for (let i = 2; i < v.points.length; i += 2) {
+      const ax = v.points[i - 2]!, ay = v.points[i - 1]!, bx = v.points[i]!, by = v.points[i + 1]!
+      if (Math.min(ax, bx) <= x && x <= Math.max(ax, bx) && Math.min(ay, by) <= y && y <= Math.max(ay, by)) return acc + Math.abs(x - ax) + Math.abs(y - ay)
+      acc += Math.abs(bx - ax) + Math.abs(by - ay)
+    }
+    return -1
+  }
+  const byWidth = [...list].sort((a, b) => b.width - a.width)
+  for (const v of byWidth) {
+    if (v.width >= 0.999) { v.from = 0; continue }
+    let best = -1
+    for (const p of byWidth) {
+      if (p === v || p.width <= v.width || p.from < 0) continue
+      const a = along(p, v.points[0]!, v.points[1]!)
+      if (a >= 0) { best = p.from + a; break }
+    }
+    v.from = best >= 0 ? best : 0
+  }
+  return list
+})()
+/** The farthest blood can run, in cells. */
+const VESSEL_REACH = Math.max(0, ...VESSELS.map((v) => v.from + v.len))
 
 /** A cell of the heart: once someone owns it, frameAt finds them there. */
 const HEART_CELL0 = cellsOf(HEART)[0]!
@@ -406,17 +659,24 @@ function drawFall(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
  * The heart of the wall, its top-left corner at (x, y) on screen. It beats
  * (lub-dub): the ring of glow around it brightens and the drawing lights up.
  */
-function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, b: number) {
+function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, b: number, stir = 0, pump = 0) {
   const { art, glow } = heartImages()
   const w = HEART.w * s, h = HEART.h * s
   ctx.save()
+  // The explosion swells the heart for a moment; held long, it trembles.
+  if (pump) {
+    const k = 1 + pump
+    ctx.translate(x + w / 2, y + h / 2)
+    ctx.scale(k, k)
+    ctx.translate(-(x + w / 2), -(y + h / 2))
+  }
   ctx.imageSmoothingEnabled = false
-  ctx.globalAlpha = calm() ? 0.14 : 0.14 + 0.16 * b
+  ctx.globalAlpha = calm() ? 0.14 : Math.min(1, 0.14 + 0.16 * b + 0.22 * stir)
   ctx.drawImage(glow, x - s, y - s, w + 2 * s, h + 2 * s)
   ctx.globalAlpha = 1
   if (!calm()) {
-    ctx.shadowColor = `rgba(255, 50, 80, ${0.35 + 0.4 * b})`
-    ctx.shadowBlur = clamp(s * (1.5 + 1.5 * b), 8, 60)
+    ctx.shadowColor = `rgba(255, 50, 80, ${Math.min(1, 0.35 + 0.4 * b + 0.3 * stir)})`
+    ctx.shadowBlur = clamp(s * (1.5 + 1.5 * b) * (1 + 0.8 * stir), 8, 80)
   }
   ctx.drawImage(art, x, y, w, h)
   ctx.shadowBlur = 0
@@ -652,8 +912,32 @@ function draw() {
 
   const now = performance.now()
   stepFlight(now)
-  while (beatQueue.length && beatQueue[0]! <= now) lastBeat = beatQueue.shift()!
-  if (!still() && now - lastBeat >= beatEvery * 1000) lastBeat = now
+  let bought = false
+  while (beatQueue.length && beatQueue[0]! <= now) {
+    lastBeat = beatQueue.shift()!
+    bought = true
+  }
+  if (bought) heartVoice(VOICE.buy, 'buy')
+  const pace = paceNow(now)
+  if (!still() && now - lastBeat >= pace * 1000) {
+    beatNow(now)
+    // Every beat is heard (if the sound is on): quietly at the wall's own pace,
+    // a little louder under the pointer, louder still as a hold climbs.
+    if (heartHold && now - heartHold.at > HOLD_MS) heartVoice(0.35 + 0.65 * holdK(now), 'hold', pace)
+    else heartVoice(heartHover || heartHold ? VOICE.hover : VOICE.wall, heartHover || heartHold ? 'hover' : 'wall')
+  }
+  // The glow eases towards what the visitor asks for, in and out.
+  const frameDt = lastDrawAt ? Math.min(0.1, (now - lastDrawAt) / 1000) : 0
+  lastDrawAt = now
+  const target = still() ? 0 : stirTarget(now)
+  stirLevel += (target - stirLevel) * (1 - Math.exp(-frameDt / 0.35))
+  if (Math.abs(target - stirLevel) < 0.004) stirLevel = target
+  const stir = stirLevel
+  // The explosion: a short shake of the whole wall.
+  const boomK = boom ? (now - boom.at) / BOOM_MS : 1
+  if (boom && boomK >= 1) boom = null
+  const hk = holdK(now)
+  const shakeAmp = still() ? 0 : (boom ? 16 * (1 - boomK) ** 2 : heartHold ? 2.5 * hk * hk : 0)
   const dt = (now - lastBeat) / 1000
   // The heart still beats once for a flight with the effects off.
   const b = still() && !flight ? 0 : beatShape(dt)
@@ -663,6 +947,7 @@ function draw() {
 
   ctx.fillStyle = COLORS.outside
   ctx.fillRect(0, 0, width, height)
+  if (shakeAmp > 0.05) ctx.translate((Math.random() * 2 - 1) * shakeAmp, (Math.random() * 2 - 1) * shakeAmp)
   ctx.fillStyle = COLORS.wall
   ctx.fillRect(sx(0), sy(0), W, W)
 
@@ -746,6 +1031,17 @@ function draw() {
       const ph = dt / BEAT_SHOW
       rings.push({ x: hcx, y: hcy, r: ph * 420, a: 0.16 * (1 - ph), rgb: '255, 80, 105', w: 26 })
     }
+    // The visitor's waves: a tap sends one, the explosion four shock waves.
+    for (let i = heartWaves.length - 1; i >= 0; i--) {
+      const hw = heartWaves[i]!
+      const r = ((now - hw.at) / 1000) * hw.speed
+      if (r < 0) continue
+      if (r > hw.max) {
+        heartWaves.splice(i, 1)
+        continue
+      }
+      rings.push({ x: hcx, y: hcy, r, a: hw.a * (1 - r / hw.max) ** 1.5, rgb: hw.rgb, w: hw.w })
+    }
     for (let i = pulses.length - 1; i >= 0; i--) {
       const p = pulses[i]!
       const age = now - p.at
@@ -820,6 +1116,56 @@ function draw() {
     ctx.lineWidth = vw * w
     vesselsPath(ctx, sx, sy, w, viewCells)
     ctx.stroke()
+  }
+  // Blood from the heart: a drop runs down every vessel and on to the end of its
+  // path, even after the pointer has left the heart. It is blood, not light:
+  // a gradient from dark burgundy at the tail to bright scarlet at the head
+  // (owner, 09.12.2026: no white), drawn in steps along the dash.
+  if (bloods.length && !still()) {
+    const farCorner = Math.max(Math.hypot(hcx, hcy), Math.hypot(width - hcx, hcy), Math.hypot(hcx, height - hcy), Math.hypot(width - hcx, height - hcy))
+    ctx.lineCap = 'butt'
+    // Tail to head: [share of the drop's length behind the head, colour, alpha].
+    const BLOOD: [number, string, number][] = [
+      [1, '90, 10, 22', 0.55],
+      [0.75, '130, 14, 30', 0.7],
+      [0.5, '175, 20, 38', 0.85],
+      [0.28, '215, 36, 48', 0.95],
+      [0.12, '245, 62, 62', 1],
+    ]
+    for (let i = bloods.length - 1; i >= 0; i--) {
+      const bl = bloods[i]!
+      const d = ((now - bl.at) / 1000) * bl.speed // cells along the path
+      if (d < 0) continue
+      // Done at the end of the longest path, or once it is well past the screen's edge.
+      if (d > VESSEL_REACH + 10 || d * s > farCorner * 1.6 + 200) {
+        bloods.splice(i, 1)
+        continue
+      }
+      const len = Math.max(6 * s, 48) * Math.min(1.4, 0.8 + 0.2 * bl.power)
+      for (const v of VESSELS) {
+        const local = d - v.from
+        if (local <= 0 || local - len / s > v.len) continue
+        const b0 = v.box
+        if (b0.x1 < viewCells.x0 || b0.x0 > viewCells.x1 || b0.y1 < viewCells.y0 || b0.y0 > viewCells.y1) continue
+        const fade = clamp((v.len - local) / 6 + 0.25, 0, 1) * clamp(local / 2, 0, 1)
+        const at = local * s
+        ctx.beginPath()
+        ctx.moveTo(sx(v.points[0]!), sy(v.points[1]!))
+        for (let k = 2; k < v.points.length; k += 2) ctx.lineTo(sx(v.points[k]!), sy(v.points[k + 1]!))
+        // Each step covers from its point to the head; the brighter ones on top.
+        for (const [share, rgb, a] of BLOOD) {
+          const seg = len * share
+          ctx.setLineDash([seg, 1e7])
+          ctx.lineDashOffset = -(at - seg)
+          // Wider than the vessel, so the drop reads as blood pushing through it.
+          ctx.lineWidth = Math.max(2.5, vw * v.width * (1.7 + 0.9 * (1 - share)))
+          ctx.strokeStyle = `rgba(${rgb}, ${a * fade})`
+          ctx.stroke()
+        }
+      }
+    }
+    ctx.setLineDash([])
+    ctx.lineCap = 'round'
   }
   ctx.restore()
 
@@ -1046,27 +1392,14 @@ function draw() {
   // The heart: always beating. Its owner, once there is one, in the locket on it.
   const hx = sx(HEART.x), hy = sy(HEART.y), hw = HEART.w * s, hh = HEART.h * s
   const owner = props.frameAt(HEART_CELL0.x, HEART_CELL0.y)
-  const heartTaken = !!owner
   const heartVisible = hx + hw > -100 && hy + hh > -100 && hx < width + 100 && hy < height + 100
   if (heartVisible) {
-    drawHeart(ctx, hx, hy, b)
+    const pump = still() ? 0 : (boom ? 0.16 * Math.max(0, 1 - boomK * 2.2) : 0) + (heartHold ? 0.012 * hk * Math.sin(now / 38) : 0)
+    drawHeart(ctx, hx, hy, still() ? b : Math.max(b, boom ? 1.6 * (1 - boomK) : 0), stir, pump)
     if (owner) drawLocket(ctx, sx(LOCKET.x), sy(LOCKET.y), LOCKET.size * s, owner, owner.id === props.selectedId)
   }
   drawFall(ctx, now, sx, sy)
-  const heartLabels = heartHover || props.heartActive
-  if (s >= 3 && heartLabels) {
-    const label = heartTaken ? 'The heart' : `The heart · from $${HEART_PRICE_FROM.toLocaleString('en-US')}`
-    ctx.font = "500 12px Inter, system-ui, sans-serif"
-    const tw = ctx.measureText(label).width + 24
-    const lx = hx + hw / 2 - tw / 2, ly = hy - 40
-    ctx.fillStyle = COLORS.heart
-    roundRectPath(ctx, lx, ly, tw, 26, 13)
-    ctx.fill()
-    ctx.fillStyle = '#FFFFFF'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(label, lx + tw / 2, ly + 13.5)
-  }
+  // No labels round the heart (09.12.2026): its price is in Prices, its pace (bpm) in Live.
 
   // A frame this visitor just bought: a gold rim and its number for a few
   // seconds. Their frames carry no lasting mark: "My" in the filter bar finds them.
@@ -1118,29 +1451,6 @@ function draw() {
     }
   }
 
-  // The heart's pace, under it: how alive the wall is right now.
-  if (s >= 3 && heartVisible && heartLabels) {
-    const label = heartbeatLabel(perHour)
-    ctx.save()
-    ctx.font = '500 12px Inter, system-ui, sans-serif'
-    const tw = ctx.measureText(label).width + 30
-    const lx = hx + hw / 2 - tw / 2, ly = hy + hh + 14
-    ctx.fillStyle = 'rgba(42, 10, 16, 0.9)'
-    roundRectPath(ctx, lx, ly, tw, 24, 12)
-    ctx.fill()
-    ctx.strokeStyle = `rgba(255, 90, 110, ${0.35 + 0.5 * Math.min(1, b)})`
-    ctx.lineWidth = 1
-    ctx.stroke()
-    ctx.fillStyle = '#FF5A6E'
-    heartPath(ctx, lx + 14, ly + 12, 9 + 2 * Math.min(1, b))
-    ctx.fill()
-    ctx.fillStyle = '#F3E6E8'
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(label, lx + 22, ly + 12.5)
-    ctx.restore()
-  }
-
   // The zone lit from the stats panel: a bright outline over the photos.
   const hz = props.highlightZone ? ZONES.findIndex((z) => z.id === props.highlightZone) : -1
   if (hz >= 0) {
@@ -1189,6 +1499,45 @@ function draw() {
     ctx.strokeRect(gx - 4, gy - 4, gs + 8, gs + 8)
   }
 
+  // The explosion's drops, then its flash; a red edge grows while the heart is held.
+  if (drops.length) {
+    ctx.save()
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const p = drops[i]!
+      const t = (now - p.at) / 1000
+      if (t < 0) continue
+      if (t * 1000 > p.life || still()) {
+        drops.splice(i, 1)
+        continue
+      }
+      // They slow down as they fly (drag), then fade.
+      const k = 1.6
+      const dist = (1 - Math.exp(-k * t)) / k
+      const px = sx(HEART.cx + p.vx * dist), py = sy(HEART.cy + p.vy * dist)
+      ctx.globalAlpha = Math.max(0, 1 - (t * 1000) / p.life)
+      ctx.fillStyle = p.color
+      ctx.fillRect(Math.round(px), Math.round(py), p.size, p.size)
+    }
+    ctx.restore()
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  if (!still() && boom && boomK < 0.6) {
+    const k = boomK / 0.6
+    const flash = ctx.createRadialGradient(hcx, hcy, 0, hcx, hcy, Math.max(width, height))
+    flash.addColorStop(0, `rgba(255, 240, 240, ${0.9 * (1 - k)})`)
+    flash.addColorStop(0.25, `rgba(255, 80, 95, ${0.55 * (1 - k)})`)
+    flash.addColorStop(1, `rgba(120, 10, 25, ${0.35 * (1 - k)})`)
+    ctx.fillStyle = flash
+    ctx.fillRect(0, 0, width, height)
+  }
+  if (!still() && heartHold && hk > 0.05) {
+    const edge = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.35, width / 2, height / 2, Math.max(width, height) * 0.75)
+    edge.addColorStop(0, 'rgba(160, 10, 30, 0)')
+    edge.addColorStop(1, `rgba(160, 10, 30, ${0.45 * hk})`)
+    ctx.fillStyle = edge
+    ctx.fillRect(0, 0, width, height)
+  }
+
   // Keep it alive while something moves; between beats, sleep until the next one.
   if (sleepTimer) {
     clearTimeout(sleepTimer)
@@ -1198,10 +1547,10 @@ function draw() {
     requestDraw()
   } else if (still()) {
     if ((!calm() && fresh.size) || ceremony || zoneTip) sleepTimer = setTimeout(requestDraw, 1000)
-  } else if (pulses.length || fresh.size || ceremony || zoneTip || (heartVisible && dt < BEAT_SHOW)) {
+  } else if (pulses.length || heartWaves.length || bloods.length || drops.length || boom || heartHold || stir > 0 || fresh.size || ceremony || zoneTip || (heartVisible && dt < BEAT_SHOW)) {
     requestDraw()
   } else {
-    sleepTimer = setTimeout(requestDraw, Math.max(16, lastBeat + beatEvery * 1000 - now))
+    sleepTimer = setTimeout(requestDraw, Math.max(16, lastBeat + pace * 1000 - now))
   }
 
   emit('view', { cx, cy, w: width / s, h: height / s })
@@ -1251,26 +1600,71 @@ interface Flight {
   t0: number
   /**
    * Phase ends, in ms from t0: the view reaches the heart, (a frame just
-   * bought or unwrapped: a drop falls onto the heart,) the beat, the drop arrives.
+   * bought or unwrapped: a drop falls onto the heart,) the beat, the drop
+   * arrives (the view at its widest), the view has closed in on the frame.
    */
-  aEnd: number; fallEnd: number; beatEnd: number; bEnd: number
+  aEnd: number; fallEnd: number; beatEnd: number; bEnd: number; cEnd: number
   /** A drop of blood falls onto the heart first: a frame just bought or a gift just opened. */
   fall: boolean
   zoomToHeart: ReturnType<typeof smoothZoom>
   /** Cell size at the heart and at the frame. */
   sHeart: number; sEnd: number
-  /** How far the view zooms out half way (natural log of the factor). */
-  dip: number
+  /** Close on the drop for the first stretch of the way; at the widest when it arrives, the whole way in view. */
+  sClose: number; sPeak: number
+  /** Where the view looks at its widest: the frame (the drop has just reached it). */
+  mid: { x: number; y: number }
+  /** Time share → share of the way, so the drop moves at an even pace on screen while the zoom changes. */
+  pace: Float64Array
+  /** From the widest view to the frame. */
+  zoomToFrame: ReturnType<typeof smoothZoom>
   done: (arrived: boolean) => void
 }
 let flight: Flight | null = null
 /** After the arrival: the lit way fades, the ring spreads, the finale plays. */
 let arrival: { id: number | null; x: number; y: number; size: number; finale: Finale; route: Route; at: number } | null = null
 const ARRIVE_MS = 1800
-/** The falling drop, then the impulse it sends through the heart. */
-const FALL_MS = 900
-const IMPULSE_MS = 700
+/**
+ * Timing (owner, 09.12.2026: slower, so a visitor sees what happens). A frame
+ * just bought or a gift just opened: ~20 s in all — the view settles on the
+ * heart, a drop falls onto it, an impulse runs through it, then the blood
+ * leaves slowly and the view follows it. Search, Live, a link: 7-9 s (09.12: faster).
+ * Any key, click or tap (a drag or a pinch on a phone) skips to the end.
+ */
+const FALL_MS = 2200
+const IMPULSE_MS = 1500
 const FINALE_MS = { select: 0, birth: 1000, unwrap: 1100 }
+const BUY_TOTAL_MS = 20000
+/** From the widest view (the whole way) in to the frame. */
+const ZOOM_IN_MS = 2200
+/** The first part of the way the view stays close on the drop. */
+const CLOSE_SHARE = 0.2
+const smooth = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t) }
+/** Cell size at share p of the way: from the heart in close, held, then out to the widest. */
+function wayScale(p: number, sHeart: number, sClose: number, sPeak: number) {
+  if (p < CLOSE_SHARE) return Math.exp(Math.log(sHeart) + (Math.log(sClose) - Math.log(sHeart)) * smooth(p / (CLOSE_SHARE * 0.45)))
+  return Math.exp(Math.log(sClose) + (Math.log(sPeak) - Math.log(sClose)) * smooth((p - CLOSE_SHARE) / (1 - CLOSE_SHARE)))
+}
+/** Share of the way covered at time share u of the travel (from the flight's pace table). */
+function wayAt(f: { pace: Float64Array }, u: number) {
+  const P = f.pace, N = P.length - 1
+  u = clamp(u, 0, 1)
+  let lo = 0, hi = N
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1
+    if (P[m]! < u) lo = m
+    else hi = m
+  }
+  const span = P[hi]! - P[lo]!
+  return (lo + (span > 0 ? (u - P[lo]!) / span : 0)) / N
+}
+/** Speeds up gently, keeps an even pace for most of the way, slows gently: never a sudden rush. */
+function cruise(t: number, edge = 0.18) {
+  t = clamp(t, 0, 1)
+  const v = 1 / (1 - edge) // the even pace that covers the way in time
+  if (t < edge) return (v / (2 * edge)) * t * t
+  if (t > 1 - edge) return 1 - (v / (2 * edge)) * (1 - t) ** 2
+  return v * (t - edge / 2)
+}
 
 function flyTo(target: { id?: number | null; x: number; y: number; size: number }, finale: Finale = 'select'): Promise<boolean> {
   skipFlight(false)
@@ -1288,24 +1682,58 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
   const route = routeTo(target.x, target.y, target.size)
   const sHeart = Math.min(heartFitPx(), sEnd)
   const zoomToHeart = smoothZoom({ x: cx, y: cy, w: width / s }, { x: HEART.cx, y: HEART.cy, w: width / sHeart })
-  const aEnd = clamp(450 + zoomToHeart.S * 260, 500, 1400)
   const fall = finale !== 'select'
+  // To the heart: unhurried, longer from far away.
+  const aEnd = fall ? clamp(1400 + zoomToHeart.S * 500, 1800, 3200) + 600 : clamp(900 + zoomToHeart.S * 300, 1100, 1700)
   const fallEnd = fall ? aEnd + FALL_MS : aEnd
-  const beatEnd = fall ? fallEnd + IMPULSE_MS : aEnd + 450
-  const bEnd = beatEnd + (route.length ? clamp(1500 + route.length * 2.2, 1800, 3200) : 0)
-  // Half way, zoom out enough to see a good part of a long way.
-  const chord = Math.hypot(tx - HEART.cx, ty - HEART.cy)
-  const sFit = (Math.min(width, height) * 0.55) / Math.max(chord, 1)
-  const dip = Math.max(0, (Math.log(sHeart) + Math.log(sEnd)) / 2 - Math.log(sFit))
+  const beatEnd = fall ? fallEnd + IMPULSE_MS : aEnd + 500
+  // Along the vessels: a purchase fills the rest of its ~20 s; a search takes 8-11 s.
+  const travel = !route.length ? 0 : fall
+    ? Math.max(9000, BUY_TOTAL_MS - beatEnd - ZOOM_IN_MS)
+    : clamp(3800 + route.length * 4, 4500, 6000)
+  const bEnd = beatEnd + travel
+  const cEnd = bEnd + (fall ? ZOOM_IN_MS : 1500)
+  // The zoom along the way (owner, 09.12.2026): very close on the drop for the
+  // first CLOSE_SHARE of the way, then widening steadily until, as the drop
+  // reaches the cell, the whole way from the heart is in view; then in to the frame.
+  const sClose = clamp(Math.max(sEnd, Math.min(width, height) / 12), MIN_CELL_PX, MAX_CELL_PX)
+  let bx0 = Math.min(HEART.x, target.x), by0 = Math.min(HEART.y, target.y)
+  let bx1 = Math.max(HEART.x + HEART.w, target.x + target.size), by1 = Math.max(HEART.y + HEART.h, target.y + target.size)
+  for (let i = 0; i < route.points.length; i += 2) {
+    bx0 = Math.min(bx0, route.points[i]!); bx1 = Math.max(bx1, route.points[i]!)
+    by0 = Math.min(by0, route.points[i + 1]!); by1 = Math.max(by1, route.points[i + 1]!)
+  }
+  // The drop stays in the middle of the screen all the way (owner, 09.12.2026),
+  // so at the widest the whole way must fit around the frame, not around its middle.
+  const hx = Math.max(tx - bx0, bx1 - tx) + 3, hy = Math.max(ty - by0, by1 - ty) + 3
+  const sPeak = Math.min(sClose, clamp(Math.min((width * 0.45) / hx, (height * 0.42) / hy), MIN_CELL_PX, MAX_CELL_PX))
+  const mid = { x: tx, y: ty }
+  const zoomToFrame = route.length
+    ? smoothZoom({ x: tx, y: ty, w: width / sPeak }, { x: tx, y: ty, w: width / sEnd })
+    : smoothZoom({ x: HEART.cx, y: HEART.cy, w: width / sHeart }, { x: tx, y: ty, w: width / sEnd })
+  // Time spent on each bit of the way grows with the zoom there: the drop then
+  // crosses the screen at an even pace, close up and far out alike.
+  const N = 240
+  const pace = new Float64Array(N + 1)
+  for (let i = 1; i <= N; i++) pace[i] = pace[i - 1]! + wayScale(i / N, sHeart, sClose, sPeak)
+  for (let i = 1; i <= N; i++) pace[i] = pace[i]! / pace[N]!
   return new Promise((resolve) => {
     flight = {
       id: target.id ?? null, x: target.x, y: target.y, size: target.size, finale, route,
-      t0: performance.now(), aEnd, fallEnd, beatEnd, bEnd, fall, zoomToHeart, sHeart, sEnd, dip,
+      t0: performance.now(), aEnd, fallEnd, beatEnd, bEnd, cEnd, fall, zoomToHeart, sHeart, sEnd,
+      sClose, sPeak, mid, pace, zoomToFrame,
       done: resolve,
     }
     window.addEventListener('keydown', onFlightKey, true)
+    window.addEventListener('pointerdown', onFlightPress, true)
     requestDraw()
   })
+}
+
+/** A click or a tap anywhere (the wall, a panel, the header) skips the flight. */
+function onFlightPress() {
+  if (!flight || performance.now() - flight.t0 < 250) return
+  skipFlight()
 }
 
 /** Ends the flight now: the view jumps to the frame. `arrived` false: a new flight replaces it. */
@@ -1314,6 +1742,7 @@ function skipFlight(arrived = true) {
   if (!f) return
   flight = null
   window.removeEventListener('keydown', onFlightKey, true)
+  window.removeEventListener('pointerdown', onFlightPress, true)
   if (arrived) {
     const c = centerOf(f)
     cx = c.x; cy = c.y; s = f.sEnd
@@ -1328,14 +1757,15 @@ function onFlightKey(e: KeyboardEvent) {
   if (!flight) return
   // The Enter that started a search flight reaches here too: let it pass.
   if (performance.now() - flight.t0 < 150) return
-  // Typing a space in a field is not a skip.
+  // Any key skips; typing in a field only with Esc or Enter.
   const el = e.target as HTMLElement | null
-  if (e.key === ' ' && el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return
+  const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
+  if (typing && e.key !== 'Escape' && e.key !== 'Enter') return
   if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
     e.preventDefault()
     e.stopPropagation()
-    skipFlight()
   }
+  skipFlight()
 }
 
 /** Moves the view along the flight; true while the flight goes on. */
@@ -1344,27 +1774,36 @@ function stepFlight(now: number) {
   if (!f) return
   const t = now - f.t0
   if (t < f.aEnd) {
-    const v = f.zoomToHeart.at(easeInOut(t / f.aEnd))
+    // A purchase rests on the heart a moment before the drop falls.
+    const settle = f.fall ? f.aEnd - 600 : f.aEnd
+    const v = f.zoomToHeart.at(cruise(Math.min(1, t / settle), 0.35))
     cx = v.x; cy = v.y; s = width / v.w
   } else if (t < f.beatEnd) {
     cx = HEART.cx; cy = HEART.cy; s = f.sHeart
     // The heart beats as the view arrives, or when the drop lands on it.
     if (t >= f.fallEnd && lastBeat < f.t0 + f.fallEnd - 1) lastBeat = f.t0 + f.fallEnd
   } else if (t < f.bEnd) {
-    const e = easeIn((t - f.beatEnd) / (f.bEnd - f.beatEnd))
-    s = Math.exp(Math.log(f.sHeart) + (Math.log(f.sEnd) - Math.log(f.sHeart)) * e - f.dip * Math.sin(Math.PI * e))
-    // The view follows the drop, smoothed over the stair steps.
-    const l = e * f.route.length
-    const span = (120 / s) * Math.min(1, e * 4, (1 - e) * 4)
+    const p = wayAt(f, cruise((t - f.beatEnd) / (f.bEnd - f.beatEnd)))
+    s = wayScale(p, f.sHeart, f.sClose, f.sPeak)
+    // The view keeps the drop in the middle of the screen, smoothed a little
+    // over the stair steps of the vessels (in screen px, so far out too).
+    const l = p * f.route.length
+    const span = (60 / s) * Math.min(1, p * 8, (1 - p) * 8)
     let ax = 0, ay = 0
     for (let k = -4; k <= 4; k++) {
-      const p = pointAt(f.route, l + (span * k) / 4)
-      ax += p.x; ay += p.y
+      const q = pointAt(f.route, l + (span * k) / 4)
+      ax += q.x; ay += q.y
     }
-    cx = ax / 9; cy = ay / 9
+    cx = ax / 9
+    cy = ay / 9
+  } else if (t < f.cEnd) {
+    // The drop has arrived; the view, at its widest, closes in on the frame.
+    const v = f.zoomToFrame.at(cruise((t - f.bEnd) / (f.cEnd - f.bEnd), 0.35))
+    cx = v.x; cy = v.y; s = width / v.w
   } else {
     flight = null
     window.removeEventListener('keydown', onFlightKey, true)
+    window.removeEventListener('pointerdown', onFlightPress, true)
     const c = centerOf(f)
     cx = c.x; cy = c.y; s = f.sEnd
     arrival = { id: f.id, x: f.x, y: f.y, size: f.size, finale: f.finale, route: f.route, at: now }
@@ -1398,7 +1837,7 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
   let l = 0, fade = 1, dropR = 0
   if (f) {
     const t = now - f.t0
-    if (t >= f.beatEnd) l = easeIn(Math.min(1, (t - f.beatEnd) / Math.max(1, f.bEnd - f.beatEnd))) * route.length
+    if (t >= f.beatEnd) l = wayAt(f, cruise(Math.min(1, (t - f.beatEnd) / Math.max(1, f.bEnd - f.beatEnd)))) * route.length
     // The drop swells out of the heart on its beat (after a falling drop's impulse).
     const swell = f.fall ? f.fallEnd + (f.beatEnd - f.fallEnd) * 0.45 : f.aEnd
     dropR = t < swell ? 0 : Math.min(1, (t - swell) / (f.beatEnd - swell))
@@ -1430,7 +1869,7 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
       ctx.beginPath()
       ctx.moveTo(sx(tail[0]!), sy(tail[1]!))
       for (let i = 2; i < tail.length; i += 2) ctx.lineTo(sx(tail[i]!), sy(tail[i + 1]!))
-      ctx.strokeStyle = 'rgba(255, 225, 230, 0.95)'
+      ctx.strokeStyle = 'rgba(255, 120, 120, 0.95)' // a brighter red right behind the drop, not white
       ctx.lineWidth = w * 0.6
       ctx.stroke()
     }
@@ -1584,6 +2023,7 @@ function startPinch() {
 
 function onPointerDown(e: PointerEvent) {
   skipFlight()
+  wakeAudio()
   try {
     canvas.value!.setPointerCapture(e.pointerId)
   } catch {
@@ -1593,8 +2033,17 @@ function onPointerDown(e: PointerEvent) {
   pointers.set(e.pointerId, p)
   if (pointers.size === 1) {
     drag = { x: p.x, y: p.y, cx, cy, moved: false }
+    const { fx, fy } = toCell(p.x, p.y)
+    holdSpent = false
+    if (!props.placing && isHeartArea(Math.floor(fx), Math.floor(fy))) {
+      startHold()
+      requestDraw()
+    } else {
+      endHold()
+    }
   } else if (pointers.size === 2) {
     if (drag) drag.moved = true
+    endHold()
     startPinch()
   }
 }
@@ -1627,6 +2076,14 @@ function onPointerMove(e: PointerEvent) {
   }
   if (drag) {
     const dx = p.x - drag.x, dy = p.y - drag.y
+    if (heartHold && !drag.moved) {
+      // Holding the heart: the pointer may wander anywhere over it (its glow
+      // too). Only leaving the heart turns the press into a drag of the wall.
+      const { fx, fy } = toCell(p.x, p.y)
+      if (isHeartArea(Math.floor(fx), Math.floor(fy))) return
+      endHold()
+      drag.moved = true
+    }
     if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true
     if (drag.moved) {
       cx = drag.cx - dx / s
@@ -1642,6 +2099,41 @@ function onPointerUp(e: PointerEvent) {
   const p = localPos(e)
   const wasTap = pointers.size === 1 && drag && !drag.moved
   pointers.delete(e.pointerId)
+  // The heart, tapped: one beat and a wave (no second beat if it is already
+  // mid-beat from the pointer arriving). Let go after a hold: a wave as strong
+  // as the hold was long (the explosion comes by itself, see startHold). A hold
+  // is play, so the heart's card stays closed.
+  const held = wasTap && heartHold ? performance.now() - heartHold.at : -1
+  const spent = holdSpent
+  endHold()
+  holdSpent = false
+  if (spent) {
+    if (pointers.size === 0) {
+      drag = null
+      pinch = null
+      if (canvas.value) canvas.value.style.cursor = 'pointer'
+    }
+    return
+  }
+  if (held >= 0) {
+    const now = performance.now()
+    const k = held < HOLD_MS ? 0 : clamp(held / EPIC_MS, 0, 1)
+    heartVoice(VOICE.tap + 0.4 * k, 'tap')
+    if (!still()) {
+      if (now - lastBeat > 450) lastBeat = now
+      sendBlood(now, 1 + k)
+      heartWaves.push({ at: now, speed: 700 + 300 * k, max: 1600 + 1200 * k, a: 0.5 + 0.25 * k, w: 8 + 6 * k, rgb: '255, 110, 125' })
+    }
+    requestDraw()
+    if (held >= HOLD_MS) {
+      if (pointers.size === 0) {
+        drag = null
+        pinch = null
+        if (canvas.value) canvas.value.style.cursor = 'pointer'
+      }
+      return
+    }
+  }
   if (wasTap) {
     const { fx, fy } = toCell(p.x, p.y)
     if (props.placing) {
@@ -1686,6 +2178,11 @@ function updateHover(p: { x: number; y: number }, x: number, y: number) {
   const zone = inWall && !onHeart && !props.frameAt(x, y) ? zoneOfCell(x, y) : null
   const closedId = zone && props.closed.some((c) => c.id === zone.id) ? zone.id : null
   const before = `${heartHover}|${zoneTip?.id ?? ''}`
+  // The heart notices the visitor at once: a beat as the pointer arrives.
+  if (onHeart && !heartHover && !heartHold && !still() && performance.now() - lastBeat > 450) {
+    heartHover = true
+    beatNow(performance.now())
+  }
   heartHover = onHeart
   zoneTip = closedId ? { id: closedId, x: p.x, y: p.y, until: Infinity } : null
   pointerAt = p
@@ -1778,6 +2275,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (recount) clearInterval(recount)
   if (sleepTimer) clearTimeout(sleepTimer)
+  endHold()
   skipFlight(false)
   observer?.disconnect()
   canvas.value?.removeEventListener('wheel', onWheel)
@@ -1840,11 +2338,23 @@ watch(() => [props.celebrate, props.frames] as const, ([id]) => {
   requestDraw()
 }, { immediate: true })
 
+// The sound switched on (a click, so audio may start): one soft beat says hello.
+watch(() => props.sound, (on) => {
+  if (!on) return
+  wakeAudio()
+  lastVoiceAt = -Infinity
+  heartVoice(VOICE.hover, 'tap')
+})
+
 // Effects off: waves already on their way are dropped, not paused.
 watch(() => props.effects, (on) => {
   if (!on) {
     pulses.length = 0
     beatQueue.length = 0
+    heartWaves.length = 0
+    bloods.length = 0
+    drops.length = 0
+    boom = null
   }
   requestDraw()
 })
@@ -1871,6 +2381,7 @@ watch(
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
       @pointerleave="onPointerLeave"
+      @contextmenu.prevent
       @keydown="onKey"
     />
   </div>

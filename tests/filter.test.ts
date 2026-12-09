@@ -24,7 +24,7 @@ test('has tag and counts', () => {
 })
 
 test('a selected frame wears its zone colour', () => {
-  assert.equal(frameAccent({ x: 500, y: 460, size: 1 }), '#FF4D8D')
-  assert.equal(frameAccent({ x: 300, y: 300, size: 1 }), '#6F7CFF')
+  assert.equal(frameAccent({ x: 500, y: 460, size: 1 }), '#CF312A') // Chambers: the site's red
+  assert.equal(frameAccent({ x: 300, y: 300, size: 1 }), '#3FBF7A') // Veins: green
   assert.equal(frameAccent({ x: HEART.x, y: HEART.y, size: HEART.size }), HEART_COLOR)
 })
