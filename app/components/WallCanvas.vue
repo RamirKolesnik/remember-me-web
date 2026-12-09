@@ -1800,7 +1800,8 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
   const sPeak = fall ? sClose : Math.min(sClose, clamp(Math.min((width * 0.45) / hx, (height * 0.42) / hy), MIN_CELL_PX, MAX_CELL_PX))
   // The game's view: heart and frame both in sight, room left below for the monitor.
   // Fit between the header (~70 px) and the monitor (with the dock below it on phones).
-  const topPx = 76, bottomPx = SYNC_MON_PX + (width < 720 ? 104 : 28) + 20
+  const mon = syncMonitor()
+  const topPx = 76, bottomPx = height - mon.my + mon.above + 16
   const availH = Math.max(120, height - topPx - bottomPx)
   const syncS = clamp(Math.min((width * 0.78) / (bx1 - bx0 + 8), (availH * 0.92) / (by1 - by0 + 8)), MIN_CELL_PX, MAX_CELL_PX)
   const areaMidY = topPx + availH / 2
@@ -1861,6 +1862,8 @@ interface SyncState {
   cellBeat: number
   cellShake: number
   msg: { text: string; at: number; good: boolean } | null
+  /** Hit and miss words flying up over the monitor, each at its own spot and tilt. */
+  pops: { text: string; at: number; good: boolean; x: number; rot: number }[]
   doneAt: number
   zoomOut: ReturnType<typeof smoothZoom> | null
   zoomIn: ReturnType<typeof smoothZoom> | null
@@ -1871,10 +1874,21 @@ const SYNC_WINDOW_MS = 200
 const SYNC_PERFECT_MS = 80
 const SYNC_RETURN_MS = 1200
 const SYNC_AUTO_MS = 20000
-const SYNC_HOLD_MS = 2600
+/** How long the congratulation stays up before the view closes in (owner: a little longer). */
+const SYNC_HOLD_MS = 4200
 const SYNC_OUT_MS = 1500
-/** The monitor strip at the bottom of the screen, in px. */
-const SYNC_MON_PX = 84
+/**
+ * The monitor at the bottom of the screen, its title above it in the pixel
+ * font. Bigger on a desktop (owner, 09.12.2026), compact on a phone (above the dock).
+ */
+function syncMonitor() {
+  const narrow = width < 720
+  const mw = narrow ? Math.min(560, width - 32) : Math.min(860, width - 160)
+  const mh = narrow ? 84 : 128
+  const bottom = narrow ? 104 : 36
+  const title = narrow ? 18 : 28
+  return { narrow, mw, mh, mx: (width - mw) / 2, my: height - mh - bottom, title, above: title + 22 }
+}
 const syncLive = () => !!flight?.sync?.live && !flight.sync.doneAt
 
 function ceremonyThump(k = 1) {
@@ -1909,10 +1923,12 @@ function syncTap() {
     sy.cellBeat = now
     sy.back.push({ at: now, n: sy.hits })
     sy.msg = { text: perfect ? 'Perfect!' : 'Nice', at: now, good: true }
+    sy.pops.push({ text: sy.msg.text, at: now, good: true, x: 0.12 + Math.random() * 0.76, rot: (Math.random() * 2 - 1) * 0.32 })
     syncChime(sy.hits - 1)
   } else {
     sy.cellShake = now
     sy.msg = { text: since < SYNC_BEAT_MS / 2 ? 'Late' : 'Early', at: now, good: false }
+    sy.pops.push({ text: sy.msg.text, at: now, good: false, x: 0.12 + Math.random() * 0.76, rot: (Math.random() * 2 - 1) * 0.32 })
   }
   requestDraw()
 }
@@ -1930,7 +1946,7 @@ function finishSync(f: Flight, now: number) {
 function stepSync(f: Flight, now: number) {
   const sy = (f.sync ??= {
     at: now, live: false, liveAt: 0, beatAt: 0, nextBeat: 0, hits: 0, perfect: 0, back: [],
-    cellBeat: -1e9, cellShake: -1e9, msg: null, doneAt: 0,
+    cellBeat: -1e9, cellShake: -1e9, msg: null, pops: [], doneAt: 0,
     zoomOut: smoothZoom({ x: cx, y: cy, w: width / s }, { x: f.syncView.x, y: f.syncView.y, w: width / f.syncView.s }),
     zoomIn: null,
   })
@@ -2011,7 +2027,7 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
   // The frame: a sleeping little heart until the circle closes, then the photo out of a flash.
   const c = centerOf(f)
   const fcx = sx(c.x), fcy = sy0(c.y)
-  const cs = Math.max(f.size * s, 44)
+  const cs = Math.max(f.size * s, width < 720 ? 44 : 72)
   ctx.save()
   if (!sy.doneAt) {
     const shake = Math.max(0, 1 - (now - sy.cellShake) / 300) * 5
@@ -2031,7 +2047,8 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
     })
     for (let i = 0; i < 3; i++) {
       ctx.fillStyle = i < sy.hits ? '#FF5A6E' : 'rgba(255, 255, 255, 0.22)'
-      ctx.fillRect(Math.round(fcx - 14 + i * 10), Math.round(fcy + cs / 2 + 8), 7, 7)
+      const d = cs >= 72 ? 11 : 7
+      ctx.fillRect(Math.round(fcx - d * 2.1 + i * d * 1.5), Math.round(fcy + cs / 2 + 8), d, d)
     }
   } else {
     const k = (now - sy.doneAt) / 500
@@ -2045,9 +2062,7 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
   // Screen space from here: the monitor, the words.
   ctx.save()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  const narrow = width < 720
-  const mw = Math.min(560, width - 32), mh = SYNC_MON_PX
-  const mx = (width - mw) / 2, my = height - mh - (narrow ? 104 : 28)
+  const { narrow, mw, mh, mx, my, title: titlePx } = syncMonitor()
   if (!sy.doneAt) {
     // In the site's colours (owner, 09.12.2026): a widget panel (--panel, --line), the trace in --accent.
     ctx.fillStyle = 'rgba(24, 14, 18, 0.86)'
@@ -2055,48 +2070,77 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'
     ctx.lineWidth = 2
     ctx.strokeRect(mx, my, mw, mh)
-    const tx = mx + mw * 0.22, pxPerMs = 0.26, base = my + mh * 0.66
+    const tx = mx + mw * 0.2, pxPerMs = narrow ? 0.26 : 0.4, base = my + mh * 0.62, amp = mh / 84
     ctx.strokeStyle = sy.live ? 'rgba(238, 106, 85, 0.55)' : 'rgba(255, 255, 255, 0.12)'
     ctx.strokeRect(tx - SYNC_WINDOW_MS * pxPerMs, my + 8, 2 * SYNC_WINDOW_MS * pxPerMs, mh - 16)
     ctx.beginPath()
     ctx.strokeStyle = sy.live ? '#CF312A' : 'rgba(207, 49, 42, 0.4)'
-    ctx.lineWidth = 2.5
+    ctx.lineWidth = narrow ? 2.5 : 3.5
     for (let x = mx + 2; x <= mx + mw - 2; x += 2) {
       let y = base
       if (sy.live) {
         const tm = now + (x - tx) / pxPerMs
         const ph = (((tm - sy.beatAt) % SYNC_BEAT_MS) + SYNC_BEAT_MS) % SYNC_BEAT_MS
-        if (ph < 30) y -= ph * 1.3
-        else if (ph < 60) y -= (60 - ph) * 1.3 - (ph - 30) * 0.35
-        else if (ph < 90) y += 7 * Math.sin(((ph - 60) / 30) * Math.PI)
+        if (ph < 30) y -= ph * 1.3 * amp
+        else if (ph < 60) y -= ((60 - ph) * 1.3 - (ph - 30) * 0.35) * amp
+        else if (ph < 90) y += 7 * amp * Math.sin(((ph - 60) / 30) * Math.PI)
       }
       if (x === mx + 2) ctx.moveTo(x, y)
       else ctx.lineTo(x, y)
     }
     ctx.stroke()
-    ctx.fillStyle = '#F6ECEE'
-    ctx.font = '500 13px Inter, system-ui, sans-serif'
-    ctx.textAlign = 'left'
+    // The title above the monitor, big, in the pixel font; no plate (owner), a dark outline keeps it readable.
+    const label = !sy.live ? 'Your heart is waking…' : sy.hits >= 3 ? 'Blood returns to the heart…' : `Tap in time with the heart · ${sy.hits} of 3`
+    ctx.font = PIXEL_FONT.replace('14px', `${titlePx}px`)
+    ctx.textAlign = 'center'
     ctx.textBaseline = 'alphabetic'
-    const back = sy.back.some((b) => !b.arrived)
-    const label = !sy.live ? 'Your heart is waking…' : sy.hits >= 3 || (back && sy.hits === 3) ? 'Blood returns to the heart…' : `Tap in time with the heart · ${sy.hits} of 3`
-    ctx.fillText(label, mx + mw * 0.42, my + 22)
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = 'rgba(12, 6, 9, 0.9)'
+    ctx.lineWidth = 6
+    ctx.strokeText(label, width / 2, my - 12)
+    ctx.fillStyle = '#F6ECEE'
+    ctx.fillText(label, width / 2, my - 12)
     if (sy.live && now - sy.liveAt > 6000 && sy.hits === 0) {
       ctx.fillStyle = '#A3919A'
-      ctx.fillText('Tap anywhere or press Space when a peak is in the box', mx + mw * 0.42, my + 40)
+      ctx.font = `500 ${narrow ? 12 : 14}px Inter, system-ui, sans-serif`
+      ctx.textAlign = 'left'
+      ctx.fillText('Tap anywhere or press Space when a peak is in the box', tx + SYNC_WINDOW_MS * pxPerMs + 16, my + 24)
     }
-    if (sy.msg && now - sy.msg.at < 700) {
-      ctx.fillStyle = sy.msg.good ? '#EE6A55' : '#A3919A'
-      ctx.font = PIXEL_FONT.replace('14px', '20px')
-      ctx.textAlign = 'center'
-      ctx.fillText(sy.msg.text, tx, my - 12)
+  }
+  // Hit or miss: the word pops out above the monitor at a random spot and tilt,
+  // flies up and fades (owner, 09.12.2026). Big enough to read at a glance.
+  for (let i = sy.pops.length - 1; i >= 0; i--) {
+    const p = sy.pops[i]!
+    const k = (now - p.at) / 1000
+    if (k > 1) {
+      sy.pops.splice(i, 1)
+      continue
     }
-  } else {
+    const pop = k < 0.12 ? 0.6 + (k / 0.12) * 0.55 : 1.15 - Math.min(0.15, (k - 0.12) * 0.4)
+    const rise = (1 - (1 - k) ** 2) * (narrow ? 50 : 80)
+    const px0 = mx + mw * p.x, py0 = my - titlePx - (narrow ? 28 : 40) - rise
+    ctx.save()
+    ctx.translate(px0, py0)
+    ctx.rotate(p.rot)
+    ctx.scale(pop, pop)
+    ctx.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4
+    ctx.font = PIXEL_FONT.replace('14px', `${narrow ? 30 : 48}px`)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.lineJoin = 'round'
+    ctx.strokeStyle = 'rgba(12, 6, 9, 0.9)'
+    ctx.lineWidth = 7
+    ctx.strokeText(p.text, 0, 0)
+    ctx.fillStyle = p.good ? '#EE6A55' : '#A3919A'
+    ctx.fillText(p.text, 0, 0)
+    ctx.restore()
+  }
+  if (sy.doneAt) {
     // The number of this heartbeat, big, for a moment.
-    const k = (now - sy.doneAt - 450) / SYNC_HOLD_MS
+    const k = (now - sy.doneAt - 450) / (SYNC_HOLD_MS - 200)
     const num = f.id !== null ? props.frames.find((x) => x.id === f.id)?.number ?? null : null
     if (k > 0 && k < 1 && num !== null) {
-      const a = k < 0.15 ? k / 0.15 : k > 0.75 ? (1 - k) / 0.25 : 1
+      const a = k < 0.1 ? k / 0.1 : k > 0.85 ? (1 - k) / 0.15 : 1
       ctx.globalAlpha = a
       ctx.textAlign = 'center'
       ctx.textBaseline = 'alphabetic'
@@ -2105,8 +2149,15 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
       // A dark plate behind the words, so the flash and the wall never wash them out.
       ctx.font = PIXEL_FONT.replace('14px', `${narrow ? 28 : 40}px`)
       const pw = Math.min(width - 16, Math.max(ctx.measureText(title).width, narrow ? 300 : 340) + 48)
-      ctx.fillStyle = 'rgba(20, 11, 15, 0.82)'
-      ctx.fillRect(width / 2 - pw / 2, height * 0.2 - (narrow ? 40 : 52), pw, narrow ? 76 : 92)
+      // Solid (owner: not see-through), like a widget card: --paper with a --line rim.
+      const ph = narrow ? 76 : 92, py = height * 0.2 - (narrow ? 40 : 52)
+      // Pixel-stepped corners (owner: a strong pixel rounding): a staircase, not an arc.
+      pixelPlate(ctx, Math.round(width / 2 - pw / 2), Math.round(py), Math.round(pw), ph, narrow ? 3 : 4)
+      ctx.fillStyle = '#1A1014'
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)'
+      ctx.lineWidth = 2
+      ctx.stroke()
       ctx.fillStyle = '#FFE9A8'
       ctx.fillText(title, width / 2, height * 0.2)
       ctx.fillStyle = '#F3E9EA'
@@ -2116,6 +2167,21 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
     }
   }
   ctx.restore()
+}
+/** Corner staircase of the pixel plate, in pixel units: how far each row from the edge is inset. */
+const PLATE_CORNER = [5, 3, 2, 1, 1]
+
+/** Path of a rectangle whose corners are a pixel staircase (PLATE_CORNER) of `u` px pixels. */
+function pixelPlate(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, u: number) {
+  const steps = PLATE_CORNER.length
+  const inset = (j: number) => PLATE_CORNER[j]! * u
+  c.beginPath()
+  c.moveTo(x + inset(0), y)
+  for (let j = 0; j < steps; j++) { const d = inset(j); c.lineTo(x + w - d, y + j * u); c.lineTo(x + w - d, y + (j + 1) * u) }
+  for (let j = steps - 1; j >= 0; j--) { const d = inset(j); c.lineTo(x + w - d, y + h - (j + 1) * u); c.lineTo(x + w - d, y + h - j * u) }
+  for (let j = 0; j < steps; j++) { const d = inset(j); c.lineTo(x + d, y + h - j * u); c.lineTo(x + d, y + h - (j + 1) * u) }
+  for (let j = steps - 1; j >= 0; j--) { const d = inset(j); c.lineTo(x + d, y + (j + 1) * u); c.lineTo(x + d, y + j * u) }
+  c.closePath()
 }
 const SYNC_HEART = ['..##...##..', '.####.####.', '###########', '###########', '###########', '.#########.', '..#######..', '...#####...', '....###....', '.....#.....']
 
