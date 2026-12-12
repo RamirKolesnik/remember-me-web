@@ -84,6 +84,8 @@ export interface SceneResult {
   frame: Stats
   /** Time inside draw() alone: the JS cost of a frame, not capped. */
   draw: Stats
+  /** draw() by layer (see lap): average ms per frame. */
+  layers: Record<string, number>
 }
 
 export interface LoadResult {
@@ -123,10 +125,26 @@ export interface BenchReport {
 
 const nextFrame = () => new Promise<number>((r) => requestAnimationFrame(r))
 
+/** Time per layer of the draw() being measured; null outside the test. */
+let laps: Record<string, number> | null = null
+let lapAt = 0
+
+/**
+ * draw() calls this after each group of layers: while the test runs, the time
+ * since the previous lap goes to that name. Outside the test it does nothing.
+ */
+export function lap(name: string) {
+  if (!laps) return
+  const t = performance.now()
+  laps[name] = (laps[name] ?? 0) + t - lapAt
+  lapAt = t
+}
+
 /** Runs one scene: warm-up, then every frame timed. */
 async function runScene(scene: Scene, hooks: BenchHooks): Promise<SceneResult> {
   const frameMs: number[] = []
   const drawMs: number[] = []
+  const sum: Record<string, number> = {}
   let start = await nextFrame()
   while (performance.now() - start < WARMUP_MS) {
     const { w, h } = hooks.viewport()
@@ -139,12 +157,18 @@ async function runScene(scene: Scene, hooks: BenchHooks): Promise<SceneResult> {
     const t = (prev - start) / scene.ms
     if (t >= 1) break
     const { w, h } = hooks.viewport()
+    laps = {}
+    lapAt = performance.now()
     drawMs.push(hooks.render(scene.at(t, w, h)))
+    for (const [k, v] of Object.entries(laps)) sum[k] = (sum[k] ?? 0) + v
+    laps = null
     const now = await nextFrame()
     frameMs.push(now - prev)
     prev = now
   }
-  return { scene: scene.name, frame: stats(frameMs), draw: stats(drawMs) }
+  const layers: Record<string, number> = {}
+  for (const [k, v] of Object.entries(sum)) layers[k] = round(v / Math.max(1, drawMs.length), 2)
+  return { scene: scene.name, frame: stats(frameMs), draw: stats(drawMs), layers }
 }
 
 function mark(name: string): number | null {
@@ -221,7 +245,12 @@ export function formatReport(r: BenchReport): string {
   for (const s of r.scenes) {
     lines.push(`${s.scene.padEnd(14)}${pad(s.frame.fps, 7)}${pad(s.frame.p50, 11)}${pad(s.frame.p95, 8)}${pad(s.frame.max, 8)}${pad(`${Math.round(s.frame.slow * 100)}%`, 7)}${pad(s.draw.avg, 10)}${pad(s.draw.p95, 8)}${pad(s.draw.max, 8)}`)
   }
-  lines.push('', 'ms; slow = frames over 33 ms; draw = time inside draw() only')
+  const names = [...new Set(r.scenes.flatMap((s) => Object.keys(s.layers ?? {})))]
+  if (names.length) {
+    lines.push('', `${'draw by layer'.padEnd(14)}${names.map((n) => pad(n, Math.max(7, n.length + 2))).join('')}`)
+    for (const s of r.scenes) lines.push(`${s.scene.padEnd(14)}${names.map((n) => pad(s.layers?.[n] ?? 0, Math.max(7, n.length + 2))).join('')}`)
+  }
+  lines.push('', 'ms; slow = frames over 33 ms; draw = time inside draw() only; by layer = average ms per frame')
   return lines.join('\n')
 }
 

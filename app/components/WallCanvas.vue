@@ -6,9 +6,11 @@ import type { WallFrame } from '~/composables/useWall'
 import type { CommunityShape } from '~/composables/useCommunities'
 import { beatShape } from '~/canvas/motion'
 import { COLORS, PIXEL_FONT } from '~/canvas/art'
-import type { View } from '~/canvas/bench'
+import { lap, type View } from '~/canvas/bench'
 import { createGestures, keyGesture, wheelGesture } from '~/canvas/input'
 import { createPhotos } from '~/canvas/photos'
+import { framesNear, indexFrames, type FrameIndex } from '~/canvas/chunks'
+import { createTiles } from '~/canvas/tiles'
 import { createHeartFx } from '~/canvas/heartFx'
 import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, toCell, viewOf, zoomAt as zoomCam } from '~/canvas/camera'
 import { makeScene, prune, type Ring } from '~/canvas/layers/scene'
@@ -103,6 +105,19 @@ let firstDrawn = false
 // Photos load lazily, only for frames big enough on screen to show them (app/canvas/photos.ts).
 const photos = createPhotos(() => requestDraw())
 
+// The frames by chunk of the wall (app/canvas/chunks.ts), rebuilt when the list changes,
+// and the far view kept in pictures (app/canvas/tiles.ts).
+let index: FrameIndex<WallFrame> = indexFrames([])
+let indexedFrom: readonly WallFrame[] | null = null
+function frameIndex() {
+  if (props.frames !== indexedFrom) {
+    index = indexFrames(props.frames)
+    indexedFrom = props.frames
+  }
+  return index
+}
+const tiles = createTiles((w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }))
+
 function topLeftFor(fx: number, fy: number) {
   const n = props.ghostSize
   return { x: Math.floor(fx - n / 2 + 0.5), y: Math.floor(fy - n / 2 + 0.5) }
@@ -184,6 +199,7 @@ function draw() {
   if (hf.shake > 0.05) ctx.translate((Math.random() * 2 - 1) * hf.shake, (Math.random() * 2 - 1) * hf.shake)
   // The wall, the warmth round the heart, zones and seams (canvas/layers/grid.ts).
   drawGround(ctx, sc, props.showZones)
+  lap('ground')
 
   // Rings: red from the heart on every beat, the visitor's waves, light pink
   // from every new frame bought by someone else (canvas/layers/waves.ts).
@@ -194,6 +210,7 @@ function draw() {
     rings = collectRings(sc, { dt, waves: fx.waves, pulses, now })
     drawRings(ctx, sc, rings)
   }
+  lap('rings')
 
   if (hasClosed) drawClosed(ctx, sc)
   drawVessels(ctx, sc, hasClosed)
@@ -206,11 +223,20 @@ function draw() {
   if (hasClosed) drawFence(ctx, sc)
   drawSplashes(ctx, sc, rings)
   drawEdge(ctx, sc, props.highlightZone)
+  lap('vessels')
 
   // Frames (canvas/layers/frames.ts); the new ones among them get lit further up.
+  // Far out, from pictures (canvas/tiles.ts), with the frames that change by themselves
+  // drawn live over them; closer in, only the chunks on screen (canvas/chunks.ts).
   const spot = props.spotlight
+  const idx = frameIndex()
+  const live = new Set(fresh.keys())
+  if (props.selectedId !== null) live.add(props.selectedId)
+  if (flights.flight?.id != null) live.add(flights.flight.id)
+  if (flights.arrival?.id != null) live.add(flights.arrival.id)
+  const tiled = tiles.draw(ctx, sc, { index: idx, spot, live, dpr })
   const lit = drawFrames(ctx, sc, {
-    frames: props.frames,
+    frames: tiled ? [...live].flatMap((id) => idx.byId.get(id) ?? []) : framesNear(idx, sc),
     mine: props.mine.length ? new Set(props.mine) : null,
     spot,
     selectedId: props.selectedId,
@@ -221,16 +247,20 @@ function draw() {
     now,
   })
   for (const [id, at] of fresh) if (now - at > FRESH_MS) fresh.delete(id)
+  lap('frames')
 
   // Suggested free cells and the filter's rims (canvas/layers/overlays.ts).
-  drawHints(ctx, sc, { frames: props.frames, suggest: props.suggest, spot })
+  drawHints(ctx, sc, { frames: spot ? [...spot.ids].flatMap((id) => idx.byId.get(id) ?? []) : [], suggest: props.suggest, spot })
+  lap('hints')
 
   // Communities: faint far out, the lit one glows (canvas/layers/communities.ts).
   drawCommunities(ctx, sc, props.communities, props.communityId)
+  lap('communities')
 
   drawFresh(ctx, sc, lit)
 
   drawFlight(ctx, sc, flights.flight, flights.arrival, now)
+  lap('fresh')
 
   // The heart: always beating. Its owner, once there is one, in the locket on it (canvas/layers/heart.ts).
   const owner = props.frameAt(HEART_CELL0.x, HEART_CELL0.y)
@@ -240,11 +270,13 @@ function draw() {
     if (owner) drawLocket(ctx, sc, owner, owner.id === props.selectedId, (url) => photos.get(url))
   }
   drawFall(ctx, sc, flights.flight, now)
+  lap('heart')
   // No labels round the heart (09.12.2026): its price is in Prices, its pace (bpm) in Live.
 
   // A frame this visitor just bought: a gold rim and rings (canvas/layers/ceremony.ts).
   if (ceremony && now - ceremony.at > CEREMONY_MS) ceremony = null
   drawCeremony(ctx, sc, { frames: props.frames, ceremony, spot, still: still(), now })
+  lap('ceremony')
 
   // The lit zone's outline, closed-ring labels (only on demand) and the ghost
   // of the frame being placed (canvas/layers/overlays.ts).
@@ -264,6 +296,7 @@ function draw() {
 
   // The game on top of everything, flashes included, so its words stay readable.
   drawFinale(ctx, sc, { flight: flights.flight, numberOf, now, dpr })
+  lap('top')
 
   if (!firstDrawn && props.frames.length) {
     firstDrawn = true

@@ -12,11 +12,24 @@ import { boxOf, onScreen, type Ring, type Scene } from './scene.ts'
 /** How long a new frame stays lit, ms. */
 export const FRESH_MS = 9000
 
+/**
+ * Below this many px a frame is a plain square: no seams, photo, gift box,
+ * initials or rim of a passing ring. tiles.ts keeps such views in pictures.
+ */
+export const SQUARE_PX = 6
+
+/** A frame drawn as a plain square (smaller than SQUARE_PX), at the current globalAlpha. */
+export function drawSquare(ctx: CanvasRenderingContext2D, f: WallFrame, wrapped: boolean, px: number, py: number, size: number) {
+  ctx.fillStyle = wrapped ? GIFT_BOX : f.color
+  ctx.fillRect(px, py, Math.max(size, 0.8), Math.max(size, 0.8))
+}
+
 /** What the purchase finale wants of a frame now (see finaleState in WallCanvas.vue). */
 export interface FinaleLook { hide?: boolean; box?: boolean; k?: number; kind?: string }
 
 export interface FramesInput {
-  frames: readonly WallFrame[]
+  /** The frames to draw (those off screen are skipped): all of them, or those near the screen (chunks.ts). */
+  frames: Iterable<WallFrame>
   /** This visitor's frames: they do not react to other people's pulses. */
   mine: ReadonlySet<number> | null
   /** The wall's filter: the rest fade back. */
@@ -59,22 +72,19 @@ export function drawFrames(ctx: CanvasRenderingContext2D, sc: Scene, input: Fram
     if (fin?.hide) continue
     const wrapped = f.gift === 'wrapped' || !!fin?.box
     if (fin?.kind === 'birth') ctx.globalAlpha = fin.k!
-    ctx.fillStyle = wrapped ? GIFT_BOX : f.color
-    if (size >= 6) {
-      roundRectPath(ctx, fx, fy, fs, fs, rr)
-      ctx.fill()
+    if (size >= SQUARE_PX) {
+      ctx.fillStyle = wrapped ? GIFT_BOX : f.color
+      // Square corners (rr = 0): a plain rect, much cheaper than a path per frame.
+      ctx.fillRect(fx, fy, fs, fs)
     } else {
-      ctx.fillRect(px, py, Math.max(size, 0.8), Math.max(size, 0.8))
+      drawSquare(ctx, f, wrapped, px, py, size)
     }
     const img = !wrapped && f.photoUrl && size >= 8 ? input.photo(f.photoUrl) : null
     if (wrapped) {
       if (size >= 6) drawGiftBox(ctx, fx, fy, fs, rr)
     } else if (img) {
-      ctx.save()
-      roundRectPath(ctx, fx, fy, fs, fs, rr)
-      ctx.clip()
+      // Square corners: the photo fills the frame exactly, no clip needed.
       ctx.drawImage(img, fx, fy, fs, fs)
-      ctx.restore()
     } else if (size >= 28) {
       ctx.fillStyle = f.ink
       ctx.font = `600 ${Math.round(Math.min(size * 0.36, 30))}px 'Space Grotesk', Inter, sans-serif`
