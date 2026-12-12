@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { cellsOf, HEART, isHeart, isHeartArea, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
-import { pointAt, routeTo, routeUpTo, smoothZoom, type Route } from '~/shared/flight'
+import { cellsOf, HEART, isHeartArea, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
+import { routeTo, routeUpTo, smoothZoom } from '~/shared/flight'
 import { readMine } from '~/shared/mine'
 import type { WallFrame } from '~/composables/useWall'
 import type { CommunityShape } from '~/composables/useCommunities'
-import { beatShape, clamp, cruise, smooth, wayAt, wayScale } from '~/canvas/motion'
-import { BLOOD, COLORS, drawCongrats, drawGiftBox, drawSleepingHeart, GIFT_RIBBON, PIXEL_FONT, roundRectPath } from '~/canvas/art'
+import { beatShape, clamp, cruise } from '~/canvas/motion'
+import { BLOOD, COLORS, drawCongrats, drawSleepingHeart, PIXEL_FONT } from '~/canvas/art'
 import type { View } from '~/canvas/bench'
 import { createGestures, keyGesture, wheelGesture } from '~/canvas/input'
 import { createPhotos } from '~/canvas/photos'
@@ -19,6 +19,8 @@ import { bloodSpent, drawBlood, drawBoomFlash, drawDrops, drawFall, drawHeart, d
 import { BEAT_SHOW, collectRings, drawRings, drawSplashes, pulseSpent, waveSpent, type Pulse } from '~/canvas/layers/waves'
 import { COMMUNITY_PICK_PX, drawCommunities } from '~/canvas/layers/communities'
 import { CEREMONY_MS, drawCeremony, drawJoy, JOY_MS } from '~/canvas/layers/ceremony'
+import { centerOf, createFlights, type Finale, type Flight, type FlightTarget } from '~/canvas/flight'
+import { drawFlight } from '~/canvas/layers/flight'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
 export interface WallView { cx: number; cy: number; w: number; h: number }
@@ -152,10 +154,6 @@ const fresh = new Map<number, number>()
 
 /** A cell of the heart: once someone owns it, frameAt finds them there. */
 const HEART_CELL0 = cellsOf(HEART)[0]!
-/** The view's center for a frame: the heart's own center for the heart. */
-const centerOf = (f: { x: number; y: number; size: number }) =>
-  isHeart(f.x, f.y, f.size) ? { x: HEART.cx, y: HEART.cy } : { x: f.x + f.size / 2, y: f.y + f.size / 2 }
-
 // What the pointer is over, for labels shown on hover (desktop) or tap (phones).
 let pointerAt: { x: number; y: number } | null = null
 let zoneTip: { id: number; x: number; y: number; until: number } | null = null
@@ -168,14 +166,14 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
   const now = performance.now()
-  stepFlight(now)
+  flights.step(now)
   const { width, height } = cam
   // The heart's beats, glow, shake and pump for this frame (canvas/heartFx.ts).
   const hf = fx.step(now)
   const { pace, boomK, hk } = hf
   const dt = (now - fx.lastBeat) / 1000
   // The heart still beats once for a flight with the effects off.
-  const b = still() && !flight ? 0 : beatShape(dt)
+  const b = still() && !flights.flight ? 0 : beatShape(dt)
   const sc = makeScene(cam, openArea(new Set(props.closed.map((c) => c.id))), b, calm())
   const { sx, sy } = sc
   const hasClosed = props.closed.length > 0
@@ -216,7 +214,7 @@ function draw() {
     spot,
     selectedId: props.selectedId,
     rings,
-    finale: flight || arrival ? (id) => finaleState(id, now) : null,
+    finale: flights.active ? (id) => flights.finaleState(id, now) : null,
     photo: (url) => photos.get(url),
     fresh,
     now,
@@ -231,7 +229,7 @@ function draw() {
 
   drawFresh(ctx, sc, lit)
 
-  drawFlight(ctx, now, sx, sy)
+  drawFlight(ctx, sc, flights.flight, flights.arrival, now)
 
   // The heart: always beating. Its owner, once there is one, in the locket on it (canvas/layers/heart.ts).
   const owner = props.frameAt(HEART_CELL0.x, HEART_CELL0.y)
@@ -240,7 +238,7 @@ function draw() {
     drawHeart(ctx, sc, { beat: still() ? b : Math.max(b, hf.boomBeat), stir: hf.stir, pump: hf.pump })
     if (owner) drawLocket(ctx, sc, owner, owner.id === props.selectedId, (url) => photos.get(url))
   }
-  drawFall(ctx, sc, flight, now)
+  drawFall(ctx, sc, flights.flight, now)
   // No labels round the heart (09.12.2026): its price is in Prices, its pace (bpm) in Live.
 
   // A frame this visitor just bought: a gold rim and rings (canvas/layers/ceremony.ts).
@@ -278,7 +276,7 @@ function draw() {
   }
   if (benching) {
     // The load test asks for every frame itself.
-  } else if (flight || arrival) {
+  } else if (flights.active) {
     requestDraw()
   } else if (still()) {
     if ((!calm() && fresh.size) || ceremony || zoneTip) sleepTimer = setTimeout(requestDraw, 1000)
@@ -301,153 +299,41 @@ function zoomBy(factor: number) {
 }
 
 function centerOn(x: number, y: number, cellPx?: number) {
-  skipFlight()
+  flights.skip()
   centerCam(cam, x, y, cellPx)
   requestDraw()
 }
 
 /**
- * The flight to a frame (search, its link, "See it on the wall"): the view
- * closes in on the heart, the heart beats and sends a drop of blood along the
- * vessels to the frame; the view follows it, zooming out on long ways. Then
- * the arrival: a ring from the cell and, for a frame just bought, the photo
- * comes out of the light ("birth"); for a gift just opened, the lid flies off
- * the box ("unwrap"). Esc, Space, Enter, a tap or the wheel skip to the end.
+ * The flight to a frame and its arrival (app/canvas/flight.ts); the drawing is
+ * canvas/layers/flight.ts. The game at the end of a purchase stays here for now.
  */
-export type Finale = 'select' | 'birth' | 'unwrap'
-interface Flight {
-  id: number | null
-  x: number; y: number; size: number
-  finale: Finale
-  route: Route
-  t0: number
-  /**
-   * Phase ends, in ms from t0: the view reaches the heart, (a frame just
-   * bought or unwrapped: a drop falls onto the heart,) the beat, the drop
-   * arrives (the view at its widest), the view has closed in on the frame.
-   */
-  aEnd: number; fallEnd: number; beatEnd: number; bEnd: number; cEnd: number
-  /** A drop of blood falls onto the heart first: a frame just bought or a gift just opened. */
-  fall: boolean
-  zoomToHeart: ReturnType<typeof smoothZoom>
-  /** Cell size at the heart and at the frame. */
-  sHeart: number; sEnd: number
-  /** Close on the drop for the first stretch of the way; at the widest when it arrives, the whole way in view. */
-  sClose: number; sPeak: number
-  /** Where the view looks at its widest: the frame (the drop has just reached it). */
-  mid: { x: number; y: number }
-  /** Time share → share of the way, so the drop moves at an even pace on screen while the zoom changes. */
-  pace: Float64Array
-  /** From the widest view to the frame. */
-  zoomToFrame: ReturnType<typeof smoothZoom>
-  /** A purchase or a gift: the "beat in time" game at the end (see SYNC_*). */
-  sync: SyncState | null
-  /** Its view: the whole way, heart and frame both in sight. */
-  syncView: { x: number; y: number; s: number }
-  done: (arrived: boolean) => void
-}
-let flight: Flight | null = null
-/** After the arrival: the lit way fades, the ring spreads, the finale plays. */
-let arrival: { id: number | null; x: number; y: number; size: number; finale: Finale; route: Route; at: number } | null = null
-const ARRIVE_MS = 1800
-/**
- * Timing (owner, 09.12.2026: slower, so a visitor sees what happens). A frame
- * just bought or a gift just opened: ~14 s in all (20 s before 09.12 evening) — the view settles on the
- * heart, a drop falls onto it, an impulse runs through it, then the blood
- * leaves slowly and the view follows it. Search, Live, a link: 7-9 s (09.12: faster).
- * Any key, click or tap (a drag or a pinch on a phone) skips to the end.
- */
-const FALL_MS = 1500
-const IMPULSE_MS = 1050
-const FINALE_MS = { select: 0, birth: 1000, unwrap: 1100 }
-const BUY_TOTAL_MS = 14000
-/** A purchase rests on the heart this long before the drop falls. */
-const SETTLE_MS = 400
-/** From the widest view (the whole way) in to the frame. */
-const ZOOM_IN_MS = 2200
-const BUY_ZOOM_IN_MS = 1550
-function flyTo(target: { id?: number | null; x: number; y: number; size: number }, finale: Finale = 'select'): Promise<boolean> {
-  skipFlight(false)
-  arrival = null
-  const sEnd = clampScale(Math.min(48, (Math.min(cam.width, cam.height) * 0.6) / target.size))
-  const { x: tx, y: ty } = centerOf(target)
-  // The flight answers the visitor's own action: it plays with the effects
-  // off too. Only the system's "reduce motion" skips it.
-  if (prefersStill || !cam.width) {
-    cam.cx = tx; cam.cy = ty; cam.s = sEnd
-    clampCenter(cam)
-    requestDraw()
-    return Promise.resolve(true)
-  }
-  const route = routeTo(target.x, target.y, target.size)
-  const sHeart = Math.min(heartFitPx(cam), sEnd)
-  const zoomToHeart = smoothZoom({ x: cam.cx, y: cam.cy, w: cam.width / cam.s }, { x: HEART.cx, y: HEART.cy, w: cam.width / sHeart })
-  const fall = finale !== 'select'
-  // To the heart: unhurried, longer from far away.
-  const aEnd = fall ? clamp(1000 + zoomToHeart.S * 350, 1300, 2200) + SETTLE_MS : clamp(900 + zoomToHeart.S * 300, 1100, 1700)
-  const fallEnd = fall ? aEnd + FALL_MS : aEnd
-  const beatEnd = fall ? fallEnd + IMPULSE_MS : aEnd + 500
-  // Along the vessels: a purchase fills the rest of its ~20 s; a search takes 8-11 s.
-  const travel = !route.length ? 0 : fall
-    ? Math.max(6000, BUY_TOTAL_MS - beatEnd - BUY_ZOOM_IN_MS)
-    : clamp(3800 + route.length * 4, 4500, 6000)
-  const bEnd = beatEnd + travel
-  const cEnd = bEnd + (fall ? BUY_ZOOM_IN_MS : 1500)
-  // The zoom along the way (owner, 09.12.2026): very close on the drop for the
-  // first CLOSE_SHARE of the way, then widening steadily until, as the drop
-  // reaches the cell, the whole way from the heart is in view; then in to the frame.
-  const sClose = clampScale(Math.max(sEnd, Math.min(cam.width, cam.height) / 12))
-  let bx0 = Math.min(HEART.x, target.x), by0 = Math.min(HEART.y, target.y)
-  let bx1 = Math.max(HEART.x + HEART.w, target.x + target.size), by1 = Math.max(HEART.y + HEART.h, target.y + target.size)
-  for (let i = 0; i < route.points.length; i += 2) {
-    bx0 = Math.min(bx0, route.points[i]!); bx1 = Math.max(bx1, route.points[i]!)
-    by0 = Math.min(by0, route.points[i + 1]!); by1 = Math.max(by1, route.points[i + 1]!)
-  }
-  // The drop stays in the middle of the screen all the way (owner, 09.12.2026),
-  // so at the widest the whole way must fit around the frame, not around its middle.
-  const hx = Math.max(tx - bx0, bx1 - tx) + 3, hy = Math.max(ty - by0, by1 - ty) + 3
-  // A purchase follows the drop close all the way (then the game shows the whole way).
-  const sPeak = fall ? sClose : Math.min(sClose, clampScale(Math.min((cam.width * 0.45) / hx, (cam.height * 0.42) / hy)))
-  // The game's view: heart and frame both in sight, between the header (~70 px)
-  // and the bottom (the dock on phones).
-  const topPx = 76, bottomPx = cam.width < 720 ? 112 : 48
-  const availH = Math.max(120, cam.height - topPx - bottomPx)
-  const syncS = clampScale(Math.min((cam.width * 0.78) / (bx1 - bx0 + 8), (availH * 0.92) / (by1 - by0 + 8)))
-  const areaMidY = topPx + availH / 2
-  const syncView = { x: (bx0 + bx1) / 2, y: (by0 + by1) / 2 - (areaMidY - cam.height / 2) / syncS, s: syncS }
-  const mid = { x: tx, y: ty }
-  const zoomToFrame = route.length
-    ? smoothZoom({ x: tx, y: ty, w: cam.width / sPeak }, { x: tx, y: ty, w: cam.width / sEnd })
-    : smoothZoom({ x: HEART.cx, y: HEART.cy, w: cam.width / sHeart }, { x: tx, y: ty, w: cam.width / sEnd })
-  // Time spent on each bit of the way grows with the zoom there: the drop then
-  // crosses the screen at an even pace, close up and far out alike.
-  const N = 240
-  const pace = new Float64Array(N + 1)
-  for (let i = 1; i <= N; i++) pace[i] = pace[i - 1]! + wayScale(i / N, sHeart, sClose, sPeak)
-  for (let i = 1; i <= N; i++) pace[i] = pace[i]! / pace[N]!
-  return new Promise((resolve) => {
-    flight = {
-      id: target.id ?? null, x: target.x, y: target.y, size: target.size, finale, route,
-      t0: performance.now(), aEnd, fallEnd, beatEnd, bEnd, cEnd, fall, zoomToHeart, sHeart, sEnd,
-      sClose, sPeak, mid, pace, zoomToFrame, sync: null, syncView,
-      done: resolve,
+const flights = createFlights({
+  cam,
+  heart: fx,
+  celebrate: (f, now) => celebrate(f, now),
+  redraw: () => requestDraw(),
+  reduced: () => prefersStill,
+  listen(on) {
+    if (on) {
+      window.addEventListener('keydown', flights.onKey, true)
+      window.addEventListener('pointerdown', flights.onPress, true)
+    } else {
+      window.removeEventListener('keydown', flights.onKey, true)
+      window.removeEventListener('pointerdown', flights.onPress, true)
     }
-    syncCell = null
-    window.addEventListener('keydown', onFlightKey, true)
-    window.addEventListener('pointerdown', onFlightPress, true)
-    requestDraw()
-  })
-}
+  },
+  game: {
+    step: (f, now) => stepSync(f, now),
+    press: (e) => { if (onSyncCell(e)) syncTap() },
+    beat: () => syncTap(),
+  },
+})
 
-/** A click or a tap anywhere (the wall, a panel, the header) skips the flight. */
-function onFlightPress(e: PointerEvent) {
-  if (!flight || performance.now() - flight.t0 < 250) return
-  // In the game only a tap on the little heart counts; elsewhere a tap does nothing.
-  if (flight.sync) {
-    if (onSyncCell(e)) syncTap()
-    return
-  }
-  skipFlight()
+function flyTo(target: FlightTarget, finale: Finale = 'select'): Promise<boolean> {
+  const p = flights.flyTo(target, finale)
+  syncCell = null
+  return p
 }
 
 /**
@@ -459,19 +345,6 @@ function onFlightPress(e: PointerEvent) {
  * wave, confetti, the frame's number, then the view closes in on the frame.
  * Esc skips; with no taps the heart finishes by itself after SYNC_AUTO_MS.
  */
-interface SyncState {
-  at: number
-  live: boolean
-  liveAt: number
-  beatAt: number
-  nextBeat: number
-  hits: number
-  back: { at: number; n: number; arrived?: boolean }[]
-  cellBeat: number
-  doneAt: number
-  zoomOut: ReturnType<typeof smoothZoom> | null
-  zoomIn: ReturnType<typeof smoothZoom> | null
-}
 const SYNC_IN_MS = 1300
 const SYNC_BEAT_MS = 1000
 const SYNC_RETURN_MS = 1200
@@ -488,11 +361,11 @@ function onSyncCell(e: PointerEvent) {
   const x = e.clientX - r.left, y = e.clientY - r.top
   return Math.abs(x - syncCell.x) <= syncCell.r && Math.abs(y - syncCell.y) <= syncCell.r
 }
-const syncLive = () => !!flight?.sync?.live && !flight.sync.doneAt
+const syncLive = () => !!flights.flight?.sync?.live && !flights.flight.sync.doneAt
 
 /** A tap on the little heart (or Space / Enter) while the game is on: it wakes a bit, blood goes back. */
 function syncTap() {
-  const sy = flight?.sync
+  const sy = flights.flight?.sync
   if (!sy || !sy.live || sy.doneAt || sy.hits >= 3) return
   const now = performance.now()
   // A double tap is one tap.
@@ -558,17 +431,12 @@ function stepSync(f: Flight, now: number) {
     cam.cx = v.x; cam.cy = v.y; cam.s = cam.width / v.w
     return
   }
-  flight = null
-  window.removeEventListener('keydown', onFlightKey, true)
-  window.removeEventListener('pointerdown', onFlightPress, true)
-  const c = centerOf(f)
-  cam.cx = c.x; cam.cy = c.y; cam.s = f.sEnd
-  f.done(true)
+  flights.land(f)
 }
 
 /** The game on screen: the sleeping little heart at the frame, blood coming back, the number. */
 function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) => number, sy0: (y: number) => number) {
-  const f = flight
+  const f = flights.flight
   const sy = f?.sync
   if (!f || !sy) return
   const route = f.route
@@ -634,242 +502,6 @@ function celebrate(f: { x: number; y: number; size: number }, now: number) {
   if (!still()) fx.celebrateAt(f.x + f.size / 2, f.y + f.size / 2, now + 250)
 }
 
-/** Ends the flight now: the view jumps to the frame. `arrived` false: a new flight replaces it. */
-function skipFlight(arrived = true) {
-  const f = flight
-  if (!f) return
-  flight = null
-  window.removeEventListener('keydown', onFlightKey, true)
-  window.removeEventListener('pointerdown', onFlightPress, true)
-  if (arrived) {
-    const c = centerOf(f)
-    cam.cx = c.x; cam.cy = c.y; cam.s = f.sEnd
-    clampCenter(cam)
-  }
-  arrival = null
-  if (arrived && f.finale !== 'select' && !f.sync?.doneAt) celebrate(f, performance.now())
-  requestDraw()
-  f.done(arrived)
-}
-
-function onFlightKey(e: KeyboardEvent) {
-  if (!flight) return
-  // The Enter that started a search flight reaches here too: let it pass.
-  if (performance.now() - flight.t0 < 150) return
-  // Any key skips; typing in a field only with Esc or Enter.
-  const el = e.target as HTMLElement | null
-  const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
-  if (typing && e.key !== 'Escape' && e.key !== 'Enter') return
-  if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
-    e.preventDefault()
-    e.stopPropagation()
-  }
-  // In the game Space and Enter are a beat; Esc skips it; other keys do nothing.
-  if (flight.sync) {
-    if (e.key === ' ' || e.key === 'Spacebar' || e.key === 'Enter') syncTap()
-    else if (e.key === 'Escape') skipFlight()
-    return
-  }
-  skipFlight()
-}
-
-/** Moves the view along the flight; true while the flight goes on. */
-function stepFlight(now: number) {
-  const f = flight
-  if (!f) return
-  const t = now - f.t0
-  if (t < f.aEnd) {
-    // A purchase rests on the heart a moment before the drop falls.
-    const settle = f.fall ? f.aEnd - SETTLE_MS : f.aEnd
-    const v = f.zoomToHeart.at(cruise(Math.min(1, t / settle), 0.35))
-    cam.cx = v.x; cam.cy = v.y; cam.s = cam.width / v.w
-  } else if (t < f.beatEnd) {
-    cam.cx = HEART.cx; cam.cy = HEART.cy; cam.s = f.sHeart
-    // The heart beats as the view arrives, or when the drop lands on it.
-    if (t >= f.fallEnd && fx.lastBeat < f.t0 + f.fallEnd - 1) {
-      fx.lastBeat = f.t0 + f.fallEnd
-      if (f.fall) fx.dropSound()
-    }
-  } else if (t < f.bEnd) {
-    const p = wayAt(f, cruise((t - f.beatEnd) / (f.bEnd - f.beatEnd)))
-    cam.s = wayScale(p, f.sHeart, f.sClose, f.sPeak)
-    // The view keeps the drop in the middle of the screen, smoothed a little
-    // over the stair steps of the vessels (in screen px, so far out too).
-    const l = p * f.route.length
-    const span = (60 / cam.s) * Math.min(1, p * 8, (1 - p) * 8)
-    let ax = 0, ay = 0
-    for (let k = -4; k <= 4; k++) {
-      const q = pointAt(f.route, l + (span * k) / 4)
-      ax += q.x; ay += q.y
-    }
-    cam.cx = ax / 9
-    cam.cy = ay / 9
-  } else if (f.fall) {
-    // A purchase or a gift: the "beat in time" game, then in to the frame.
-    stepSync(f, now)
-    return
-  } else if (t < f.cEnd) {
-    // The drop has arrived; the view, at its widest, closes in on the frame.
-    const v = f.zoomToFrame.at(cruise((t - f.bEnd) / (f.cEnd - f.bEnd), 0.35))
-    cam.cx = v.x; cam.cy = v.y; cam.s = cam.width / v.w
-  } else {
-    flight = null
-    window.removeEventListener('keydown', onFlightKey, true)
-    window.removeEventListener('pointerdown', onFlightPress, true)
-    const c = centerOf(f)
-    cam.cx = c.x; cam.cy = c.y; cam.s = f.sEnd
-    arrival = { id: f.id, x: f.x, y: f.y, size: f.size, finale: f.finale, route: f.route, at: now }
-    if (f.finale !== 'select') celebrate(f, now)
-    // A plain arrival opens the card at once; a birth or an unwrap after it plays.
-    if (f.finale === 'select') f.done(true)
-    else setTimeout(() => f.done(true), FINALE_MS[f.finale])
-  }
-  clampCenter(cam)
-}
-
-/** How the flight's frame shows now: hidden before a birth, still wrapped before an unwrap. */
-function finaleState(id: number, now: number): { hide?: boolean; box?: boolean; k?: number; kind?: Finale } | null {
-  if (flight && flight.id === id) {
-    if (flight.sync?.doneAt) {
-      const k = (now - flight.sync.doneAt) / 700
-      return k < 1 ? { k: Math.max(0, k), kind: 'birth' } : null
-    }
-    if (flight.finale === 'birth') return { hide: true }
-    if (flight.finale === 'unwrap') return { box: true }
-    return null
-  }
-  if (arrival && arrival.id === id && arrival.finale !== 'select') {
-    const k = (now - arrival.at) / FINALE_MS[arrival.finale]
-    if (k < 1) return { k: Math.max(0, k), kind: arrival.finale }
-  }
-  return null
-}
-
-/** The drop, the way it lit, the ring of the arrival and the finale on top of the frame. */
-function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) => number, sy: (y: number) => number) {
-  const f = flight
-  const a = arrival
-  if (!f && !a) return
-  const route = f ? f.route : a!.route
-  let l = 0, fade = 1, dropR = 0
-  if (f) {
-    const t = now - f.t0
-    if (t >= f.beatEnd) l = wayAt(f, cruise(Math.min(1, (t - f.beatEnd) / Math.max(1, f.bEnd - f.beatEnd)))) * route.length
-    // The drop swells out of the heart on its beat (after a falling drop's impulse).
-    const swell = f.fall ? f.fallEnd + (f.beatEnd - f.fallEnd) * 0.45 : f.aEnd
-    dropR = t < swell ? 0 : Math.min(1, (t - swell) / (f.beatEnd - swell))
-  } else {
-    l = route.length
-    fade = 1 - (now - a!.at) / ARRIVE_MS
-    if (fade <= 0) {
-      arrival = null
-      return
-    }
-  }
-  const w = clamp(cam.s * 0.12, 3, 6)
-  ctx.save()
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  if (l > 0) {
-    const way = routeUpTo(route, l)
-    ctx.beginPath()
-    ctx.moveTo(sx(way[0]!), sy(way[1]!))
-    for (let i = 2; i < way.length; i += 2) ctx.lineTo(sx(way[i]!), sy(way[i + 1]!))
-    // The way the blood has come: a deep red line, darker than the blood itself.
-    ctx.shadowColor = 'rgba(200, 30, 50, 0.6)'
-    ctx.shadowBlur = 8
-    ctx.strokeStyle = `rgba(185, 28, 44, ${0.85 * fade})`
-    ctx.lineWidth = w
-    ctx.stroke()
-    ctx.shadowBlur = 0
-  }
-  // The drop: the same blood that runs from the heart when it is tapped,
-  // burgundy at the tail to scarlet at the head (owner, 09.12.2026), swelling
-  // out of the heart on its beat.
-  // (During the game the drop has become the little heart at the frame.)
-  if (f && dropR > 0 && !f.sync) {
-    const len = Math.max(7 * cam.s, 64) * (0.35 + 0.65 * dropR)
-    const bw = clamp(cam.s * 0.2, 4, 10)
-    ctx.lineCap = 'butt'
-    for (const [share, rgb, a] of BLOOD) {
-      const piece = routeUpTo(route, l, Math.max(0, l - (len * share) / cam.s))
-      if (piece.length < 4) continue
-      ctx.beginPath()
-      ctx.moveTo(sx(piece[0]!), sy(piece[1]!))
-      for (let i = 2; i < piece.length; i += 2) ctx.lineTo(sx(piece[i]!), sy(piece[i + 1]!))
-      ctx.strokeStyle = `rgba(${rgb}, ${a})`
-      ctx.lineWidth = bw * (1 + 0.6 * (1 - share))
-      ctx.stroke()
-    }
-    // At the very start it is still a bead at the heart's edge.
-    if (l < 0.5) {
-      const p = pointAt(route, 0)
-      ctx.fillStyle = 'rgb(245, 62, 62)'
-      const r = bw * 0.8 * dropR
-      ctx.fillRect(sx(p.x) - r, sy(p.y) - r, 2 * r, 2 * r)
-    }
-  }
-  ctx.restore()
-
-  if (!a) return
-  const age = (now - a.at) / 1000
-  const size = Math.max(a.size * cam.s, 4)
-  const px = sx(a.x), py = sy(a.y), fcx = px + size / 2, fcy = py + size / 2
-  ctx.save()
-  // The ring of the arrival, and a bright rim that fades.
-  if (age < 1.2) {
-    const k = age / 1.2
-    ctx.beginPath()
-    ctx.arc(fcx, fcy, size / 2 + k * 160, 0, Math.PI * 2)
-    ctx.strokeStyle = `rgba(255, 120, 140, ${0.8 * (1 - k)})`
-    ctx.lineWidth = 3
-    ctx.stroke()
-  }
-  ctx.shadowColor = 'rgba(255, 80, 105, 0.9)'
-  ctx.shadowBlur = 16
-  ctx.strokeStyle = `rgba(255, 226, 220, ${fade})`
-  ctx.lineWidth = 2.5
-  roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 0)
-  ctx.stroke()
-  ctx.restore()
-
-  const k = (now - a.at) / (FINALE_MS[a.finale] || 1)
-  if (a.finale === 'birth' && k < 1) {
-    // Light that the photo comes out of.
-    ctx.save()
-    ctx.globalAlpha = 1 - k
-    ctx.shadowColor = 'rgba(255, 230, 200, 1)'
-    ctx.shadowBlur = 30 * (1 - k)
-    ctx.fillStyle = '#FFF4E6'
-    const g = size * (1 - 0.4 * k)
-    roundRectPath(ctx, fcx - g / 2, fcy - g / 2, g, g, 0)
-    ctx.fill()
-    ctx.restore()
-  } else if (a.finale === 'unwrap' && k < 1) {
-    // The lid flies up and away, turning, and the photo shows under it.
-    const e = 1 - (1 - k) ** 2
-    ctx.save()
-    ctx.globalAlpha = Math.max(0, 1 - k * 1.2)
-    ctx.translate(fcx + e * size * 0.25, fcy - e * size * 1.1)
-    ctx.rotate(e * 0.6)
-    const g = size * (1 + 0.25 * e)
-    drawGiftBox(ctx, -g / 2, -g / 2, g, Math.min(3, g / 8))
-    ctx.restore()
-    // Gold sparks from the box.
-    ctx.save()
-    ctx.fillStyle = GIFT_RIBBON
-    ctx.globalAlpha = 1 - k
-    for (let i = 0; i < 10; i++) {
-      const ang = (i / 10) * Math.PI * 2 + 0.3
-      const r = size * 0.4 + e * (40 + (i % 3) * 18)
-      ctx.beginPath()
-      ctx.arc(fcx + Math.cos(ang) * r, fcy + Math.sin(ang) * r, 2.2, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    ctx.restore()
-  }
-}
-
 /** Zoom out (or in) so a whole zone fits on screen, centered on the heart. */
 function fitZone(id: number) {
   const z = ZONES.find((q) => q.id === id)
@@ -917,7 +549,7 @@ function benchRender(v: View | null): number {
     requestDraw()
     return 0
   }
-  if (!benching) skipFlight(false)
+  if (!benching) flights.skip(false)
   benching = true
   cam.cx = v.cx
   cam.cy = v.cy
@@ -963,9 +595,9 @@ function localPos(e: PointerEvent | WheelEvent) {
 }
 
 function onPointerDown(e: PointerEvent) {
-  // The game takes taps on the wall (through onFlightPress): no drag, no skip.
-  if (flight?.sync) return
-  skipFlight()
+  // The game takes taps on the wall (through flights.onPress): no drag, no skip.
+  if (flights.flight?.sync) return
+  flights.skip()
   fx.wakeAudio()
   try {
     canvas.value!.setPointerCapture(e.pointerId)
@@ -1056,7 +688,7 @@ function onPointerLeave() {
 
 function onWheel(e: WheelEvent) {
   e.preventDefault()
-  skipFlight()
+  flights.skip()
   const p = localPos(e)
   const g = wheelGesture(e.deltaX, e.deltaY, e.ctrlKey)
   if ('zoom' in g) {
@@ -1068,8 +700,8 @@ function onWheel(e: WheelEvent) {
 }
 
 function onKey(e: KeyboardEvent) {
-  if (flight) {
-    skipFlight()
+  if (flights.flight) {
+    flights.skip()
     if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') return
   }
   const g = keyGesture(e.key)
@@ -1129,7 +761,7 @@ onBeforeUnmount(() => {
   if (recount) clearInterval(recount)
   if (sleepTimer) clearTimeout(sleepTimer)
   fx.endHold()
-  skipFlight(false)
+  flights.skip(false)
   observer?.disconnect()
   canvas.value?.removeEventListener('wheel', onWheel)
 })
