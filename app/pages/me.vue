@@ -2,7 +2,7 @@
 import { copyText } from '~/shared/clipboard'
 // My frames: the frames and gifts of this browser's owner key, the key itself
 // (to save), and a way to use a key from another device.
-import { fromApi, type ApiFrame, type WallFrame } from '~/composables/useWall'
+import { fromApi, type WallFrame } from '~/composables/useWall'
 import { readOwnerKey, setOwnerKey } from '~/shared/owner'
 import { giftLink } from '~/shared/gifts'
 import { tierOf } from '~/shared/tiers'
@@ -36,11 +36,7 @@ async function load() {
   if (!api.live || !hasKey.value) return
   state.value = 'loading'
   try {
-    const res = await api.get<{
-      frames: (ApiFrame & { members?: number; inGroup?: boolean })[]
-      gifts: (ApiFrame & { giftToken: string | null })[]
-      communities?: OwnCommunity[]
-    }>('/me/frames', api.ownerIfAny())
+    const res = await api.me.frames()
     frames.value = res.frames.map(fromApi)
     groupOf.value = new Map(res.frames.map((f) => [f.id, { members: f.members ?? 0, inGroup: !!f.inGroup }]))
     communities.value = res.communities ?? []

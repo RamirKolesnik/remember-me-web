@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { copyText } from '~/shared/clipboard'
-import { fromApi, type ApiFrame, type WallFrame } from '~/composables/useWall'
+import { fromApi, type WallFrame } from '~/composables/useWall'
 import { ApiError } from '~/composables/useApi'
 import { rememberMine } from '~/shared/mine'
 import { giftLink, readGifts } from '~/shared/gifts'
@@ -43,7 +43,7 @@ async function findGiftLink(id: number) {
   let token = readGifts()[id] ?? null
   if (!token) {
     try {
-      const res = await api.get<{ gifts: (ApiFrame & { giftToken: string | null })[] }>('/me/frames', api.ownerIfAny())
+      const res = await api.me.frames()
       token = res.gifts.find((g) => g.id === id)?.giftToken ?? null
     } catch { /* no key in this browser */ }
   }
@@ -79,9 +79,9 @@ async function openFrame(id: number, status: unknown) {
   // back, and a sleeping test server can drop the first requests: keep trying.
   for (let attempt = 0; attempt < 8 && !frame.value; attempt++) {
     try {
-      const f = await api.get<ApiFrame & { storyUrl?: string }>(`/frames/${id}`)
+      const f = await api.frames.byId(id)
       // Older API versions do not send storyUrl.
-      storyUrl.value = f.storyUrl || `${api.base}/frames/${f.id}/story.jpg`
+      storyUrl.value = f.storyUrl || api.storyUrl(f.id)
       frame.value = fromApi(f)
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 404)) console.error('Loading the frame failed', err)

@@ -1,9 +1,11 @@
 import { buildDemoFrames, demoCount, openedQuery, SWATCHES } from '~/shared/demo'
+import type { ApiFrame } from '~/shared/api'
 import { GIFT_NAME, type GiftState } from '~/shared/gifts'
 import { cellsOf, WALL_SIZE, type FrameSize } from '~/shared/wall'
 import { wallWindows } from '~/shared/windows'
 
 export { GIFT_NAME }
+export type { ApiFrame }
 
 export interface WallFrame {
   id: number
@@ -27,21 +29,6 @@ export interface WallFrame {
   gift: GiftState
   /** The named community the frame belongs to (as a member or its head), if any. */
   community: number | null
-}
-
-export interface ApiFrame {
-  id: number
-  number: number | null
-  x: number
-  y: number
-  size: number
-  name: string
-  note: string
-  photoUrl: string | null
-  country?: string | null
-  placedAt: string | null
-  gift?: GiftState
-  community?: number | null
 }
 
 const initialsOf = (name: string) =>
@@ -142,8 +129,8 @@ export function useWall() {
       } else {
         const windows = wallWindows(WALL_SIZE)
         const parts = await Promise.all(windows.map(([x0, y0, x1, y1]) =>
-          api.get<{ frames: ApiFrame[] }>(`/wall/frames?x0=${x0}&y0=${y0}&x1=${x1}&y1=${y1}`)))
-        const { holds } = await api.get<{ holds: { x: number; y: number; size: number }[] }>('/wall/holds')
+          api.wall.frames(x0, y0, x1, y1)))
+        const { holds } = await api.wall.holds()
         const byId = new Map<number, WallFrame>()
         for (const p of parts) for (const f of p.frames) byId.set(f.id, fromApi(f))
         performance.mark('rm:wall:fetched')

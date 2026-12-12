@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { HEART, isHeart, ZONES } from '~/shared/wall'
-import { fromApi, type ApiFrame, type WallFrame } from '~/composables/useWall'
+import { fromApi, type WallFrame } from '~/composables/useWall'
 import type { ClosedZone, Finale, WallView } from '~/components/WallCanvas.vue'
 import { unlockText } from '~/shared/news'
 import { tierOf } from '~/shared/tiers'
@@ -345,7 +345,7 @@ async function goToNumber(n: number, finale: Finale = 'select'): Promise<boolean
   let f = byNumber(n)
   if (!f && api.live) {
     try {
-      f = fromApi(await api.get<ApiFrame>(`/frames/by-number/${n}`))
+      f = fromApi(await api.frames.byNumber(n))
     } catch {
       f = null
     }
@@ -370,10 +370,9 @@ watch([status, unwrapped], ([st, list]) => {
 // Frames of this visitor's owner key, from any device that used the key.
 const { remember: rememberGroups } = useMyGroups()
 async function loadMine() {
-  const headers = api.ownerIfAny()
-  if (!api.live || !Object.keys(headers).length) return
+  if (!api.live || !api.hasOwnerKey()) return
   try {
-    const res = await api.get<{ frames: (ApiFrame & { members?: number; inGroup?: boolean })[] }>('/me/frames', headers)
+    const res = await api.me.frames()
     rememberGroups(res.frames)
     const ids = res.frames.map((f) => f.id)
     if (ids.length) mine.value = [...new Set([...mine.value, ...ids])]
@@ -450,7 +449,7 @@ async function tour(numbers: number[]) {
   for (const [i, n] of numbers.entries()) {
     let f = byNumber(n)
     if (!f && api.live) {
-      try { f = fromApi(await api.get<ApiFrame>(`/frames/by-number/${n}`)) } catch { f = null }
+      try { f = fromApi(await api.frames.byNumber(n)) } catch { f = null }
     }
     if (!f) continue
     onSelect(null)
@@ -478,7 +477,7 @@ function onSelect(frame: WallFrame | null) {
 async function onReport(frame: WallFrame) {
   if (api.live) {
     try {
-      await api.post(`/frames/${frame.id}/reports`, {})
+      await api.frames.report(frame.id)
     } catch {
       reported.value = "Couldn't send the report. Try again later."
       return

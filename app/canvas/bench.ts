@@ -5,8 +5,9 @@
 // before and after a change. Measure a production build (`nuxt generate`),
 // not `nuxt dev`, always on the same machine and window size.
 
-import type { ApiFrame, WallFrame } from '../composables/useWall.ts'
-import { HEART, WALL_SIZE } from '../shared/wall.ts'
+import type { WallFrame } from '../composables/useWall.ts'
+import type { ApiFrame } from '../shared/api.ts'
+import { HEART, WALL_SIZE, zoneOfCell } from '../shared/wall.ts'
 
 /** What the camera shows: the cell at the center of the screen and a cell's size in CSS px. */
 export interface View { cx: number; cy: number; s: number }
@@ -177,7 +178,7 @@ function loadResult(): LoadResult {
 /** What loading these frames from the API would cost: JSON size, encode, decode and mapping. */
 function payloadResult(frames: readonly WallFrame[], fromApi: (f: ApiFrame) => WallFrame): PayloadResult {
   const api: ApiFrame[] = frames.map((f) => ({
-    id: f.id, number: f.number, x: f.x, y: f.y, size: f.size, name: f.name, note: f.note,
+    id: f.id, number: f.number, x: f.x, y: f.y, size: f.size, zone: zoneOfCell(f.x, f.y).id, name: f.name, note: f.note,
     // A real photo is a URL to the API's storage: count one that long.
     photoUrl: f.photoUrl ? `https://remember-me-api-dev.onrender.com/photos/${String(f.id).padStart(8, '0')}-1a2b3c4d5e6f.jpg` : null,
     country: f.country, placedAt: '2026-11-04T18:22:31.000Z', gift: f.gift, community: f.community,

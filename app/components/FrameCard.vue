@@ -75,7 +75,7 @@ async function downloadStory() {
   if (downloading.value) return
   downloading.value = true
   try {
-    const res = await fetch(`${api.base}/frames/${props.frame.id}/story.jpg`)
+    const res = await fetch(api.storyUrl(props.frame.id))
     if (!res.ok) throw new Error(String(res.status))
     const url = URL.createObjectURL(await res.blob())
     const a = document.createElement('a')
@@ -213,7 +213,7 @@ const profiles = new Map<number, { at: number; p: Promise<FrameProfile | null> }
 function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FrameProfile | null> {
   const hit = profiles.get(id)
   if (hit && Date.now() - hit.at < 60_000) return hit.p
-  const p = api.get<FrameProfile>(`/frames/${id}/profile`).catch(() => null)
+  const p = api.frames.profile(id).catch(() => null)
   profiles.set(id, { at: Date.now(), p })
   return p
 }

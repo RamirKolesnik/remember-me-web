@@ -57,9 +57,7 @@ async function save() {
   }
   busy.value = true
   try {
-    const res = await api.put<{ id: number; name: string; description: string }>(
-      '/me/communities', { frameId: props.frame.id, name: n, description: a }, api.owner(),
-    )
+    const res = await api.me.nameCommunity({ frameId: props.frame.id, name: n, description: a })
     // The plate on the wall shows the new name right away.
     void info(res.id, true)
     done.value = true

@@ -57,7 +57,7 @@ export function useReserve() {
             ...(draft.value.photoKey ? { photoKey: draft.value.photoKey } : {}),
             ...from,
           }
-      const res = await api.post<{ id: number; checkoutUrl: string; giftToken?: string | null }>('/reservations', body, api.owner())
+      const res = await api.reserve(body)
       // The gift link works once it's paid; the done page shows it from here.
       if (res.giftToken) rememberGift(res.id, res.giftToken)
       window.location.href = res.checkoutUrl

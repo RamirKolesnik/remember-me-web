@@ -2,8 +2,10 @@
 // The API counts live frames per country (GET /wall/countries); the demo wall
 // gives each demo frame a country from a weighted pool instead.
 
-export interface CountryCount { code: string; count: number }
-export interface CountryStats { total: number; unknown: number; countries: CountryCount[] }
+import type { CountryStats } from './api.ts'
+
+export type { CountryStats }
+export type CountryCount = CountryStats['countries'][number]
 
 export interface CountryRow {
   code: string
