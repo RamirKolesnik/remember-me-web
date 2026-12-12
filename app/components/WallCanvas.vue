@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CELL_PX, cellsOf, HEART, HEART_ART, HEART_COLORS, isHeart, isHeartArea, isHeartGlow, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
+import { cellsOf, HEART, HEART_ART, HEART_COLORS, isHeart, isHeartArea, isHeartGlow, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
 import { makeVessels } from '~/shared/vessels'
 import { pointAt, routeTo, routeUpTo, smoothZoom, type Route } from '~/shared/flight'
@@ -12,6 +12,7 @@ import { blast, ceremonyBeat, chime, fanfareNotes, plip, stethoscope } from '~/c
 import { beatShape, clamp, cruise, smooth, wayAt, wayScale } from '~/canvas/motion'
 import { BLOOD, DROP_PX, drawCongrats, drawGiftBox, drawSleepingHeart, dropImage, GIFT_BOX, GIFT_RIBBON, PIXEL_FONT, roundRectPath } from '~/canvas/art'
 import type { View } from '~/canvas/bench'
+import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, pinTo, toCell, viewOf, visibleCells, zoomAt as zoomCam } from '~/canvas/camera'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
 export interface WallView { cx: number; cy: number; w: number; h: number }
@@ -78,19 +79,11 @@ const emit = defineEmits<{
   community: [id: number]
 }>()
 
-const MIN_CELL_PX = 0.6
-// Zoomed all the way in, a cell is three times its 100% size.
-const MAX_CELL_PX = CELL_PX * 3
-
 const wrap = ref<HTMLDivElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 
-// View state: the cell at the center of the screen and the size of a cell in CSS px.
-let cx = HEART.cx
-let cy = HEART.cy
-let s = props.initialCellPx
-let width = 0
-let height = 0
+// View state: the cell at the center of the screen and the size of a cell in CSS px (app/canvas/camera.ts).
+const cam = createCamera(props.initialCellPx)
 let dpr = 1
 let frameRequested = false
 // The load test (app/canvas/bench.ts) drives the view and times each draw itself.
@@ -110,10 +103,6 @@ function photo(url: string): HTMLImageElement | null {
   img.src = url
   images.set(url, img)
   return null
-}
-
-function toCell(px: number, py: number) {
-  return { fx: cx + (px - width / 2) / s, fy: cy + (py - height / 2) / s }
 }
 
 function topLeftFor(fx: number, fy: number) {
@@ -231,7 +220,7 @@ function beatNow(now: number) {
 }
 function sendBlood(now: number, power = 1) {
   // Screen px per second, kept in cells so zooming does not change the path.
-  bloods.push({ at: now, speed: (360 + 120 * power) / s, power })
+  bloods.push({ at: now, speed: (360 + 120 * power) / cam.s, power })
 }
 
 // The sound of the heart, made on the spot (no audio file): soft and low.
@@ -296,19 +285,19 @@ const JOY_MS = 1600
 function celebrateAt(x: number, y: number, at: number) {
   joy = { at, x, y }
   lastBeat = at
-  bloods.push({ at, speed: 700 / s, power: 2.2 }, { at: at + 220, speed: 560 / s, power: 1.6 })
+  bloods.push({ at, speed: 700 / cam.s, power: 2.2 }, { at: at + 220, speed: 560 / cam.s, power: 1.6 })
   // One red wave, like the heart's (owner, 09.12.2026: not a lot of golden ones).
   heartWaves.push({ at, speed: 820, max: 3000, a: 0.7, w: 26, rgb: '255, 80, 105', x, y })
   const palette = ['#FFD27A', '#FFE9A8', '#FFFFFF', '#FF6B6B', '#CF312A', '#4D8BFF', '#3FBF7A', '#FFB347']
   for (let i = 0; i < 240; i++) {
     const a = -Math.PI / 2 + (Math.random() * 2 - 1) * Math.PI * 0.95
-    const sp = (220 + Math.random() * 900) / s
+    const sp = (220 + Math.random() * 900) / cam.s
     drops.push({
       at: at + Math.random() * 180,
       ox: x, oy: y,
       vx: Math.cos(a) * sp,
       vy: Math.sin(a) * sp,
-      g: 260 / s,
+      g: 260 / cam.s,
       life: 1600 + Math.random() * 1600,
       size: 3 + Math.floor(Math.random() * 3) * 2,
       color: palette[i % palette.length]!,
@@ -352,11 +341,11 @@ function explode(now: number) {
     { d: 600, speed: 650, w: 8, a: 0.45, rgb: '255, 140, 150' },
   ]
   for (const w of waves) heartWaves.push({ at: now + w.d, speed: w.speed, max: 4200, a: w.a, w: w.w, rgb: w.rgb })
-  for (let k = 0; k < 4; k++) bloods.push({ at: now + k * 160, speed: (900 - k * 120) / s, power: 2.4 - k * 0.4 })
+  for (let k = 0; k < 4; k++) bloods.push({ at: now + k * 160, speed: (900 - k * 120) / cam.s, power: 2.4 - k * 0.4 })
   const palette = ['#FF4A5C', '#E5453A', '#CF312A', '#FF8A8A', '#FFD0D0', '#8E1B22']
   for (let i = 0; i < 180; i++) {
     const a = Math.random() * Math.PI * 2
-    const sp = (250 + Math.random() * 1100) / s // cells per second
+    const sp = (250 + Math.random() * 1100) / cam.s // cells per second
     drops.push({
       at: now + Math.random() * 120,
       vx: Math.cos(a) * sp,
@@ -504,19 +493,19 @@ function drawFall(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
     const drop = dropImage()
     // Falling, it speeds up and stretches a little.
     const stretch = 1 + 0.18 * k * k
-    const w = (drop.width * DROP_PX * s) / Math.sqrt(stretch), h = drop.height * DROP_PX * s * stretch
+    const w = (drop.width * DROP_PX * cam.s) / Math.sqrt(stretch), h = drop.height * DROP_PX * cam.s * stretch
     const from = -h - 10
     const bottom = from + (iy - from) * k * k
     // It glows, a little more as it nears the heart.
     ctx.shadowColor = `rgba(255, 60, 90, ${0.55 + 0.35 * k})`
-    ctx.shadowBlur = clamp(s * (1 + k), 8, 32)
+    ctx.shadowBlur = clamp(cam.s * (1 + k), 8, 32)
     ctx.drawImage(drop, ix - w / 2, bottom - h, w, h)
   } else {
     const k = (t - f.fallEnd) / (f.beatEnd - f.fallEnd)
     // The impulse: a band of light spreads through the drawing from the impact.
     const { art } = heartImages()
-    const r = Math.hypot(HEART.w, HEART.h) * s * 0.85 * (1 - (1 - k) ** 2)
-    const band = Math.max(2.5 * s, 18)
+    const r = Math.hypot(HEART.w, HEART.h) * cam.s * 0.85 * (1 - (1 - k) ** 2)
+    const band = Math.max(2.5 * cam.s, 18)
     ctx.save()
     ctx.beginPath()
     ctx.arc(ix, iy, r + band, 0, Math.PI * 2)
@@ -524,16 +513,16 @@ function drawFall(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
     ctx.clip('evenodd')
     ctx.globalCompositeOperation = 'lighter'
     ctx.globalAlpha = 0.6 * (1 - k)
-    ctx.drawImage(art, sx(HEART.x), sy(HEART.y), HEART.w * s, HEART.h * s)
+    ctx.drawImage(art, sx(HEART.x), sy(HEART.y), HEART.w * cam.s, HEART.h * cam.s)
     ctx.restore()
     // A few bits of the drop splash up and fall back.
     if (k < 0.6) {
       const q = k / 0.6
-      const d = Math.max(s * DROP_PX, 3)
+      const d = Math.max(cam.s * DROP_PX, 3)
       ctx.globalAlpha = 1 - q
       ctx.fillStyle = HEART_COLORS[3]!
       for (const [vx, vy] of SPLASH) {
-        ctx.fillRect(ix + vx * s * q * 3 - d / 2, iy - (vy * q - 1.6 * q * q) * s * 3 - d / 2, d, d)
+        ctx.fillRect(ix + vx * cam.s * q * 3 - d / 2, iy - (vy * q - 1.6 * q * q) * cam.s * 3 - d / 2, d, d)
       }
     }
   }
@@ -546,7 +535,7 @@ function drawFall(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
  */
 function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, b: number, stir = 0, pump = 0) {
   const { art, glow } = heartImages()
-  const w = HEART.w * s, h = HEART.h * s
+  const w = HEART.w * cam.s, h = HEART.h * cam.s
   ctx.save()
   // The explosion swells the heart for a moment; held long, it trembles.
   if (pump) {
@@ -557,11 +546,11 @@ function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, b: numbe
   }
   ctx.imageSmoothingEnabled = false
   ctx.globalAlpha = calm() ? 0.14 : Math.min(1, 0.14 + 0.16 * b + 0.22 * stir)
-  ctx.drawImage(glow, x - s, y - s, w + 2 * s, h + 2 * s)
+  ctx.drawImage(glow, x - cam.s, y - cam.s, w + 2 * cam.s, h + 2 * cam.s)
   ctx.globalAlpha = 1
   if (!calm()) {
     ctx.shadowColor = `rgba(255, 50, 80, ${Math.min(1, 0.35 + 0.4 * b + 0.3 * stir)})`
-    ctx.shadowBlur = clamp(s * (1.5 + 1.5 * b) * (1 + 0.8 * stir), 8, 80)
+    ctx.shadowBlur = clamp(cam.s * (1.5 + 1.5 * b) * (1 + 0.8 * stir), 8, 80)
   }
   ctx.drawImage(art, x, y, w, h)
   ctx.shadowBlur = 0
@@ -718,10 +707,10 @@ function drawZoneLabel(ctx: CanvasRenderingContext2D, info: ClosedZone, X: numbe
   ctx.font = `600 ${big}px 'Space Grotesk', Inter, sans-serif`
   const titleW = ctx.measureText(info.title).width
   ctx.font = `400 ${big - 2}px Inter, sans-serif`
-  const w = Math.min(Math.max(titleW, ctx.measureText(info.detail).width) + 32, width - 16)
+  const w = Math.min(Math.max(titleW, ctx.measureText(info.detail).width) + 32, cam.width - 16)
   const h = info.detail ? big * 2 + 26 : big + 22
-  X = clamp(X, w / 2 + 8, width - w / 2 - 8)
-  Y = clamp(Y, h / 2 + 8, height - h / 2 - 8)
+  X = clamp(X, w / 2 + 8, cam.width - w / 2 - 8)
+  Y = clamp(Y, h / 2 + 8, cam.height - h / 2 - 8)
   ctx.fillStyle = 'rgba(22, 14, 18, 0.94)'
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)'
   ctx.lineWidth = 1
@@ -744,8 +733,8 @@ function ringPointNearView(i: number) {
   const z = ZONES[i]!, inner = ZONES[i - 1]!
   const band = inner.min - z.min
   const lo = z.min, hi = z.max + 1, ilo = inner.min, ihi = inner.max + 1
-  let px = clamp(cx, lo + band / 2, hi - band / 2)
-  let py = clamp(cy, lo + band / 2, hi - band / 2)
+  let px = clamp(cam.cx, lo + band / 2, hi - band / 2)
+  let py = clamp(cam.cy, lo + band / 2, hi - band / 2)
   if (px > ilo && px < ihi && py > ilo && py < ihi) {
     const d = [px - ilo, ihi - px, py - ilo, ihi - py]
     const k = d.indexOf(Math.min(...d))
@@ -776,10 +765,10 @@ function gridPath(ctx: CanvasRenderingContext2D, sx: (x: number) => number, sy: 
 }
 
 function vesselsPath(ctx: CanvasRenderingContext2D, sx: (x: number) => number, sy: (y: number) => number,
-  width: number, view: { x0: number; x1: number; y0: number; y1: number }) {
+  lineWidth: number, view: { x0: number; x1: number; y0: number; y1: number }) {
   ctx.beginPath()
   for (const v of VESSELS) {
-    if (Math.abs(v.width - width) > 1e-9) continue
+    if (Math.abs(v.width - lineWidth) > 1e-9) continue
     const b = v.box
     if (b.x1 < view.x0 || b.x0 > view.x1 || b.y1 < view.y0 || b.y0 > view.y1) continue
     ctx.moveTo(sx(v.points[0]!), sy(v.points[1]!))
@@ -797,6 +786,7 @@ function draw() {
 
   const now = performance.now()
   stepFlight(now)
+  const { cx, cy, s, width, height } = cam
   let bought = false
   while (beatQueue.length && beatQueue[0]! <= now) {
     lastBeat = beatQueue.shift()!
@@ -826,6 +816,7 @@ function draw() {
   const dt = (now - lastBeat) / 1000
   // The heart still beats once for a flight with the effects off.
   const b = still() && !flight ? 0 : beatShape(dt)
+  // screenX / screenY from camera.ts, inlined: they run for every cell on screen.
   const sx = (x: number) => (x - cx) * s + width / 2
   const sy = (y: number) => (y - cy) * s + height / 2
   const W = WALL_SIZE * s
@@ -836,10 +827,7 @@ function draw() {
   ctx.fillStyle = COLORS.wall
   ctx.fillRect(sx(0), sy(0), W, W)
 
-  const x0 = Math.max(0, Math.floor(cx - width / 2 / s))
-  const x1 = Math.min(WALL_SIZE, Math.ceil(cx + width / 2 / s))
-  const y0 = Math.max(0, Math.floor(cy - height / 2 / s))
-  const y1 = Math.min(WALL_SIZE, Math.ceil(cy + height / 2 / s))
+  const { x0, x1, y0, y1 } = visibleCells(cam)
 
   const open = openArea()
   const ox = sx(open.min), oy = sy(open.min), ow = (open.max - open.min + 1) * s
@@ -1441,33 +1429,21 @@ function draw() {
     sleepTimer = setTimeout(requestDraw, Math.max(16, lastBeat + pace * 1000 - now))
   }
 
-  emit('view', { cx, cy, w: width / s, h: height / s })
+  emit('view', viewOf(cam))
 }
 
 function zoomAt(px: number, py: number, factor: number) {
-  const before = toCell(px, py)
-  s = clamp(s * factor, MIN_CELL_PX, MAX_CELL_PX)
-  cx = before.fx - (px - width / 2) / s
-  cy = before.fy - (py - height / 2) / s
-  clampCenter()
+  zoomCam(cam, px, py, factor)
   requestDraw()
 }
 
-function clampCenter() {
-  cx = clamp(cx, -50, WALL_SIZE + 50)
-  cy = clamp(cy, -50, WALL_SIZE + 50)
-}
-
 function zoomBy(factor: number) {
-  zoomAt(width / 2, height / 2, factor)
+  zoomAt(cam.width / 2, cam.height / 2, factor)
 }
 
 function centerOn(x: number, y: number, cellPx?: number) {
   skipFlight()
-  cx = x
-  cy = y
-  if (cellPx) s = clamp(cellPx, MIN_CELL_PX, MAX_CELL_PX)
-  clampCenter()
+  centerCam(cam, x, y, cellPx)
   requestDraw()
 }
 
@@ -1534,19 +1510,19 @@ const BUY_ZOOM_IN_MS = 1550
 function flyTo(target: { id?: number | null; x: number; y: number; size: number }, finale: Finale = 'select'): Promise<boolean> {
   skipFlight(false)
   arrival = null
-  const sEnd = clamp(Math.min(48, (Math.min(width, height) * 0.6) / target.size), MIN_CELL_PX, MAX_CELL_PX)
+  const sEnd = clampScale(Math.min(48, (Math.min(cam.width, cam.height) * 0.6) / target.size))
   const { x: tx, y: ty } = centerOf(target)
   // The flight answers the visitor's own action: it plays with the effects
   // off too. Only the system's "reduce motion" skips it.
-  if (prefersStill || !width) {
-    cx = tx; cy = ty; s = sEnd
-    clampCenter()
+  if (prefersStill || !cam.width) {
+    cam.cx = tx; cam.cy = ty; cam.s = sEnd
+    clampCenter(cam)
     requestDraw()
     return Promise.resolve(true)
   }
   const route = routeTo(target.x, target.y, target.size)
-  const sHeart = Math.min(heartFitPx(), sEnd)
-  const zoomToHeart = smoothZoom({ x: cx, y: cy, w: width / s }, { x: HEART.cx, y: HEART.cy, w: width / sHeart })
+  const sHeart = Math.min(heartFitPx(cam), sEnd)
+  const zoomToHeart = smoothZoom({ x: cam.cx, y: cam.cy, w: cam.width / cam.s }, { x: HEART.cx, y: HEART.cy, w: cam.width / sHeart })
   const fall = finale !== 'select'
   // To the heart: unhurried, longer from far away.
   const aEnd = fall ? clamp(1000 + zoomToHeart.S * 350, 1300, 2200) + SETTLE_MS : clamp(900 + zoomToHeart.S * 300, 1100, 1700)
@@ -1561,7 +1537,7 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
   // The zoom along the way (owner, 09.12.2026): very close on the drop for the
   // first CLOSE_SHARE of the way, then widening steadily until, as the drop
   // reaches the cell, the whole way from the heart is in view; then in to the frame.
-  const sClose = clamp(Math.max(sEnd, Math.min(width, height) / 12), MIN_CELL_PX, MAX_CELL_PX)
+  const sClose = clampScale(Math.max(sEnd, Math.min(cam.width, cam.height) / 12))
   let bx0 = Math.min(HEART.x, target.x), by0 = Math.min(HEART.y, target.y)
   let bx1 = Math.max(HEART.x + HEART.w, target.x + target.size), by1 = Math.max(HEART.y + HEART.h, target.y + target.size)
   for (let i = 0; i < route.points.length; i += 2) {
@@ -1572,18 +1548,18 @@ function flyTo(target: { id?: number | null; x: number; y: number; size: number 
   // so at the widest the whole way must fit around the frame, not around its middle.
   const hx = Math.max(tx - bx0, bx1 - tx) + 3, hy = Math.max(ty - by0, by1 - ty) + 3
   // A purchase follows the drop close all the way (then the game shows the whole way).
-  const sPeak = fall ? sClose : Math.min(sClose, clamp(Math.min((width * 0.45) / hx, (height * 0.42) / hy), MIN_CELL_PX, MAX_CELL_PX))
+  const sPeak = fall ? sClose : Math.min(sClose, clampScale(Math.min((cam.width * 0.45) / hx, (cam.height * 0.42) / hy)))
   // The game's view: heart and frame both in sight, between the header (~70 px)
   // and the bottom (the dock on phones).
-  const topPx = 76, bottomPx = width < 720 ? 112 : 48
-  const availH = Math.max(120, height - topPx - bottomPx)
-  const syncS = clamp(Math.min((width * 0.78) / (bx1 - bx0 + 8), (availH * 0.92) / (by1 - by0 + 8)), MIN_CELL_PX, MAX_CELL_PX)
+  const topPx = 76, bottomPx = cam.width < 720 ? 112 : 48
+  const availH = Math.max(120, cam.height - topPx - bottomPx)
+  const syncS = clampScale(Math.min((cam.width * 0.78) / (bx1 - bx0 + 8), (availH * 0.92) / (by1 - by0 + 8)))
   const areaMidY = topPx + availH / 2
-  const syncView = { x: (bx0 + bx1) / 2, y: (by0 + by1) / 2 - (areaMidY - height / 2) / syncS, s: syncS }
+  const syncView = { x: (bx0 + bx1) / 2, y: (by0 + by1) / 2 - (areaMidY - cam.height / 2) / syncS, s: syncS }
   const mid = { x: tx, y: ty }
   const zoomToFrame = route.length
-    ? smoothZoom({ x: tx, y: ty, w: width / sPeak }, { x: tx, y: ty, w: width / sEnd })
-    : smoothZoom({ x: HEART.cx, y: HEART.cy, w: width / sHeart }, { x: tx, y: ty, w: width / sEnd })
+    ? smoothZoom({ x: tx, y: ty, w: cam.width / sPeak }, { x: tx, y: ty, w: cam.width / sEnd })
+    : smoothZoom({ x: HEART.cx, y: HEART.cy, w: cam.width / sHeart }, { x: tx, y: ty, w: cam.width / sEnd })
   // Time spent on each bit of the way grows with the zoom there: the drop then
   // crosses the screen at an even pace, close up and far out alike.
   const N = 240
@@ -1692,13 +1668,13 @@ function stepSync(f: Flight, now: number) {
   const sy = (f.sync ??= {
     at: now, live: false, liveAt: 0, beatAt: 0, nextBeat: 0, hits: 0, back: [],
     cellBeat: -1e9, doneAt: 0,
-    zoomOut: smoothZoom({ x: cx, y: cy, w: width / s }, { x: f.syncView.x, y: f.syncView.y, w: width / f.syncView.s }),
+    zoomOut: smoothZoom({ x: cam.cx, y: cam.cy, w: cam.width / cam.s }, { x: f.syncView.x, y: f.syncView.y, w: cam.width / f.syncView.s }),
     zoomIn: null,
   })
   if (!sy.doneAt) {
     const k = (now - sy.at) / SYNC_IN_MS
     const v = sy.zoomOut!.at(cruise(Math.min(1, k), 0.35))
-    cx = v.x; cy = v.y; s = width / v.w
+    cam.cx = v.x; cam.cy = v.y; cam.s = cam.width / v.w
     if (k >= 1 && !sy.live) {
       sy.live = true
       sy.liveAt = now
@@ -1725,18 +1701,18 @@ function stepSync(f: Flight, now: number) {
   if (k < 0) return
   if (!sy.zoomIn) {
     const c = centerOf(f)
-    sy.zoomIn = smoothZoom({ x: cx, y: cy, w: width / s }, { x: c.x, y: c.y, w: width / f.sEnd })
+    sy.zoomIn = smoothZoom({ x: cam.cx, y: cam.cy, w: cam.width / cam.s }, { x: c.x, y: c.y, w: cam.width / f.sEnd })
   }
   if (k < 1) {
     const v = sy.zoomIn.at(cruise(k, 0.35))
-    cx = v.x; cy = v.y; s = width / v.w
+    cam.cx = v.x; cam.cy = v.y; cam.s = cam.width / v.w
     return
   }
   flight = null
   window.removeEventListener('keydown', onFlightKey, true)
   window.removeEventListener('pointerdown', onFlightPress, true)
   const c = centerOf(f)
-  cx = c.x; cy = c.y; s = f.sEnd
+  cam.cx = c.x; cam.cy = c.y; cam.s = f.sEnd
   f.done(true)
 }
 
@@ -1750,12 +1726,12 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
   ctx.save()
   ctx.lineCap = 'butt'
   ctx.lineJoin = 'round'
-  const bw = clamp(s * 0.2, 4, 10)
+  const bw = clamp(cam.s * 0.2, 4, 10)
   for (const b of sy.back) {
     const k = (now - b.at) / SYNC_RETURN_MS
     if (k < 0 || k > 1) continue
     const head = route.length * (1 - k)
-    const len = Math.max(7 * s, 64) / s
+    const len = Math.max(7 * cam.s, 64) / cam.s
     for (const [share, rgb, a] of BLOOD) {
       const piece = routeUpTo(route, Math.min(route.length, head + len * share), head)
       if (piece.length < 4) continue
@@ -1772,8 +1748,8 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
   // The frame: a sleeping little heart until the circle closes, then the photo out of a flash.
   const c = centerOf(f)
   const fcx = sx(c.x), fcy = sy0(c.y)
-  const cs = Math.max(f.size * s, width < 720 ? 44 : 72)
-  syncCell = sy.doneAt ? null : { x: fcx, y: fcy, r: cs / 2 + (width < 720 ? 16 : 10) }
+  const cs = Math.max(f.size * cam.s, cam.width < 720 ? 44 : 72)
+  syncCell = sy.doneAt ? null : { x: fcx, y: fcy, r: cs / 2 + (cam.width < 720 ? 16 : 10) }
   ctx.save()
   if (!sy.doneAt) {
     drawSleepingHeart(ctx, fcx, fcy, cs, sy.hits, Math.max(0, 1 - (now - sy.cellBeat) / 400))
@@ -1789,14 +1765,14 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
   // Screen space from here: the number.
   ctx.save()
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  const narrow = width < 720
+  const narrow = cam.width < 720
   if (sy.doneAt) {
     // The number of this heartbeat, big, for a moment.
     const k = (now - sy.doneAt - 450) / (SYNC_HOLD_MS - 200)
     const num = f.id !== null ? props.frames.find((x) => x.id === f.id)?.number ?? null : null
     if (k > 0 && k < 1 && num !== null) {
       ctx.globalAlpha = k < 0.1 ? k / 0.1 : k > 0.85 ? (1 - k) / 0.15 : 1
-      drawCongrats(ctx, width / 2, height * 0.2, width - 16, narrow, num)
+      drawCongrats(ctx, cam.width / 2, cam.height * 0.2, cam.width - 16, narrow, num)
       ctx.globalAlpha = 1
     }
   }
@@ -1817,8 +1793,8 @@ function skipFlight(arrived = true) {
   window.removeEventListener('pointerdown', onFlightPress, true)
   if (arrived) {
     const c = centerOf(f)
-    cx = c.x; cy = c.y; s = f.sEnd
-    clampCenter()
+    cam.cx = c.x; cam.cy = c.y; cam.s = f.sEnd
+    clampCenter(cam)
   }
   arrival = null
   if (arrived && f.finale !== 'select' && !f.sync?.doneAt) celebrate(f, performance.now())
@@ -1856,9 +1832,9 @@ function stepFlight(now: number) {
     // A purchase rests on the heart a moment before the drop falls.
     const settle = f.fall ? f.aEnd - SETTLE_MS : f.aEnd
     const v = f.zoomToHeart.at(cruise(Math.min(1, t / settle), 0.35))
-    cx = v.x; cy = v.y; s = width / v.w
+    cam.cx = v.x; cam.cy = v.y; cam.s = cam.width / v.w
   } else if (t < f.beatEnd) {
-    cx = HEART.cx; cy = HEART.cy; s = f.sHeart
+    cam.cx = HEART.cx; cam.cy = HEART.cy; cam.s = f.sHeart
     // The heart beats as the view arrives, or when the drop lands on it.
     if (t >= f.fallEnd && lastBeat < f.t0 + f.fallEnd - 1) {
       lastBeat = f.t0 + f.fallEnd
@@ -1866,18 +1842,18 @@ function stepFlight(now: number) {
     }
   } else if (t < f.bEnd) {
     const p = wayAt(f, cruise((t - f.beatEnd) / (f.bEnd - f.beatEnd)))
-    s = wayScale(p, f.sHeart, f.sClose, f.sPeak)
+    cam.s = wayScale(p, f.sHeart, f.sClose, f.sPeak)
     // The view keeps the drop in the middle of the screen, smoothed a little
     // over the stair steps of the vessels (in screen px, so far out too).
     const l = p * f.route.length
-    const span = (60 / s) * Math.min(1, p * 8, (1 - p) * 8)
+    const span = (60 / cam.s) * Math.min(1, p * 8, (1 - p) * 8)
     let ax = 0, ay = 0
     for (let k = -4; k <= 4; k++) {
       const q = pointAt(f.route, l + (span * k) / 4)
       ax += q.x; ay += q.y
     }
-    cx = ax / 9
-    cy = ay / 9
+    cam.cx = ax / 9
+    cam.cy = ay / 9
   } else if (f.fall) {
     // A purchase or a gift: the "beat in time" game, then in to the frame.
     stepSync(f, now)
@@ -1885,20 +1861,20 @@ function stepFlight(now: number) {
   } else if (t < f.cEnd) {
     // The drop has arrived; the view, at its widest, closes in on the frame.
     const v = f.zoomToFrame.at(cruise((t - f.bEnd) / (f.cEnd - f.bEnd), 0.35))
-    cx = v.x; cy = v.y; s = width / v.w
+    cam.cx = v.x; cam.cy = v.y; cam.s = cam.width / v.w
   } else {
     flight = null
     window.removeEventListener('keydown', onFlightKey, true)
     window.removeEventListener('pointerdown', onFlightPress, true)
     const c = centerOf(f)
-    cx = c.x; cy = c.y; s = f.sEnd
+    cam.cx = c.x; cam.cy = c.y; cam.s = f.sEnd
     arrival = { id: f.id, x: f.x, y: f.y, size: f.size, finale: f.finale, route: f.route, at: now }
     if (f.finale !== 'select') celebrate(f, now)
     // A plain arrival opens the card at once; a birth or an unwrap after it plays.
     if (f.finale === 'select') f.done(true)
     else setTimeout(() => f.done(true), FINALE_MS[f.finale])
   }
-  clampCenter()
+  clampCenter(cam)
 }
 
 /** How the flight's frame shows now: hidden before a birth, still wrapped before an unwrap. */
@@ -1940,7 +1916,7 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
       return
     }
   }
-  const w = clamp(s * 0.12, 3, 6)
+  const w = clamp(cam.s * 0.12, 3, 6)
   ctx.save()
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
@@ -1962,11 +1938,11 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
   // out of the heart on its beat.
   // (During the game the drop has become the little heart at the frame.)
   if (f && dropR > 0 && !f.sync) {
-    const len = Math.max(7 * s, 64) * (0.35 + 0.65 * dropR)
-    const bw = clamp(s * 0.2, 4, 10)
+    const len = Math.max(7 * cam.s, 64) * (0.35 + 0.65 * dropR)
+    const bw = clamp(cam.s * 0.2, 4, 10)
     ctx.lineCap = 'butt'
     for (const [share, rgb, a] of BLOOD) {
-      const piece = routeUpTo(route, l, Math.max(0, l - (len * share) / s))
+      const piece = routeUpTo(route, l, Math.max(0, l - (len * share) / cam.s))
       if (piece.length < 4) continue
       ctx.beginPath()
       ctx.moveTo(sx(piece[0]!), sy(piece[1]!))
@@ -1987,7 +1963,7 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
 
   if (!a) return
   const age = (now - a.at) / 1000
-  const size = Math.max(a.size * s, 4)
+  const size = Math.max(a.size * cam.s, 4)
   const px = sx(a.x), py = sy(a.y), fcx = px + size / 2, fcy = py + size / 2
   ctx.save()
   // The ring of the arrival, and a bright rim that fades.
@@ -2048,23 +2024,17 @@ function drawFlight(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) 
 function fitZone(id: number) {
   const z = ZONES.find((q) => q.id === id)
   if (!z) return
-  const size = z.max - z.min + 1
-  centerOn(HEART.cx, HEART.cy, (Math.min(width, height) * 0.9) / size)
-}
-
-/** Cell size at which the whole heart sits comfortably on screen. */
-function heartFitPx() {
-  return clamp(Math.min((width * 0.5) / HEART.w, (height * 0.62) / HEART.h), MIN_CELL_PX, 32)
+  centerOn(HEART.cx, HEART.cy, fitSquarePx(cam, z.max - z.min + 1))
 }
 
 function centerOnHeart() {
-  centerOn(HEART.cx, HEART.cy, heartFitPx())
+  centerOn(HEART.cx, HEART.cy, heartFitPx(cam))
 }
 
 /** Shows a box of cells (a community) whole, in the middle of the screen. */
 function fitBox(bx0: number, by0: number, bx1: number, by1: number) {
-  const w = bx1 - bx0 + 1, h = by1 - by0 + 1
-  centerOn(bx0 + w / 2, by0 + h / 2, clamp(Math.min((width * 0.45) / w, (height * 0.45) / h), MIN_CELL_PX, 48))
+  const v = boxView(cam, bx0, by0, bx1, by1)
+  centerOn(v.x, v.y, v.s)
 }
 
 /**
@@ -2072,7 +2042,7 @@ function fitBox(bx0: number, by0: number, bx1: number, by1: number) {
  * a few screen pixels (cells are tiny there). Null when there is none.
  */
 function communityNear(fx: number, fy: number): number | null {
-  const r = Math.min(12, Math.ceil(10 / s))
+  const r = Math.min(12, Math.ceil(10 / cam.s))
   let best: number | null = null
   let bestD = Infinity
   for (let dx = -r; dx <= r; dx++) {
@@ -2099,15 +2069,15 @@ function benchRender(v: View | null): number {
   }
   if (!benching) skipFlight(false)
   benching = true
-  cx = v.cx
-  cy = v.cy
-  s = clamp(v.s, MIN_CELL_PX, MAX_CELL_PX)
+  cam.cx = v.cx
+  cam.cy = v.cy
+  cam.s = clampScale(v.s)
   const t = performance.now()
   draw()
   return performance.now() - t
 }
 
-const viewport = () => ({ w: width, h: height })
+const viewport = () => ({ w: cam.width, h: cam.height })
 
 defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, fitBox, flyTo, benchRender, viewport })
 
@@ -2125,8 +2095,8 @@ function startPinch() {
   const [a, b] = [...pointers.values()]
   if (!a || !b) return
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
-  const cell = toCell(mid.x, mid.y)
-  pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, s, fx: cell.fx, fy: cell.fy }
+  const cell = toCell(cam, mid.x, mid.y)
+  pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: cam.s, fx: cell.fx, fy: cell.fy }
 }
 
 function onPointerDown(e: PointerEvent) {
@@ -2142,8 +2112,8 @@ function onPointerDown(e: PointerEvent) {
   const p = localPos(e)
   pointers.set(e.pointerId, p)
   if (pointers.size === 1) {
-    drag = { x: p.x, y: p.y, cx, cy, moved: false }
-    const { fx, fy } = toCell(p.x, p.y)
+    drag = { x: p.x, y: p.y, cx: cam.cx, cy: cam.cy, moved: false }
+    const { fx, fy } = toCell(cam, p.x, p.y)
     holdSpent = false
     if (!props.placing && isHeartArea(Math.floor(fx), Math.floor(fy))) {
       startHold()
@@ -2162,7 +2132,7 @@ function onPointerMove(e: PointerEvent) {
   const p = localPos(e)
   if (!pointers.has(e.pointerId)) {
     // Hover with no button pressed.
-    const { fx, fy } = toCell(p.x, p.y)
+    const { fx, fy } = toCell(cam, p.x, p.y)
     if (props.placing) {
       emit('hover', topLeftFor(fx, fy))
     } else if (canvas.value) {
@@ -2177,10 +2147,7 @@ function onPointerMove(e: PointerEvent) {
     const [a, b] = [...pointers.values()]
     const dist = Math.hypot(a!.x - b!.x, a!.y - b!.y) || 1
     const mid = { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 }
-    s = clamp(pinch.s * (dist / pinch.dist), MIN_CELL_PX, MAX_CELL_PX)
-    cx = pinch.fx - (mid.x - width / 2) / s
-    cy = pinch.fy - (mid.y - height / 2) / s
-    clampCenter()
+    pinTo(cam, pinch.fx, pinch.fy, mid.x, mid.y, pinch.s * (dist / pinch.dist))
     requestDraw()
     return
   }
@@ -2189,16 +2156,16 @@ function onPointerMove(e: PointerEvent) {
     if (heartHold && !drag.moved) {
       // Holding the heart: the pointer may wander anywhere over it (its glow
       // too). Only leaving the heart turns the press into a drag of the wall.
-      const { fx, fy } = toCell(p.x, p.y)
+      const { fx, fy } = toCell(cam, p.x, p.y)
       if (isHeartArea(Math.floor(fx), Math.floor(fy))) return
       endHold()
       drag.moved = true
     }
     if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true
     if (drag.moved) {
-      cx = drag.cx - dx / s
-      cy = drag.cy - dy / s
-      clampCenter()
+      cam.cx = drag.cx - dx / cam.s
+      cam.cy = drag.cy - dy / cam.s
+      clampCenter(cam)
       if (canvas.value) canvas.value.style.cursor = 'grabbing'
       requestDraw()
     }
@@ -2245,10 +2212,10 @@ function onPointerUp(e: PointerEvent) {
     }
   }
   if (wasTap) {
-    const { fx, fy } = toCell(p.x, p.y)
+    const { fx, fy } = toCell(cam, p.x, p.y)
     if (props.placing) {
       emit('pick', topLeftFor(fx, fy))
-    } else if (s < COMMUNITY_PICK_PX && props.communities.length && communityNear(fx, fy) !== null) {
+    } else if (cam.s < COMMUNITY_PICK_PX && props.communities.length && communityNear(fx, fy) !== null) {
       // Far out, no faces to see: a tap on a community picks all of it.
       emit('community', communityNear(fx, fy)!)
     } else {
@@ -2272,7 +2239,7 @@ function onPointerUp(e: PointerEvent) {
   if (pointers.size === 1) {
     // Pinch ended with one finger still down: keep panning from here.
     const [rest] = [...pointers.values()]
-    drag = { x: rest!.x, y: rest!.y, cx, cy, moved: true }
+    drag = { x: rest!.x, y: rest!.y, cx: cam.cx, cy: cam.cy, moved: true }
     pinch = null
   } else if (pointers.size === 0) {
     drag = null
@@ -2316,8 +2283,7 @@ function onWheel(e: WheelEvent) {
   if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
     zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)))
   } else {
-    cx += e.deltaX / s
-    clampCenter()
+    panBy(cam, e.deltaX, 0)
     requestDraw()
   }
 }
@@ -2333,9 +2299,7 @@ function onKey(e: KeyboardEvent) {
     if (props.placing) {
       emit('nudge', { dx: step[0]!, dy: step[1]! })
     } else {
-      cx += (step[0]! * 80) / s
-      cy += (step[1]! * 80) / s
-      clampCenter()
+      panBy(cam, step[0]! * 80, step[1]! * 80)
       requestDraw()
     }
   } else if (e.key === '+' || e.key === '=') {
@@ -2351,18 +2315,18 @@ function resize() {
   const el = wrap.value, c = canvas.value
   if (!el || !c) return
   const r = el.getBoundingClientRect()
-  width = r.width
-  height = r.height
+  cam.width = r.width
+  cam.height = r.height
   dpr = window.devicePixelRatio || 1
-  c.width = Math.round(width * dpr)
-  c.height = Math.round(height * dpr)
-  c.style.width = `${width}px`
-  c.style.height = `${height}px`
+  c.width = Math.round(cam.width * dpr)
+  c.height = Math.round(cam.height * dpr)
+  c.style.width = `${cam.width}px`
+  c.style.height = `${cam.height}px`
   // The wall's front page opens with the whole heart on screen.
-  if (props.fitHeart && !fitted && width && height) {
+  if (props.fitHeart && !fitted && cam.width && cam.height) {
     fitted = true
-    s = heartFitPx()
-    clampCenter()
+    cam.s = heartFitPx(cam)
+    clampCenter(cam)
   }
   draw()
 }
