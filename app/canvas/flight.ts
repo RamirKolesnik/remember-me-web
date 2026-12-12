@@ -10,31 +10,17 @@
  * (planFlight), moves the camera along it once a frame (step), skips it on a
  * key or a press, and says how the flight's frame looks (finaleState). The
  * drawing is layers/flight.ts. A purchase or a gift ends in the "wake the
- * heart" game: its state rides on the flight (SyncState), its logic is the
- * component's (deps.game) for now. Covered by tests/canvasFlight.test.ts.
+ * heart" game: its state rides on the flight (SyncState), its logic is
+ * canvas/finale.ts (deps.game). Covered by tests/canvasFlight.test.ts.
  */
 import { HEART, isHeart } from '../shared/wall.ts'
 import { pointAt, routeTo, smoothZoom, type Route } from '../shared/flight.ts'
 import { clamp, cruise, wayAt, wayScale } from './motion.ts'
 import { clampCenter, clampScale, heartFitPx, type Camera } from './camera.ts'
+import type { SyncState } from './finale.ts'
 
 export type Finale = 'select' | 'birth' | 'unwrap'
 export interface FlightTarget { id?: number | null; x: number; y: number; size: number }
-
-/** The "wake the heart" game's state (see the game in WallCanvas.vue). */
-export interface SyncState {
-  at: number
-  live: boolean
-  liveAt: number
-  beatAt: number
-  nextBeat: number
-  hits: number
-  back: { at: number; n: number; arrived?: boolean }[]
-  cellBeat: number
-  doneAt: number
-  zoomOut: ReturnType<typeof smoothZoom> | null
-  zoomIn: ReturnType<typeof smoothZoom> | null
-}
 
 export interface Flight {
   id: number | null
