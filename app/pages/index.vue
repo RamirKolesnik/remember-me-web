@@ -1,128 +1,39 @@
 <script setup lang="ts">
-import { HEART, isHeart, ZONES } from '~/shared/wall'
-import { fromApi, type WallFrame } from '~/composables/useWall'
+import { HEART, ZONES } from '~/shared/wall'
 import type { ClosedZone, WallView } from '~/components/WallCanvas.vue'
-import type { Finale } from '~/canvas/flight'
+import type { WallHandle } from '~/composables/useWallFlights'
 import { unlockText } from '~/shared/news'
 import { tierOf } from '~/shared/tiers'
-import { countryName } from '~/shared/countries'
-import { readMine } from '~/shared/mine'
-import { hasTag, SPOTLIGHT_COLOR, TAG_STYLE, tagCounts } from '~/shared/tags'
-import type { TagId } from '~/shared/wall'
-import type { PanelTab } from '~/components/WallPanel.vue'
-import { runBench, watchLongTasks, type View } from '~/canvas/bench'
+import { runBench, watchLongTasks } from '~/canvas/bench'
 import { openedQuery } from '~/shared/demo'
 
-const { frames, frameAt, status, load, byId, byNumber, updateFrames } = useWall()
-const api = useApi()
-const route = useRoute()
-const wall = ref<{
-  zoomBy: (f: number) => void
-  centerOn: (x: number, y: number, s?: number) => void
-  centerOnHeart: () => void
-  fitZone: (id: number) => void
-  fitBox: (x0: number, y0: number, x1: number, y1: number) => void
-  flyTo: (f: { id?: number | null; x: number; y: number; size: number }, finale?: Finale) => Promise<boolean>
-  benchRender: (v: View | null) => number
-  viewport: () => { w: number; h: number }
-} | null>(null)
-const selected = ref<WallFrame | null>(null)
+// The wall page: the wall, and over it the header, Find, the panels, the
+// controls and one card. The state lives in composables: usePanels (what is
+// open, one at a time), useWallFilter (the yellow light), useMine (the
+// visitor's frames), useWallSettings (the switches), useWallFlights (flights
+// and the page's query), useUnwrapped (gifts opened while the wall is open).
+const { frames, frameAt, status, load, byNumber } = useWall()
+const wall = ref<WallHandle | null>(null)
 const view = ref<WallView | null>(null)
-const reported = ref<string | null>(null)
-const heartOpen = ref(false)
-// Frames this visitor bought, remembered in the browser, and the one they
-// just bought (back from the payment: /?n=…&mine=1).
-const mine = ref<number[]>([])
-const celebrate = ref<number | null>(null)
-const notice = ref<string | null>(null)
-// A free cell tapped on the wall: its card offers to buy it or gift it.
-const emptyCell = ref<{ x: number; y: number } | null>(null)
-const emptyGhost = computed(() => emptyCell.value ? { ...emptyCell.value, size: 1, valid: true } : null)
-function onEmpty(cell: { x: number; y: number }) {
-  emptyCell.value = cell
-  heartOpen.value = false
-  panel.value = null
-  litCommunity.value = null
-  communityOpen.value = false
-}
 
-// Communities: a member's card lights its community's whole outline on the
-// wall and shows a line that opens its plate. Far out, a tap on a community
-// opens the plate straight away; so do the top list and /?community=<id>.
-const { shapes: communityShapes, info: communityInfo } = useCommunities()
-const litCommunity = ref<number | null>(null)
-const communityOpen = ref(false)
-/** Opens a community's plate; from a member's card that card stays, to go back to. */
-function openCommunity(id: number, fromCard = false) {
-  if (!fromCard) selected.value = null
-  emptyCell.value = null
-  heartOpen.value = false
-  litCommunity.value = id
-  communityOpen.value = true
-  if (mobile.value) panel.value = null
-}
-function closeCommunity() {
-  communityOpen.value = false
-  if (!selected.value) litCommunity.value = null
-}
-/** The plate's head row: the head's card, the community still lit. */
-function openHead(f: WallFrame) {
-  communityOpen.value = false
-  show(byId(f.id) ?? f)
-}
-/** The top list and /?community=<id>: the flight to the head, then the plate. */
-async function flyToCommunity(id: number) {
-  const c = await communityInfo(id)
-  if (!c) return
-  onSelect(null)
-  if (mobile.value) panel.value = null
-  const arrived = wall.value ? await wall.value.flyTo(byId(c.head.id) ?? c.head) : true
-  if (!arrived) return
-  openCommunity(id)
-  // A big community: zoom out until all of it shows.
-  const box = communityShapes.value.find((sh) => sh.id === id)?.box
-  const v = view.value
-  if (box && v && (box.x1 - box.x0 + 1 > v.w * 0.8 || box.y1 - box.y0 + 1 > v.h * 0.8)) {
-    wall.value?.fitBox(box.x0, box.y0, box.x1, box.y1)
-  }
-}
-
-// One panel over the wall at a time: Live · Countries · Communities · Prices
-// (a side panel on wide screens, a sheet on phones). Closed by default.
-const panel = ref<PanelTab | null>(null)
-const mobile = useMobile()
-/** New frames since the Live tab was last looked at: a dot on its button. */
-const liveUnseen = ref(0)
-watch(panel, (t) => { if (t === 'live') liveUnseen.value = 0 })
-function onArrived(n: number) {
-  if (panel.value !== 'live') liveUnseen.value += n
-}
-function togglePanel(t: PanelTab) {
-  panel.value = panel.value === t ? null : t
-  if (panel.value) {
-    // The panel and a card share the side of the screen: one at a time.
-    onSelect(null)
-    communityOpen.value = false
-    litCommunity.value = null
-  }
-}
-
-// A new frame on the wall: a toast for a few seconds ("Aziz just became
-// Heartbeat #1,051"), unless the Live tab is open and shows it anyway.
-const toast = ref<WallFrame | null>(null)
-let toastTimer: ReturnType<typeof setTimeout> | null = null
-function onLatest(f: WallFrame) {
-  if (panel.value === 'live') return
-  toast.value = f
-  if (toastTimer) clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { toast.value = null }, 7000)
-}
-function openToast() {
-  const f = toast.value
-  toast.value = null
-  if (f) void fly(f)
-}
-onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer) })
+const panels = usePanels()
+const {
+  mobile, panel, selected, heartOpen, emptyCell, emptyGhost, litCommunity, communityOpen,
+  reported, notice, celebrate, liveUnseen, toast, findOpen,
+  select: onSelect, openEmpty: onEmpty, openHeart, openCommunity, closeCommunity,
+  onArrived, togglePanel, onLatest, report: onReport,
+} = panels
+const { mine, add: addMine } = useMine()
+const { pricing, milestones } = usePricing()
+const lit = useWallFilter(panels, mine, milestones)
+const {
+  filter, countryFilter, myFilter, counts, myFrames, spotlight, label: litLabel,
+  applyTag: applyFilter, applyCountry, applyMine, clear: clearLit,
+} = lit
+const { showZones, effects, sound, soundMuted, toggleZones, toggleEffects, toggleSound } = useWallSettings()
+const { goToNumber, pickLive, openToast, openHead, flyToCommunity } = useWallFlights(wall, view, panels, addMine)
+const { shapes: communityShapes } = useCommunities()
+useUnwrapped(selected)
 
 // While the wall moves (drag, zoom, a flight) the floating UI fades back; it
 // comes back a moment after it stops.
@@ -156,94 +67,6 @@ function fitZone(id: number) {
 }
 const heartActive = computed(() => heartOpen.value || (!!selected.value && selected.value.x === HEART.x && selected.value.y === HEART.y))
 
-const { pricing, milestones } = usePricing()
-
-// The tag filter: a chip in the bar (or a tag on a frame card) lights up every
-// frame with that tag in yellow.
-const filter = ref<TagId | null>(null)
-const counts = computed(() => tagCounts(frames.value, milestones.value))
-// Or a country, picked in the Countries widget: the same yellow light.
-// One filter at a time: a tag clears the country and the other way round.
-const countryFilter = ref<string | null>(null)
-// Or "My": the frames this visitor bought, remembered in the browser.
-const myFilter = ref(false)
-const myFrames = computed(() => {
-  const own = new Set(mine.value)
-  return frames.value.filter((f) => own.has(f.id))
-})
-const filtered = computed(() => {
-  if (myFilter.value) return myFrames.value
-  const id = filter.value
-  if (id) return frames.value.filter((f) => hasTag(f, id, milestones.value))
-  const c = countryFilter.value
-  return c ? frames.value.filter((f) => f.country === c) : []
-})
-const spotlight = computed(() => filter.value || countryFilter.value || myFilter.value
-  ? { ids: new Set(filtered.value.map((f) => f.id)), color: SPOTLIGHT_COLOR }
-  : null)
-// The view stays where the visitor is: the filter only lights frames up.
-function applyFilter(id: TagId | null) {
-  filter.value = id
-  if (id) {
-    countryFilter.value = null
-    myFilter.value = false
-    onSelect(null)
-  }
-}
-// Find (⌘K or the search in the header): frames, tags, countries, communities.
-const findOpen = ref(false)
-watch(findOpen, (o) => { if (o) { panel.value = null; toast.value = null } })
-/** The pill under the header: what is lit up right now. */
-const litLabel = computed(() => {
-  if (myFilter.value) return { icon: '●', flag: null, label: 'My frames', count: filtered.value.length }
-  if (filter.value) return { icon: TAG_STYLE[filter.value].icon, flag: null, label: TAG_STYLE[filter.value].plural, count: filtered.value.length }
-  if (countryFilter.value) return { icon: undefined, flag: countryFilter.value, label: countryName(countryFilter.value), count: filtered.value.length }
-  return null
-})
-function clearLit() {
-  filter.value = null
-  countryFilter.value = null
-  myFilter.value = false
-}
-function applyCountry(code: string | null) {
-  countryFilter.value = code
-  if (code) {
-    filter.value = null
-    myFilter.value = false
-    onSelect(null)
-    // On a phone the sheet would cover the wall: close it to show the light.
-    if (mobile.value) panel.value = null
-  }
-}
-function onKey(e: KeyboardEvent) {
-  // Find handles its own keys (Esc there closes Find, not the filter).
-  if (findOpen.value || e.defaultPrevented) return
-  // Esc closes the open panel first.
-  if (e.key === 'Escape' && panel.value) {
-    panel.value = null
-    return
-  }
-  if (e.key === 'Escape' && communityOpen.value) {
-    closeCommunity()
-    return
-  }
-  if (e.key !== 'Escape' || selected.value) return
-  if (emptyCell.value) {
-    emptyCell.value = null
-    return
-  }
-  if (filter.value) filter.value = null
-  else if (countryFilter.value) countryFilter.value = null
-  else if (myFilter.value) myFilter.value = false
-}
-function applyMine(on: boolean) {
-  myFilter.value = on && myFrames.value.length > 0
-  if (myFilter.value) {
-    filter.value = null
-    countryFilter.value = null
-    onSelect(null)
-  }
-}
 const closed = computed<ClosedZone[]>(() => {
   const p = pricing.value
   // Until prices arrive, the rings of later waves are shown closed, so the
@@ -260,172 +83,17 @@ const closed = computed<ClosedZone[]>(() => {
   }))
 })
 
-// Zone tints and borders: hidden by default, the visitor's choice is remembered.
-const ZONES_KEY = 'rm.wall.zones'
-const showZones = ref(false)
-function toggleZones() {
-  showZones.value = !showZones.value
-  try { localStorage.setItem(ZONES_KEY, showZones.value ? '1' : '0') } catch { /* private mode */ }
+// Esc: the panel, a plate or a free cell's card first (a frame's card handles
+// its own), then the filter. Find handles its own keys.
+function onKey(e: KeyboardEvent) {
+  if (findOpen.value || e.defaultPrevented || e.key !== 'Escape') return
+  if (!panels.escape()) lit.escape()
 }
-
-// The wall's effects (heartbeat, glow, pulses of new frames): on by default.
-// Off also stills the animated cards and the live feed (class on <html>).
-const EFFECTS_KEY = 'rm.wall.effects'
-const effects = ref(true)
-function toggleEffects() {
-  effects.value = !effects.value
-  try { localStorage.setItem(EFFECTS_KEY, effects.value ? '1' : '0') } catch { /* private mode */ }
-}
-// The heart's sound (a tap or a hold on it): off until the visitor turns it on.
-const SOUND_KEY = 'rm.wall.sound'
-const sound = ref(false)
-// The visitor turned the heart off on purpose ('0' saved): then the sounds of
-// their own purchase (the drop, the fanfare) stay silent too. Never asked: they play.
-const soundMuted = ref(false)
-function toggleSound() {
-  sound.value = !sound.value
-  soundMuted.value = !sound.value
-  try { localStorage.setItem(SOUND_KEY, sound.value ? '1' : '0') } catch { /* private mode */ }
-}
-watch(effects, (on) => {
-  if (import.meta.client) document.documentElement.classList.toggle('rm-calm', !on)
-})
-onBeforeUnmount(() => {
-  if (import.meta.client) document.documentElement.classList.remove('rm-calm')
-})
-
 onMounted(() => {
-  try { showZones.value = localStorage.getItem(ZONES_KEY) === '1' } catch { /* private mode */ }
-  try { effects.value = localStorage.getItem(EFFECTS_KEY) !== '0' } catch { /* private mode */ }
-  try {
-    const saved = localStorage.getItem(SOUND_KEY)
-    sound.value = saved === '1'
-    soundMuted.value = saved === '0'
-  } catch { /* private mode */ }
-  document.documentElement.classList.toggle('rm-calm', !effects.value)
-  mine.value = readMine()
-  loadMine()
-  // A frame bought in another tab of this browser becomes "You" here too.
-  window.addEventListener('storage', onStorage)
   window.addEventListener('keydown', onKey)
   load()
 })
-
-/** A row of the Live tab: the same flight from the heart as the toast and search. */
-function pickLive(f: WallFrame) {
-  panel.value = null
-  if (isHeart(f.x, f.y, f.size)) show(f)
-  else void fly(byId(f.id) ?? f)
-}
-
-function show(f: WallFrame) {
-  if (isHeart(f.x, f.y, f.size)) wall.value?.centerOnHeart()
-  else wall.value?.centerOn(f.x + f.size / 2, f.y + f.size / 2, 48)
-  onSelect(f)
-}
-
-/**
- * The flight from the heart to a frame (search, /f/<n>, "See it on the wall"):
- * its card opens when the drop arrives. A frame just bought is born out of
- * the light, a gift just opened loses its lid; both then get the gold rings.
- */
-async function fly(f: WallFrame, finale: Finale = 'select') {
-  onSelect(null)
-  if (mobile.value) panel.value = null
-  const arrived = wall.value ? await wall.value.flyTo(f, finale) : true
-  if (!arrived) return
-  onSelect(f)
-  if (finale !== 'select') celebrateFrame(f)
-}
-
-/**
- * Flies to frame #n. The wall loaded at page open may not have it yet (bought
- * since), so the API is asked too. False when there is no such frame.
- */
-async function goToNumber(n: number, finale: Finale = 'select'): Promise<boolean> {
-  let f = byNumber(n)
-  if (!f && api.live) {
-    try {
-      f = fromApi(await api.frames.byNumber(n))
-    } catch {
-      f = null
-    }
-  }
-  if (!f) return false
-  void fly(f, finale)
-  return true
-}
-
-// Gifts opened while the wall is open: the box turns into the recipient's
-// frame (and an open gift card into their frame card) without a reload. They
-// come with the shared poll (useLive); its first answer covers the last day,
-// so a gift opened while the wall was loading is caught once it is ready.
-const { unwrapped } = useLive()
-watch([status, unwrapped], ([st, list]) => {
-  if (st !== 'ready' || !list.length) return
-  const changed = updateFrames(list.map(fromApi))
-  const sel = selected.value
-  if (sel) selected.value = changed.find((f) => f.id === sel.id) ?? sel
-}, { immediate: true })
-
-// Frames of this visitor's owner key, from any device that used the key.
-const { remember: rememberGroups } = useMyGroups()
-async function loadMine() {
-  if (!api.live || !api.hasOwnerKey()) return
-  try {
-    const res = await api.me.frames()
-    rememberGroups(res.frames)
-    const ids = res.frames.map((f) => f.id)
-    if (ids.length) mine.value = [...new Set([...mine.value, ...ids])]
-  } catch { /* the browser's own list still works */ }
-}
-
-function onStorage(e: StorageEvent) {
-  if (e.key === 'rm.mine') mine.value = [...new Set([...mine.value, ...readMine()])]
-}
-onBeforeUnmount(() => {
-  window.removeEventListener('storage', onStorage)
-  window.removeEventListener('keydown', onKey)
-})
-
-function celebrateFrame(f: WallFrame) {
-  celebrate.value = f.id
-  if (!mine.value.includes(f.id)) mine.value = [...mine.value, f.id]
-  notice.value = 'This is you. The gold rings are your heartbeat; the red ones come from the heart of the wall.'
-}
-
-// /?n=4812 (from /f/4812) and /?frame=123 open the wall on that frame. The
-// query is watched: on a direct load it only appears after hydration.
-// &mine=1: back from the payment, the frame is born; &unwrapped=1 too: a gift
-// just opened, its lid flies off.
-let flownFor = ''
-watch([status, wall, () => route.query.n, () => route.query.frame], ([s, w, n, id]) => {
-  if (s !== 'ready' || !w) return
-  const finale: Finale = route.query.mine !== '1' ? 'select' : route.query.unwrapped === '1' ? 'unwrap' : 'birth'
-  const key = `${n ?? ''}|${id ?? ''}|${finale}`
-  if (key === flownFor) return
-  if (Number(n) > 0) {
-    flownFor = key
-    goToNumber(Number(n), finale)
-    return
-  }
-  const f = Number(id) > 0 ? byId(Number(id)) : null
-  if (f) {
-    flownFor = key
-    void fly(f, finale)
-  }
-}, { immediate: true })
-
-// /?tour=212,777,1004 (a profile's "Fly through all"): the flight from the
-// heart to each frame in turn, its card open for a moment at every stop.
-// Closing the card or picking something else ends the tour.
-let tourFor = ''
-watch([status, wall, () => route.query.tour], ([s, w, t]) => {
-  if (s !== 'ready' || !w || typeof t !== 'string' || t === tourFor) return
-  tourFor = t
-  const numbers = t.split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50)
-  void tour(numbers)
-}, { immediate: true })
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 // /?demo=200000&bench: the load test over a crowded demo wall (app/canvas/bench.ts).
 const benchAsked = import.meta.client && new URLSearchParams(openedQuery()).has('bench')
@@ -437,55 +105,6 @@ watch([status, wall], ([s, w]) => {
   // A second for the first paint, fonts and the vessel network to settle.
   setTimeout(() => void runBench({ render: w.benchRender, viewport: w.viewport }, frames.value, { effects: effects.value }), 1000)
 }, { immediate: true })
-
-// /?community=<id> (a community's link): the flight to its head, then its plate.
-let communityFor = ''
-watch([status, wall, () => route.query.community], ([s, w, c]) => {
-  if (s !== 'ready' || !w || typeof c !== 'string' || c === communityFor) return
-  communityFor = c
-  if (Number(c) > 0) void flyToCommunity(Number(c))
-}, { immediate: true })
-
-async function tour(numbers: number[]) {
-  for (const [i, n] of numbers.entries()) {
-    let f = byNumber(n)
-    if (!f && api.live) {
-      try { f = fromApi(await api.frames.byNumber(n)) } catch { f = null }
-    }
-    if (!f) continue
-    onSelect(null)
-    if (mobile.value) panel.value = null
-    const arrived = wall.value ? await wall.value.flyTo(f) : true
-    if (!arrived) return
-    onSelect(f)
-    if (i === numbers.length - 1) return
-    await new Promise((r) => setTimeout(r, 2200))
-    if (selected.value?.id !== f.id) return
-  }
-}
-
-function onSelect(frame: WallFrame | null) {
-  selected.value = frame
-  litCommunity.value = frame?.community ?? null
-  communityOpen.value = false
-  emptyCell.value = null
-  if (frame) panel.value = null
-  heartOpen.value = false
-  reported.value = null
-  if (frame?.id !== celebrate.value) notice.value = null
-}
-
-async function onReport(frame: WallFrame) {
-  if (api.live) {
-    try {
-      await api.frames.report(frame.id)
-    } catch {
-      reported.value = "Couldn't send the report. Try again later."
-      return
-    }
-  }
-  reported.value = `Thanks — the frame of ${frame.name} will be reviewed.`
-}
 </script>
 
 <template>
@@ -514,7 +133,7 @@ async function onReport(frame: WallFrame) {
           @community="openCommunity($event)"
           @select="onSelect"
           @empty="onEmpty"
-          @heart="onSelect(null); heartOpen = true; panel = null"
+          @heart="openHeart"
           @view="view = $event"
         />
       </ClientOnly>
