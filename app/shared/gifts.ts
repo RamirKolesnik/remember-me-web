@@ -8,6 +8,9 @@ const MAX = 100
 
 export type GiftState = 'wrapped' | 'unwrapped' | null
 
+/** What a wrapped gift is called until its recipient names it. */
+export const GIFT_NAME = 'A gift'
+
 export const GIFT_TOKEN = /^[A-Za-z0-9_-]{32,64}$/
 
 export function parseGifts(raw: string | null): Record<number, string> {
