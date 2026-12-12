@@ -12,7 +12,8 @@ import { blast, ceremonyBeat, chime, fanfareNotes, plip, stethoscope } from '~/c
 import { beatShape, clamp, cruise, smooth, wayAt, wayScale } from '~/canvas/motion'
 import { BLOOD, DROP_PX, drawCongrats, drawGiftBox, drawSleepingHeart, dropImage, GIFT_BOX, GIFT_RIBBON, PIXEL_FONT, roundRectPath } from '~/canvas/art'
 import type { View } from '~/canvas/bench'
-import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, pinTo, toCell, viewOf, visibleCells, zoomAt as zoomCam } from '~/canvas/camera'
+import { createGestures, keyGesture, wheelGesture } from '~/canvas/input'
+import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, toCell, viewOf, visibleCells, zoomAt as zoomCam } from '~/canvas/camera'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
 export interface WallView { cx: number; cy: number; w: number; h: number }
@@ -2081,22 +2082,41 @@ const viewport = () => ({ w: cam.width, h: cam.height })
 
 defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, fitBox, flyTo, benchRender, viewport })
 
-// Pointer input: one pointer pans, two pinch-zoom, a short tap selects.
-const pointers = new Map<number, { x: number; y: number }>()
-let drag: { x: number; y: number; cx: number; cy: number; moved: boolean } | null = null
-let pinch: { dist: number; s: number; fx: number; fy: number } | null = null
+// Pointer input (canvas/input.ts): one pointer pans, two pinch-zoom, a short
+// tap selects. What a press, a tap or a release means is decided here.
+const gestures = createGestures(cam, {
+  press(p) {
+    const { fx, fy } = toCell(cam, p.x, p.y)
+    holdSpent = false
+    if (!props.placing && isHeartArea(Math.floor(fx), Math.floor(fy))) {
+      startHold()
+      requestDraw()
+    } else {
+      endHold()
+    }
+  },
+  pinchStart: () => endHold(),
+  pressMove(p) {
+    // Holding the heart: the pointer may wander anywhere over it (its glow
+    // too). Only leaving the heart turns the press into a drag of the wall.
+    if (!heartHold) return
+    const { fx, fy } = toCell(cam, p.x, p.y)
+    if (isHeartArea(Math.floor(fx), Math.floor(fy))) return 'hold'
+    endHold()
+    return 'drag'
+  },
+  release: onRelease,
+  moved: requestDraw,
+  cursor(c) {
+    if (canvas.value) canvas.value.style.cursor = c === 'rest' ? (props.placing ? 'crosshair' : 'grab') : c
+  },
+})
+// The pointer type of the last release (a tap with a finger shows a closed ring's label).
+let releaseType = ''
 
 function localPos(e: PointerEvent | WheelEvent) {
   const r = canvas.value!.getBoundingClientRect()
   return { x: e.clientX - r.left, y: e.clientY - r.top }
-}
-
-function startPinch() {
-  const [a, b] = [...pointers.values()]
-  if (!a || !b) return
-  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
-  const cell = toCell(cam, mid.x, mid.y)
-  pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: cam.s, fx: cell.fx, fy: cell.fy }
 }
 
 function onPointerDown(e: PointerEvent) {
@@ -2109,28 +2129,12 @@ function onPointerDown(e: PointerEvent) {
   } catch {
     // Not a live pointer (e.g. a synthetic event): carry on without capture.
   }
-  const p = localPos(e)
-  pointers.set(e.pointerId, p)
-  if (pointers.size === 1) {
-    drag = { x: p.x, y: p.y, cx: cam.cx, cy: cam.cy, moved: false }
-    const { fx, fy } = toCell(cam, p.x, p.y)
-    holdSpent = false
-    if (!props.placing && isHeartArea(Math.floor(fx), Math.floor(fy))) {
-      startHold()
-      requestDraw()
-    } else {
-      endHold()
-    }
-  } else if (pointers.size === 2) {
-    if (drag) drag.moved = true
-    endHold()
-    startPinch()
-  }
+  gestures.down(e.pointerId, localPos(e))
 }
 
 function onPointerMove(e: PointerEvent) {
   const p = localPos(e)
-  if (!pointers.has(e.pointerId)) {
+  if (!gestures.has(e.pointerId)) {
     // Hover with no button pressed.
     const { fx, fy } = toCell(cam, p.x, p.y)
     if (props.placing) {
@@ -2142,40 +2146,16 @@ function onPointerMove(e: PointerEvent) {
     }
     return
   }
-  pointers.set(e.pointerId, p)
-  if (pointers.size >= 2 && pinch) {
-    const [a, b] = [...pointers.values()]
-    const dist = Math.hypot(a!.x - b!.x, a!.y - b!.y) || 1
-    const mid = { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 }
-    pinTo(cam, pinch.fx, pinch.fy, mid.x, mid.y, pinch.s * (dist / pinch.dist))
-    requestDraw()
-    return
-  }
-  if (drag) {
-    const dx = p.x - drag.x, dy = p.y - drag.y
-    if (heartHold && !drag.moved) {
-      // Holding the heart: the pointer may wander anywhere over it (its glow
-      // too). Only leaving the heart turns the press into a drag of the wall.
-      const { fx, fy } = toCell(cam, p.x, p.y)
-      if (isHeartArea(Math.floor(fx), Math.floor(fy))) return
-      endHold()
-      drag.moved = true
-    }
-    if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true
-    if (drag.moved) {
-      cam.cx = drag.cx - dx / cam.s
-      cam.cy = drag.cy - dy / cam.s
-      clampCenter(cam)
-      if (canvas.value) canvas.value.style.cursor = 'grabbing'
-      requestDraw()
-    }
-  }
+  gestures.move(e.pointerId, p)
 }
 
 function onPointerUp(e: PointerEvent) {
-  const p = localPos(e)
-  const wasTap = pointers.size === 1 && drag && !drag.moved
-  pointers.delete(e.pointerId)
+  releaseType = e.pointerType
+  gestures.up(e.pointerId, localPos(e))
+}
+
+/** A pointer went up. True when a heart hold took the gesture. */
+function onRelease(p: { x: number; y: number }, wasTap: boolean): boolean {
   // The heart, tapped: one beat and a wave (no second beat if it is already
   // mid-beat from the pointer arriving). Let go after a hold: a wave as strong
   // as the hold was long (the explosion comes by itself, see startHold). A hold
@@ -2184,14 +2164,7 @@ function onPointerUp(e: PointerEvent) {
   const spent = holdSpent
   endHold()
   holdSpent = false
-  if (spent) {
-    if (pointers.size === 0) {
-      drag = null
-      pinch = null
-      if (canvas.value) canvas.value.style.cursor = 'pointer'
-    }
-    return
-  }
+  if (spent) return true
   if (held >= 0) {
     const now = performance.now()
     const k = held < HOLD_MS ? 0 : clamp(held / EPIC_MS, 0, 1)
@@ -2202,14 +2175,7 @@ function onPointerUp(e: PointerEvent) {
       heartWaves.push({ at: now, speed: 700 + 300 * k, max: 1600 + 1200 * k, a: 0.5 + 0.25 * k, w: 8 + 6 * k, rgb: '255, 110, 125' })
     }
     requestDraw()
-    if (held >= HOLD_MS) {
-      if (pointers.size === 0) {
-        drag = null
-        pinch = null
-        if (canvas.value) canvas.value.style.cursor = 'pointer'
-      }
-      return
-    }
+    if (held >= HOLD_MS) return true
   }
   if (wasTap) {
     const { fx, fy } = toCell(cam, p.x, p.y)
@@ -2227,7 +2193,7 @@ function onPointerUp(e: PointerEvent) {
       if (!frame && onHeart) emit('heart')
       else emit('select', frame)
       if (!frame && inWall && !onHeart) emit('empty', cell)
-      if (!frame && e.pointerType !== 'mouse') {
+      if (!frame && releaseType !== 'mouse') {
         const z = zoneOfCell(cell.x, cell.y)
         zoneTip = inWall && !onHeart && props.closed.some((c) => c.id === z.id)
           ? { id: z.id, x: p.x, y: p.y, until: performance.now() + 4000 }
@@ -2236,16 +2202,7 @@ function onPointerUp(e: PointerEvent) {
       }
     }
   }
-  if (pointers.size === 1) {
-    // Pinch ended with one finger still down: keep panning from here.
-    const [rest] = [...pointers.values()]
-    drag = { x: rest!.x, y: rest!.y, cx: cam.cx, cy: cam.cy, moved: true }
-    pinch = null
-  } else if (pointers.size === 0) {
-    drag = null
-    pinch = null
-    if (canvas.value) canvas.value.style.cursor = props.placing ? 'crosshair' : 'grab'
-  }
+  return false
 }
 
 /** Hover on a desktop: the heart shows its labels, a closed ring its label. */
@@ -2273,17 +2230,18 @@ function onPointerLeave() {
     zoneTip = null
     requestDraw()
   }
-  if (props.placing && pointers.size === 0) emit('hover', null)
+  if (props.placing && gestures.count === 0) emit('hover', null)
 }
 
 function onWheel(e: WheelEvent) {
   e.preventDefault()
   skipFlight()
   const p = localPos(e)
-  if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
-    zoomAt(p.x, p.y, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)))
+  const g = wheelGesture(e.deltaX, e.deltaY, e.ctrlKey)
+  if ('zoom' in g) {
+    zoomAt(p.x, p.y, g.zoom)
   } else {
-    panBy(cam, e.deltaX, 0)
+    panBy(cam, g.panX, 0)
     requestDraw()
   }
 }
@@ -2293,19 +2251,19 @@ function onKey(e: KeyboardEvent) {
     skipFlight()
     if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') return
   }
-  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
-  if (step) {
-    e.preventDefault()
-    if (props.placing) {
-      emit('nudge', { dx: step[0]!, dy: step[1]! })
-    } else {
-      panBy(cam, step[0]! * 80, step[1]! * 80)
-      requestDraw()
-    }
-  } else if (e.key === '+' || e.key === '=') {
-    zoomBy(1.25)
-  } else if (e.key === '-') {
-    zoomBy(0.8)
+  const g = keyGesture(e.key)
+  if (!g) return
+  if ('zoom' in g) {
+    zoomBy(g.zoom)
+    return
+  }
+  const [dx, dy] = g.step
+  e.preventDefault()
+  if (props.placing) {
+    emit('nudge', { dx, dy })
+  } else {
+    panBy(cam, dx * 80, dy * 80)
+    requestDraw()
   }
 }
 
