@@ -4,7 +4,7 @@
 // collected and every frame it shows. A prerendered page, so the link answers
 // 200 (/p/<handle> is sent here by p/[handle].vue).
 import { ApiError } from '~/composables/useApi'
-import { profileFrames, type ApiProfile, type MyProfile, type ProfileFrame } from '~/composables/useProfile'
+import { profileFrames, type ApiProfile, type ProfileFrame } from '~/composables/useProfile'
 import { normalizeHandle, handleError } from '~/shared/profile'
 import { beatsOf, cellsFromHeart, collectionOf, profileLink } from '~/shared/pulse'
 import { countryName } from '~/shared/countries'
@@ -38,7 +38,7 @@ async function open(h: string) {
     return
   }
   try {
-    const p = await api.get<ApiProfile>(`/profiles/${h}`)
+    const p = await api.profiles.get(h)
     profile.value = p
     frames.value = profileFrames(p)
     state.value = 'ok'
@@ -49,7 +49,7 @@ async function open(h: string) {
   // Your own profile: a way to change it.
   if (readOwnerKey()) {
     try {
-      const me = await api.get<MyProfile>('/me/profile', api.ownerIfAny())
+      const me = await api.me.profile()
       mine.value = me.profile?.handle === profile.value?.handle
     } catch { /* not yours, or the API is busy: no edit link */ }
   }

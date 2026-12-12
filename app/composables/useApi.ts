@@ -1,18 +1,27 @@
+import type {
+  ApiErrorBody, ApiFrame, ApiFrameCard, ApiProfile, CommunityAnswer, CommunityRequest, CountryAnswer, FrameProfile,
+  FramesAnswer, HandleAnswer, HoldsAnswer, LiveAnswer, MyFramesAnswer, MyProfileAnswer, PhotoAnswer, ProfileRequest,
+  ReserveAnswer, ReserveRequest, UnwrapRequest,
+} from '~/shared/api'
 import { OWNER_HEADER, ownerKey, readOwnerKey } from '~/shared/owner'
 
 export class ApiError extends Error {
   status: number
-  body: Record<string, unknown>
-  constructor(status: number, body: Record<string, unknown>) {
+  /** The error answer (see ApiErrorBody in shared/api.ts); `{}` when it had no JSON. */
+  body: Partial<ApiErrorBody> & Record<string, unknown>
+  constructor(status: number, body: Partial<ApiErrorBody> & Record<string, unknown>) {
     super(String(body.error ?? `HTTP ${status}`))
     this.status = status
     this.body = body
   }
 }
 
+type Headers = Record<string, string>
+
 /**
- * Talks to remember-me-api. With no NUXT_PUBLIC_API_BASE the site runs on
- * demo data and `live` is false.
+ * Talks to remember-me-api: every endpoint the site uses, typed by the
+ * contract in shared/api.ts (the same file as the API's). With no
+ * NUXT_PUBLIC_API_BASE the site runs on demo data and `live` is false.
  */
 export function useApi() {
   const base = String(useRuntimeConfig().public.apiBase || '').replace(/\/+$/, '')
@@ -38,24 +47,65 @@ export function useApi() {
     }
   }
 
+  const get = <T>(path: string, headers?: Headers) => request<T>(path, { headers })
+  const post = <T>(path: string, body: unknown, headers?: Headers) =>
+    request<T>(path, { method: 'POST', body: JSON.stringify(body), headers })
+  const put = <T>(path: string, body: unknown, headers?: Headers) =>
+    request<T>(path, { method: 'PUT', body: JSON.stringify(body), headers })
+  const del = <T>(path: string, headers?: Headers) => request<T>(path, { method: 'DELETE', headers })
+
   /** The owner key header (see shared/owner.ts): made on first use. */
-  const owner = (): Record<string, string> => ({ [OWNER_HEADER]: ownerKey() })
+  const owner = (): Headers => ({ [OWNER_HEADER]: ownerKey() })
   /** The owner key header only if this browser already has a key. */
-  const ownerIfAny = (): Record<string, string> => {
+  const ownerIfAny = (): Headers => {
     const k = readOwnerKey()
     return k ? { [OWNER_HEADER]: k } : {}
   }
 
   return {
     live,
-    base,
-    owner,
-    ownerIfAny,
-    get: <T>(path: string, headers?: Record<string, string>) => request<T>(path, { headers }),
-    post: <T>(path: string, body: unknown, headers?: Record<string, string>) =>
-      request<T>(path, { method: 'POST', body: JSON.stringify(body), headers }),
-    put: <T>(path: string, body: unknown, headers?: Record<string, string>) =>
-      request<T>(path, { method: 'PUT', body: JSON.stringify(body), headers }),
-    del: <T>(path: string, headers?: Record<string, string>) => request<T>(path, { method: 'DELETE', headers }),
+    /** Whether this browser has an owner key yet (one is made on the first purchase or profile). */
+    hasOwnerKey: () => readOwnerKey() !== null,
+    /** A frame's 9:16 story picture. */
+    storyUrl: (id: number) => `${base}/frames/${id}/story.jpg`,
+
+    wall: {
+      /** Frames in a window of cells, edges included. */
+      frames: (x0: number, y0: number, x1: number, y1: number) =>
+        get<FramesAnswer>(`/wall/frames?x0=${x0}&y0=${y0}&x1=${x1}&y1=${y1}`),
+      holds: () => get<HoldsAnswer>('/wall/holds'),
+      /** The shared poll; `path` comes from liveQuery (shared/live.ts). */
+      live: (path: string) => get<LiveAnswer>(path),
+    },
+    frames: {
+      byId: (id: number) => get<ApiFrameCard>(`/frames/${id}`),
+      byNumber: (n: number) => get<ApiFrameCard>(`/frames/by-number/${n}`),
+      /** The public profile the card links to; 404 `no_profile` when there is none. */
+      profile: (id: number) => get<FrameProfile>(`/frames/${id}/profile`),
+      report: (id: number) => post<{ ok: true }>(`/frames/${id}/reports`, {}),
+    },
+    /** Upload a photo (a data URL, resized by the form) for a purchase or a gift. */
+    uploadPhoto: (dataUrl: string) => post<PhotoAnswer>('/photos', { dataUrl }),
+    /** Hold a spot and get its checkout. */
+    reserve: (body: ReserveRequest) => post<ReserveAnswer>('/reservations', body, owner()),
+    gifts: {
+      get: (token: string) => get<ApiFrame>(`/gifts/${token}`),
+      unwrap: (token: string, body: UnwrapRequest) => post<ApiFrameCard>(`/gifts/${token}/unwrap`, body, owner()),
+    },
+    me: {
+      frames: () => get<MyFramesAnswer>('/me/frames', ownerIfAny()),
+      country: () => get<CountryAnswer>('/me/country'),
+      profile: () => get<MyProfileAnswer>('/me/profile', ownerIfAny()),
+      saveProfile: (body: ProfileRequest) => put<MyProfileAnswer>('/me/profile', body, owner()),
+      deleteProfile: () => del<unknown>('/me/profile', owner()),
+      /** Name (or rename) the community a frame of yours heads. */
+      nameCommunity: (body: CommunityRequest) => put<CommunityAnswer>('/me/communities', body, owner()),
+    },
+    profiles: {
+      get: (handle: string) => get<ApiProfile>(`/profiles/${handle}`),
+      /** Is this handle free (your own counts as free)? */
+      handle: (handle: string) => get<HandleAnswer>(`/handles/${handle}`, ownerIfAny()),
+    },
+    community: (id: number) => get<CommunityAnswer>(`/communities/${id}`),
   }
 }

@@ -6,7 +6,7 @@
 const KEY = 'rm.gifts'
 const MAX = 100
 
-export type GiftState = 'wrapped' | 'unwrapped' | null
+export type { GiftState } from './api.ts'
 
 /** What a wrapped gift is called until its recipient names it. */
 export const GIFT_NAME = 'A gift'

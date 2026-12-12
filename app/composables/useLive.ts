@@ -1,23 +1,6 @@
-import type { ApiFrame } from '~/composables/useWall'
-import type { CommunityTop } from '~/composables/useCommunities'
-import type { CountryStats } from '~/shared/countries'
+import type { ApiFrame, CommunityTop, CountryStats, LiveAnswer } from '~/shared/api'
 import { LIVE_POLL_MS, liveQuery } from '~/shared/live'
-import type { Milestones } from '~/shared/wall'
 import type { ShallowRef } from 'vue'
-
-/** What GET /wall/live answers (see remember-me-api src/routes/wall.ts). */
-export interface LiveAnswer {
-  /** The server's clock: the next `since`. */
-  now: number
-  pricing: { sold: Record<string, number>; milestones?: Milestones }
-  /** The newest frames, newest first. */
-  recent: ApiFrame[]
-  /** Gifts unwrapped since the last answer. */
-  unwrapped: ApiFrame[]
-  /** Only in a slow round. */
-  countries?: CountryStats
-  communities?: CommunityTop
-}
 
 /** Read-only to the readers: only the poller writes. */
 const ro = <T>(r: ShallowRef<T>) => r as Readonly<ShallowRef<T>>
@@ -51,7 +34,7 @@ export function useLive() {
     state.busy = true
     try {
       const q = liveQuery(state.since, state.slowAt, Date.now())
-      const res = await api.get<LiveAnswer>(q.path)
+      const res = await api.wall.live(q.path)
       state.since = res.now
       state.pricing.value = res.pricing
       state.recent.value = res.recent

@@ -2,7 +2,7 @@
 // "Your public profile" on My frames: make one, change it or take it down.
 // Opt-in: until it is published, nothing ties this key's frames together.
 import { ApiError } from '~/composables/useApi'
-import { PROFILE_ERRORS, type MyProfile } from '~/composables/useProfile'
+import { PROFILE_ERRORS } from '~/composables/useProfile'
 import type { WallFrame } from '~/composables/useWall'
 import { BIO_MAX, handleError, HANDLE_MAX, normalizeHandle, PROFILE_NAME_MAX } from '~/shared/profile'
 import { profileRoute } from '~/shared/pulse'
@@ -22,14 +22,14 @@ const hidden = ref<number[]>([])
 async function load() {
   state.value = 'loading'
   try {
-    const me = await api.get<MyProfile>('/me/profile', api.ownerIfAny())
+    const me = await api.me.profile()
     const p = me.profile
     published.value = p?.handle ?? null
     handle.value = p?.handle ?? ''
     name.value = p?.name ?? props.frames[props.frames.length - 1]?.name ?? ''
     bio.value = p?.bio ?? ''
-    photoFrame.value = me.photoFrameId ?? null
-    hidden.value = me.hiddenFrameIds ?? []
+    photoFrame.value = me.profile ? me.photoFrameId : null
+    hidden.value = me.profile ? me.hiddenFrameIds : []
     state.value = 'ready'
   } catch {
     state.value = 'error'
@@ -47,7 +47,7 @@ watch(typed, (h) => {
   if (!h || handleError(h) || h === published.value) return
   timer = setTimeout(async () => {
     try {
-      const r = await api.get<{ handle: string; available: boolean; error?: string }>(`/handles/${h}`, api.ownerIfAny())
+      const r = await api.profiles.handle(h)
       if (r.handle === typed.value) check.value = { handle: r.handle, ok: r.available, error: r.error }
     } catch { /* the save will tell */ }
   }, 350)
@@ -84,13 +84,13 @@ async function save() {
   error.value = ''
   saved.value = false
   try {
-    const res = await api.put<MyProfile>('/me/profile', {
+    const res = await api.me.saveProfile({
       handle: typed.value,
       name: name.value.trim(),
       bio: bio.value.trim(),
       photoFrameId: face.value,
       hiddenFrameIds: hidden.value,
-    }, api.owner())
+    })
     published.value = res.profile?.handle ?? null
     handle.value = published.value ?? handle.value
     saved.value = true
@@ -111,7 +111,7 @@ async function takeDown() {
   busy.value = true
   error.value = ''
   try {
-    await api.del('/me/profile', api.owner())
+    await api.me.deleteProfile()
     published.value = null
     saved.value = false
     confirming.value = false

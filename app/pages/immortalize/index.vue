@@ -61,7 +61,7 @@ async function onPhoto(e: Event) {
     const dataUrl = await squarePhoto(file)
     draft.value.photo = dataUrl
     if (api.live) {
-      const res = await api.post<{ photoKey: string }>('/photos', { dataUrl })
+      const res = await api.uploadPhoto(dataUrl)
       draft.value.photoKey = res.photoKey
     } else {
       await new Promise((r) => setTimeout(r, 500)) // demo: every photo passes

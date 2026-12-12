@@ -22,7 +22,7 @@ export function useCountries() {
     state.mine.value = guess
     if (!api.live) return
     try {
-      const res = await api.get<{ country: string | null }>('/me/country')
+      const res = await api.me.country()
       if (res.country) state.mine.value = res.country
     } catch {
       // The browser's guess stays.

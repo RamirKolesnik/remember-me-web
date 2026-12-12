@@ -1,32 +1,11 @@
-import { fromApi, type ApiFrame, type WallFrame } from '~/composables/useWall'
+import { fromApi, type WallFrame } from '~/composables/useWall'
+import type { CommunityAnswer, CommunityTop, CommunityTopRow } from '~/shared/api'
 import { outlineOf, type Outline } from '~/shared/perimeter'
 
-/** A row of the top: most members first. */
-export interface CommunityTopRow {
-  id: number
-  name: string
-  /** The head counted. */
-  members: number
-  place: number
-  head: { id: number; number: number | null; name: string; photoUrl: string | null }
-}
-export interface CommunityTop { total: number; communities: CommunityTopRow[] }
+export type { CommunityTop, CommunityTopRow }
 
-/** What a community's plate shows. */
-export interface CommunityInfo {
-  id: number
-  name: string
-  description: string
-  createdAt: string
-  /** The head counted. */
-  members: number
-  /** Its place in the top, of how many. */
-  place: number
-  of: number
-  head: WallFrame
-  /** The head's public profile, if it shows the head frame. */
-  headHandle: string | null
-}
+/** What a community's plate shows: the answer, with the head as a wall frame. */
+export type CommunityInfo = Omit<CommunityAnswer, 'head'> & { head: WallFrame }
 
 /** A community on the loaded wall: its outline and box. */
 export interface CommunityShape extends Outline { id: number }
@@ -53,7 +32,7 @@ export function useCommunities() {
     if (!api.live) return Promise.resolve(null)
     const hit = state.info.get(id)
     if (hit && !fresh && Date.now() - hit.at < INFO_TTL_MS) return hit.p
-    const p = api.get<Omit<CommunityInfo, 'head'> & { head: ApiFrame }>(`/communities/${id}`)
+    const p = api.community(id)
       .then((c) => ({ ...c, head: fromApi(c.head) }))
       .catch(() => null)
     state.info.set(id, { at: Date.now(), p })

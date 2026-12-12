@@ -6,7 +6,7 @@ import { containsLink, NAME_MAX, NOTE_MAX, zoneOfCell } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
 import { squarePhoto } from '~/composables/useDraft'
 import { ApiError } from '~/composables/useApi'
-import { fromApi, type ApiFrame, type WallFrame } from '~/composables/useWall'
+import { fromApi, type WallFrame } from '~/composables/useWall'
 import { GIFT_TOKEN, parseGiftToken } from '~/shared/gifts'
 import { rememberMine } from '~/shared/mine'
 
@@ -31,7 +31,7 @@ async function open(t: string) {
     return
   }
   try {
-    const f = fromApi(await api.get<ApiFrame>(`/gifts/${t}`))
+    const f = fromApi(await api.gifts.get(t))
     frame.value = f
     state.value = f.gift === 'wrapped' ? 'wrapped' : 'opened'
   } catch (err) {
@@ -104,7 +104,7 @@ async function onPhoto(e: Event) {
   try {
     const dataUrl = await squarePhoto(file)
     photo.value = dataUrl
-    photoKey.value = (await api.post<{ photoKey: string }>('/photos', { dataUrl })).photoKey
+    photoKey.value = (await api.uploadPhoto(dataUrl)).photoKey
     photoState.value = 'ok'
   } catch (err) {
     photoState.value = 'error'
@@ -128,11 +128,11 @@ async function unwrap() {
   error.value = ''
   try {
     // The recipient's owner key: the frame is theirs from now on.
-    const f = await api.post<ApiFrame & { storyUrl?: string }>(`/gifts/${token.value}/unwrap`, {
-      name: name.value.trim(), note: note.value.trim(), photoKey: photoKey.value,
-    }, api.owner())
+    const f = await api.gifts.unwrap(token.value, {
+      name: name.value.trim(), note: note.value.trim(), photoKey: photoKey.value ?? undefined,
+    })
     frame.value = fromApi(f)
-    storyUrl.value = f.storyUrl || `${api.base}/frames/${f.id}/story.jpg`
+    storyUrl.value = f.storyUrl || api.storyUrl(f.id)
     rememberMine(f.id)
     loadWall(true)
     state.value = 'done'
