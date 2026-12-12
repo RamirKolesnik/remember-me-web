@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { HEART, isHeart, ZONES } from '~/shared/wall'
 import { fromApi, type WallFrame } from '~/composables/useWall'
-import type { ClosedZone, Finale, WallView } from '~/components/WallCanvas.vue'
+import type { ClosedZone, WallView } from '~/components/WallCanvas.vue'
+import type { Finale } from '~/canvas/flight'
 import { unlockText } from '~/shared/news'
 import { tierOf } from '~/shared/tiers'
 import { countryName } from '~/shared/countries'
