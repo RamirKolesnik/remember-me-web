@@ -19,6 +19,9 @@ const emit = defineEmits<{ close: []; report: [frame: WallFrame]; filter: [tag: 
 
 const api = useApi()
 const config = useRuntimeConfig()
+// A frame of the wall comes without its note: it arrives a moment later.
+const whole = useFrameDetail(() => props.frame)
+const note = computed(() => whole.value.note)
 const { frames } = useWall()
 const { milestones } = usePricing()
 
@@ -181,7 +184,7 @@ const groupLine = computed(() => {
     <NuxtLink v-else-if="groupLine?.ready" class="card__grow card__grow--ready" :to="{ path: '/me', hash: `#community-${frame.id}` }">{{ groupLine.text }}</NuxtLink>
     <p v-else-if="groupLine" class="card__grow">{{ groupLine.text }}</p>
     <FrameTags :frame="frame" clickable @filter="emit('filter', $event)" />
-    <p v-if="frame.note" class="card__note">{{ frame.note }}</p>
+    <p v-if="note" class="card__note">{{ note }}</p>
     <div class="card__actions">
       <button type="button" class="act" @click="share">
         <UiIcon icon="share" :size="12" />

@@ -6,7 +6,8 @@
 // not `nuxt dev`, always on the same machine and window size.
 
 import type { WallFrame } from '../composables/useWall.ts'
-import type { ApiFrame } from '../shared/api.ts'
+import type { ApiFrame, CellsAnswer } from '../shared/api.ts'
+import { fromApi, fromCells } from '../shared/frames.ts'
 import { HEART, WALL_SIZE, zoneOfCell } from '../shared/wall.ts'
 
 /** What the camera shows: the cell at the center of the screen and a cell's size in CSS px. */
@@ -102,11 +103,13 @@ export interface LoadResult {
 }
 
 export interface PayloadResult {
-  /** The same frames as an API response would carry them: size and costs. */
+  /** The same frames as whole API frames (/wall/frames, how the wall loaded before): size and costs. */
   mb: number
   stringify: number
   parse: number
   fromApi: number
+  /** The same frames light, as GET /wall/cells answers. */
+  cells: { mb: number; parse: number; fromCells: number }
 }
 
 export interface BenchReport {
@@ -199,12 +202,34 @@ function loadResult(): LoadResult {
   return { framesAt: fetched === null ? null : round(fetched), build: diff(start, fetched), index: diff(fetched, indexed), firstDrawAt: first === null ? null : round(first), blocking }
 }
 
+const PHOTO_BASE = 'https://remember-me-api-dev.onrender.com/photos/'
+/** A real photo key is 16 characters: count one that long. */
+const photoKey = (id: number) => `${String(id).padStart(8, '0')}1a2b3c4d`
+
+/** The frames as GET /wall/cells would answer them. */
+function cellsOf(frames: readonly WallFrame[]): CellsAnswer {
+  const base = Date.parse('2026-11-01T00:00:00Z') / 1000
+  const a: CellsAnswer = {
+    photoBase: PHOTO_BASE, id: [], number: [], x: [], y: [], size: [], name: [], photo: [], country: [], gift: [], community: [],
+    paidBase: base, paid: [],
+  }
+  frames.forEach((f, i) => {
+    a.id.push(f.id); a.number.push(f.number ?? 0); a.x.push(f.x); a.y.push(f.y); a.size.push(f.size)
+    a.name.push(f.gift === 'wrapped' ? '' : f.name); a.photo.push(f.photoUrl ? photoKey(f.id) : '')
+    a.country.push(f.country ?? ''); a.gift.push(f.gift === 'wrapped' ? 1 : f.gift === 'unwrapped' ? 2 : 0)
+    a.community.push(f.community ?? 0)
+    // A month of sales, a frame every few seconds.
+    a.paid.push((i * 13) % 2_600_000)
+  })
+  return a
+}
+
 /** What loading these frames from the API would cost: JSON size, encode, decode and mapping. */
-function payloadResult(frames: readonly WallFrame[], fromApi: (f: ApiFrame) => WallFrame): PayloadResult {
+function payloadResult(frames: readonly WallFrame[]): PayloadResult {
   const api: ApiFrame[] = frames.map((f) => ({
     id: f.id, number: f.number, x: f.x, y: f.y, size: f.size, zone: zoneOfCell(f.x, f.y).id, name: f.name, note: f.note,
     // A real photo is a URL to the API's storage: count one that long.
-    photoUrl: f.photoUrl ? `https://remember-me-api-dev.onrender.com/photos/${String(f.id).padStart(8, '0')}-1a2b3c4d5e6f.jpg` : null,
+    photoUrl: f.photoUrl ? PHOTO_BASE + photoKey(f.id) : null,
     country: f.country, placedAt: '2026-11-04T18:22:31.000Z', gift: f.gift, community: f.community,
   }))
   let t = performance.now()
@@ -216,7 +241,17 @@ function payloadResult(frames: readonly WallFrame[], fromApi: (f: ApiFrame) => W
   t = performance.now()
   back.frames.map(fromApi)
   const mapped = performance.now() - t
-  return { mb: round(new Blob([json]).size / 1048576, 2), stringify: round(stringify), parse: round(parse), fromApi: round(mapped) }
+  const light = JSON.stringify(cellsOf(frames))
+  t = performance.now()
+  const cells = JSON.parse(light) as CellsAnswer
+  const cellsParse = performance.now() - t
+  t = performance.now()
+  fromCells(cells)
+  const cellsMapped = performance.now() - t
+  return {
+    mb: round(new Blob([json]).size / 1048576, 2), stringify: round(stringify), parse: round(parse), fromApi: round(mapped),
+    cells: { mb: round(new Blob([light]).size / 1048576, 2), parse: round(cellsParse), fromCells: round(cellsMapped) },
+  }
 }
 
 function overlay(): HTMLPreElement {
@@ -239,7 +274,8 @@ export function formatReport(r: BenchReport): string {
   ]
   if (r.payload) {
     const p = r.payload
-    lines.push(`as API JSON: ${p.mb} MB · stringify ${p.stringify} ms · parse ${p.parse} ms · fromApi ${p.fromApi} ms`)
+    lines.push(`as whole frames: ${p.mb} MB · stringify ${p.stringify} ms · parse ${p.parse} ms · fromApi ${p.fromApi} ms`)
+    lines.push(`as /wall/cells: ${p.cells.mb} MB · parse ${p.cells.parse} ms · fromCells ${p.cells.fromCells} ms`)
   }
   lines.push('', `${'scene'.padEnd(14)}${pad('fps', 7)}${pad('frame p50', 11)}${pad('p95', 8)}${pad('max', 8)}${pad('slow', 7)}${pad('draw avg', 10)}${pad('p95', 8)}${pad('max', 8)}`)
   for (const s of r.scenes) {
@@ -259,12 +295,12 @@ declare global {
 }
 
 /** Runs the whole test once the wall is drawn. */
-export async function runBench(hooks: BenchHooks, frames: readonly WallFrame[], opts: { effects: boolean; fromApi: (f: ApiFrame) => WallFrame }): Promise<BenchReport> {
+export async function runBench(hooks: BenchHooks, frames: readonly WallFrame[], opts: { effects: boolean }): Promise<BenchReport> {
   window.__rmBench = 'running'
   const el = overlay()
   el.textContent = 'load test: measuring the API payload…'
   await nextFrame()
-  const payload = payloadResult(frames, opts.fromApi)
+  const payload = payloadResult(frames)
   const scenes: SceneResult[] = []
   for (const [i, scene] of SCENES.entries()) {
     el.textContent = `load test: ${i + 1}/${SCENES.length} ${scene.name}…`

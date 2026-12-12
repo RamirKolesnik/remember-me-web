@@ -38,13 +38,14 @@ test('the report reads as a table', () => {
   const r: BenchReport = {
     when: '2026-12-12 10:00', url: '/?demo=200000&bench', frames: 200000, viewport: '1280×720', dpr: 1, effects: true,
     userAgent: 'test', heapMb: 120, load: { framesAt: 900, build: 400, index: 120, firstDrawAt: 1300, blocking: 600 },
-    payload: { mb: 40.5, stringify: 300, parse: 500, fromApi: 900 },
+    payload: { mb: 40.5, stringify: 300, parse: 500, fromApi: 900, cells: { mb: 9.25, parse: 60, fromCells: 120 } },
     scenes: [{ scene: 'whole wall', frame: st, draw: st, layers: { ground: 1.5, frames: 12.25 } }],
   }
   const text = formatReport(r)
   assert.match(text, /200,000 frames · 1280×720 @1x/)
   assert.match(text, /first draw at 1300 ms/)
   assert.match(text, /40.5 MB/)
+  assert.match(text, /as \/wall\/cells: 9.25 MB · parse 60 ms · fromCells 120 ms/)
   assert.match(text, /^whole wall\s+58\.8/m)
   assert.match(text, /^draw by layer\s+ground\s+frames/m)
   assert.match(text, /^whole wall\s+1\.5\s+12\.25$/m)

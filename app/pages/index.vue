@@ -435,7 +435,7 @@ watch([status, wall], ([s, w]) => {
   if (!benchAsked || benched || s !== 'ready' || !w) return
   benched = true
   // A second for the first paint, fonts and the vessel network to settle.
-  setTimeout(() => void runBench({ render: w.benchRender, viewport: w.viewport }, frames.value, { effects: effects.value, fromApi }), 1000)
+  setTimeout(() => void runBench({ render: w.benchRender, viewport: w.viewport }, frames.value, { effects: effects.value }), 1000)
 }, { immediate: true })
 
 // /?community=<id> (a community's link): the flight to its head, then its plate.
