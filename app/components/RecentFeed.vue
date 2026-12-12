@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { fromApi, type ApiFrame, type WallFrame } from '~/composables/useWall'
+import { fromApi, type WallFrame } from '~/composables/useWall'
 import { newcomers, newestNumber, timeAgo } from '~/shared/recent'
 import { isHeart, zoneOfFrame } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
@@ -10,11 +10,11 @@ const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: fa
 const emit = defineEmits<{ pick: [frame: WallFrame]; arrived: [count: number]; latest: [frame: WallFrame] }>()
 
 const LIMIT = 12
-const POLL_MS = 10_000
 const STORAGE_KEY = 'rm.feed.collapsed'
 
-const api = useApi()
 const { frames: wallFrames, status, addFrames, byId, isDemo } = useWall()
+// The newest frames come with the shared poll (useLive, every 10 s while the tab is visible).
+const { recent } = useLive()
 
 const items = shallowRef<WallFrame[]>([])
 /** Hidden until the first answer, so an API without the feed shows nothing. */
@@ -24,9 +24,7 @@ const unseen = ref(0)
 const collapsed = ref(false)
 const now = ref(Date.now())
 let seen: number | null = null
-let timer: ReturnType<typeof setTimeout> | null = null
 let ticker: ReturnType<typeof setInterval> | null = null
-let busy = false
 let mobile = false
 
 const fmt = (n: number) => n.toLocaleString('en-US')
@@ -67,26 +65,6 @@ function take(list: WallFrame[]) {
   loaded.value = true
 }
 
-async function poll() {
-  timer = null
-  if (busy || document.visibilityState !== 'visible') return
-  busy = true
-  try {
-    const { frames } = await api.get<{ frames: ApiFrame[] }>(`/wall/recent?limit=${LIMIT}`)
-    take(frames.map(fromApi))
-  } catch {
-    // Keep what we have; the next round tries again.
-  } finally {
-    busy = false
-    schedule()
-  }
-}
-
-function schedule() {
-  if (timer || !api.live) return
-  timer = setTimeout(poll, POLL_MS)
-}
-
 /** Demo wall: the newest demo frames, as if they arrived over the last hours. */
 function demoFeed() {
   const top = [...wallFrames.value].sort((a, b) => (b.number ?? 0) - (a.number ?? 0)).slice(0, LIMIT)
@@ -100,17 +78,14 @@ function demoFeed() {
 }
 
 function onVisible() {
-  if (document.visibilityState !== 'visible' || !api.live) return
-  now.value = Date.now()
-  if (timer) clearTimeout(timer)
-  timer = null
-  poll()
+  if (document.visibilityState === 'visible') now.value = Date.now()
 }
 
-watch(status, (s) => {
+// Each answer of the poll, once the wall is loaded (take() puts the frames on it).
+watch([status, recent], ([s, list]) => {
   if (s !== 'ready') return
   if (isDemo) demoFeed()
-  else if (!timer && !busy) poll()
+  else if (list) take(list.map(fromApi))
 }, { immediate: true })
 
 function toggle() {
@@ -138,7 +113,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (timer) clearTimeout(timer)
   if (ticker) clearInterval(ticker)
   document.removeEventListener('visibilitychange', onVisible)
 })
