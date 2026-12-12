@@ -43,6 +43,7 @@ Frontend of remember.me ("The Living Wall"). Product brief: `../docs/brief.md`; 
 - `app/canvas/sound.ts` — Web Audio recipes. The component decides when a sound may play (`audioCtx`, `ceremonyCtx`, `heartVoice`).
 - `app/canvas/camera.ts` — the view (`cam`: center cell, cell size, canvas size) and pure functions on it: `toCell`, `zoomAt`, `pinTo` (pinch), `panBy`, `centerOn`, fits (`heartFitPx`, `fitSquarePx`, `boxView`), `visibleCells`, zoom limits; `tests/camera.test.ts`.
 - `app/canvas/input.ts` — pointers, wheel and keys → gestures on the camera: `createGestures(cam, handlers)` tracks fingers (pan, pinch, tap) and asks the component what a press, a press moving (`pressMove`: heart hold) and a release mean; `wheelGesture`, `keyGesture`; `tests/input.test.ts`.
+- `app/canvas/photos.ts` — lazy photo loading and cache: `createPhotos(onLoaded)`, `photos.get(url)` returns the image once it is ready, else null (a failed photo is not asked for again); `tests/photos.test.ts`.
 - `app/canvas/motion.ts` — easing and flight pacing (`cruise`, `smooth`, `wayScale`, `wayAt`, `beatShape`); `tests/motion.test.ts`.
 - `app/canvas/art.ts` — colours, bitmaps, pure drawing helpers (`BLOOD`, `PIXEL_FONT`, `roundRectPath`, `pixelPlate`, gift box, drop, sleeping little heart, congratulation plate).
 - `app/components/WallControls.vue` (sound + settings), `RecentFeed.vue` (Live tab), `UiIcon.vue`, `HeartArt.vue`.

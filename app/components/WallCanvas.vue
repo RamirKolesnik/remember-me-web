@@ -13,6 +13,7 @@ import { beatShape, clamp, cruise, smooth, wayAt, wayScale } from '~/canvas/moti
 import { BLOOD, DROP_PX, drawCongrats, drawGiftBox, drawSleepingHeart, dropImage, GIFT_BOX, GIFT_RIBBON, PIXEL_FONT, roundRectPath } from '~/canvas/art'
 import type { View } from '~/canvas/bench'
 import { createGestures, keyGesture, wheelGesture } from '~/canvas/input'
+import { createPhotos } from '~/canvas/photos'
 import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, toCell, viewOf, visibleCells, zoomAt as zoomCam } from '~/canvas/camera'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
@@ -91,20 +92,8 @@ let frameRequested = false
 let benching = false
 let firstDrawn = false
 
-// Photos load lazily, only for frames big enough on screen to show them.
-const images = new Map<string, HTMLImageElement | 'error'>()
-function photo(url: string): HTMLImageElement | null {
-  const got = images.get(url)
-  if (got === 'error') return null
-  if (got) return got.complete && got.naturalWidth ? got : null
-  const img = new Image()
-  img.decoding = 'async'
-  img.onload = () => requestDraw()
-  img.onerror = () => images.set(url, 'error')
-  img.src = url
-  images.set(url, img)
-  return null
-}
+// Photos load lazily, only for frames big enough on screen to show them (app/canvas/photos.ts).
+const photos = createPhotos(() => requestDraw())
 
 function topLeftFor(fx: number, fy: number) {
   const n = props.ghostSize
@@ -577,7 +566,7 @@ function drawLocket(ctx: CanvasRenderingContext2D, x: number, y: number, size: n
   ctx.fill()
   ctx.restore()
   const ix = x + pad, iy = y + pad, is = size - pad * 2
-  const img = owner.photoUrl && is >= 4 ? photo(owner.photoUrl) : null
+  const img = owner.photoUrl && is >= 4 ? photos.get(owner.photoUrl) : null
   ctx.save()
   ctx.beginPath()
   ctx.rect(ix, iy, is, is)
@@ -1092,7 +1081,7 @@ function draw() {
     } else {
       ctx.fillRect(px, py, Math.max(size, 0.8), Math.max(size, 0.8))
     }
-    const img = !wrapped && f.photoUrl && size >= 8 ? photo(f.photoUrl) : null
+    const img = !wrapped && f.photoUrl && size >= 8 ? photos.get(f.photoUrl) : null
     if (wrapped) {
       if (size >= 6) drawGiftBox(ctx, fx, fy, fs, rr)
     } else if (img) {
