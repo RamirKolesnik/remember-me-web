@@ -4,6 +4,7 @@ import { fromApi, type WallFrame } from '~/composables/useWall'
 import { ApiError } from '~/composables/useApi'
 import { rememberMine } from '~/shared/mine'
 import { giftLink, readGifts } from '~/shared/gifts'
+import { emptyDraft } from '~/shared/draft'
 
 useHead({ title: 'You are on the wall — The Living Wall' })
 
@@ -90,7 +91,7 @@ async function openFrame(id: number, status: unknown) {
   }
   state.value = frame.value ? 'ok' : 'missing'
   if (frame.value) {
-    draft.value = { name: '', note: '', photo: null, photoKey: null, gift: false }
+    draft.value = emptyDraft()
     // A gift is not yours: it's the recipient's once they open it.
     if (frame.value.gift === 'wrapped') await findGiftLink(frame.value.id)
     // Remember it in this browser, so the wall can mark it "You".

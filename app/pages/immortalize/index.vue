@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { containsLink, formatUsd, isOpenCell, NAME_MAX, NOTE_MAX, placementError, zoneOfCell, zonePrice } from '~/shared/wall'
+import { formatUsd, NAME_MAX, NOTE_MAX, zoneOfCell, zonePrice } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
 import { nextStepText, unlockText } from '~/shared/news'
-import { squarePhoto } from '~/composables/useDraft'
-import { ApiError } from '~/composables/useApi'
+import { initialsOf, nameError as nameErrorOf, noteError as noteErrorOf, spotProblem } from '~/shared/draft'
 import { parseCell, parseId, spotQuery } from '~/shared/nearby'
 
 const route = useRoute()
@@ -15,64 +14,16 @@ useHead({ title: () => draft.value.gift ? 'Gift a spot — The Living Wall' : 'I
 // The query is watched: on a direct load it only appears after hydration.
 // The address is the one source: the switch below rewrites it.
 watch(() => route.query.gift, (g) => { draft.value.gift = g === '1' }, { immediate: true })
-const photoState = ref<'empty' | 'checking' | 'ok' | 'error'>(draft.value.photo ? 'ok' : 'empty')
-const photoError = ref('')
+const api = useApi()
+const { pricing } = usePricing()
+const { state: photoState, error: photoError, onPhoto } = usePhotoUpload()
 const touched = reactive({ name: false, note: false })
 
-const noteHasLink = computed(() => containsLink(draft.value.note))
-const nameError = computed(() => {
-  const n = draft.value.name.trim()
-  if (!n) return 'Add a name'
-  if (containsLink(n)) return "Links aren't allowed"
-  return ''
-})
-const noteError = computed(() => (noteHasLink.value ? "Links aren't allowed — an @handle is fine." : ''))
+const nameError = computed(() => nameErrorOf(draft.value.name))
+const noteError = computed(() => noteErrorOf(draft.value.note))
 // A gift needs nothing here: its recipient adds the photo, name and note.
 const ready = computed(() => draft.value.gift || (photoState.value === 'ok' && (!api.live || !!draft.value.photoKey) &&
   !nameError.value && !noteError.value))
-
-const MAX_BYTES = 10 * 1024 * 1024
-const api = useApi()
-const { pricing } = usePricing()
-
-const PHOTO_ERRORS: Record<string, string> = {
-  rejected_by_moderation: "This photo didn't pass moderation. Try another one.",
-  too_large: 'That image is too large.',
-  not_an_image: "That file doesn't look like an image.",
-}
-
-async function onPhoto(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  photoError.value = ''
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    photoState.value = 'error'
-    photoError.value = 'Use a JPG, PNG or WebP image.'
-    return
-  }
-  if (file.size > MAX_BYTES) {
-    photoState.value = 'error'
-    photoError.value = 'The image is over 10 MB.'
-    return
-  }
-  photoState.value = 'checking'
-  draft.value.photoKey = null
-  try {
-    const dataUrl = await squarePhoto(file)
-    draft.value.photo = dataUrl
-    if (api.live) {
-      const res = await api.uploadPhoto(dataUrl)
-      draft.value.photoKey = res.photoKey
-    } else {
-      await new Promise((r) => setTimeout(r, 500)) // demo: every photo passes
-    }
-    photoState.value = 'ok'
-  } catch (err) {
-    photoState.value = 'error'
-    const code = err instanceof ApiError ? String(err.body.error ?? '') : ''
-    photoError.value = PHOTO_ERRORS[code] ?? "Couldn't upload the photo. Try again."
-  }
-}
 
 // A spot picked on the wall first ("Claim this spot", "Gift this spot"):
 // the form is then the last step — details, captcha and pay, all here.
@@ -85,14 +36,16 @@ const atNow = computed(() => atZone.value && pricing.value ? zonePrice(pricing.v
 const atProblem = computed(() => {
   const c = at.value
   if (!c) return null
-  const err = placementError(c.x, c.y)
-  if (err === 'out_of_bounds') return 'That spot is off the wall.'
-  if (err === 'heart_not_for_sale') return "The heart isn't sold on the site."
-  if (pricing.value && !isOpenCell(c.x, c.y, pricing.value)) return `This ring isn't on sale yet. ${unlockText(pricing.value, zoneOfCell(c.x, c.y).wave)}.`
   // isFree reads an index that is not reactive: depend on the loaded frames too.
   void frames.value
-  if (wallStatus.value === 'ready' && !isFree(c.x, c.y, 1)) return 'Someone took this spot meanwhile.'
-  return null
+  const free = wallStatus.value === 'ready' ? isFree(c.x, c.y, 1) : null
+  switch (spotProblem(c.x, c.y, pricing.value, free)) {
+    case 'out_of_bounds': return 'That spot is off the wall.'
+    case 'heart_not_for_sale': return "The heart isn't sold on the site."
+    case 'zone_closed': return `This ring isn't on sale yet. ${unlockText(pricing.value!, zoneOfCell(c.x, c.y).wave)}.`
+    case 'spot_taken': return 'Someone took this spot meanwhile.'
+    default: return null
+  }
 })
 const spotLink = computed(() => ({ path: '/immortalize/spot', query: spotQuery(route.query) }))
 const human = ref(false)
@@ -125,7 +78,7 @@ function setGift(on: boolean) {
   navigateTo({ query: on ? { ...rest, gift: '1' } : rest }, { replace: true })
 }
 
-const initials = computed(() => draft.value.name.trim().split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase() || '?')
+const initials = computed(() => initialsOf(draft.value.name))
 </script>
 
 <template>

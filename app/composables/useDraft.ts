@@ -1,13 +1,6 @@
-export interface Draft {
-  name: string
-  note: string
-  /** Data URL of the square, resized photo shown in previews. */
-  photo: string | null
-  /** Key of the uploaded photo on the API (live mode only). */
-  photoKey: string | null
-  /** Bought as a gift: no name, note or photo — the recipient adds them. */
-  gift: boolean
-}
+import { emptyDraft, type Draft } from '~/shared/draft'
+
+export type { Draft }
 
 const STORAGE_KEY = 'rm-draft'
 let restored = false
@@ -17,9 +10,7 @@ let restored = false
  * sessionStorage too, so it survives the trip to the checkout page and back.
  */
 export function useDraft() {
-  const draft = useState<Draft>('draft', () => ({
-    name: '', note: '', photo: null, photoKey: null, gift: false,
-  }))
+  const draft = useState<Draft>('draft', emptyDraft)
   if (import.meta.client && !restored) {
     restored = true
     try {
