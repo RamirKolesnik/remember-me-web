@@ -41,6 +41,7 @@ Frontend of remember.me ("The Living Wall"). Product brief: `../docs/brief.md`; 
 - `app/pages/index.vue` — the wall page: panels, search, sound switch, purchase flight from `?n=…&mine=1`.
 - `app/components/WallCanvas.vue` — the wall: state, drawing loop (`draw`), input, the heart's reactions (hover, tap, hold → explosion), flights (`flyTo`, `stepFlight`) and the purchase finale (three taps on the cell: `stepSync`, `syncTap`, `drawSync`).
 - `app/canvas/sound.ts` — Web Audio recipes. The component decides when a sound may play (`audioCtx`, `ceremonyCtx`, `heartVoice`).
+- `app/canvas/camera.ts` — the view (`cam`: center cell, cell size, canvas size) and pure functions on it: `toCell`, `zoomAt`, `pinTo` (pinch), `panBy`, `centerOn`, fits (`heartFitPx`, `fitSquarePx`, `boxView`), `visibleCells`, zoom limits; `tests/camera.test.ts`.
 - `app/canvas/motion.ts` — easing and flight pacing (`cruise`, `smooth`, `wayScale`, `wayAt`, `beatShape`); `tests/motion.test.ts`.
 - `app/canvas/art.ts` — colours, bitmaps, pure drawing helpers (`BLOOD`, `PIXEL_FONT`, `roundRectPath`, `pixelPlate`, gift box, drop, sleeping little heart, congratulation plate).
 - `app/components/WallControls.vue` (sound + settings), `RecentFeed.vue` (Live tab), `UiIcon.vue`, `HeartArt.vue`.
