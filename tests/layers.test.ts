@@ -119,7 +119,7 @@ test('frames: the finale can hide a frame; the filter fades the rest', () => {
   const a = frame(), b = frame({ x: 501 })
   const r = recorder()
   drawFrames(r.ctx, sc, input({ frames: [a, b], finale: (id) => (id === a.id ? { hide: true } : null) }))
-  assert.equal(r.count('fill'), 1)
+  assert.equal(r.count('fillRect'), 1)
   const f = recorder()
   drawFrames(f.ctx, sc, input({ frames: [a, b], spot: { ids: new Set([b.id]) } }))
   const alphas = f.sets.filter((s) => s.name === 'globalAlpha').map((s) => s.value)
