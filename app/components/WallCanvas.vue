@@ -11,6 +11,7 @@ import type { CommunityShape } from '~/composables/useCommunities'
 import { blast, ceremonyBeat, chime, fanfareNotes, plip, stethoscope } from '~/canvas/sound'
 import { beatShape, clamp, cruise, smooth, wayAt, wayScale } from '~/canvas/motion'
 import { BLOOD, DROP_PX, drawCongrats, drawGiftBox, drawSleepingHeart, dropImage, GIFT_BOX, GIFT_RIBBON, PIXEL_FONT, roundRectPath } from '~/canvas/art'
+import type { View } from '~/canvas/bench'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
 export interface WallView { cx: number; cy: number; w: number; h: number }
@@ -92,6 +93,9 @@ let width = 0
 let height = 0
 let dpr = 1
 let frameRequested = false
+// The load test (app/canvas/bench.ts) drives the view and times each draw itself.
+let benching = false
+let firstDrawn = false
 
 // Photos load lazily, only for frames big enough on screen to show them.
 const images = new Map<string, HTMLImageElement | 'error'>()
@@ -1415,12 +1419,19 @@ function draw() {
   // The game on top of everything, flashes included, so its words stay readable.
   drawSync(ctx, now, sx, sy)
 
+  if (!firstDrawn && props.frames.length) {
+    firstDrawn = true
+    performance.mark('rm:wall:first-draw')
+  }
+
   // Keep it alive while something moves; between beats, sleep until the next one.
   if (sleepTimer) {
     clearTimeout(sleepTimer)
     sleepTimer = null
   }
-  if (flight || arrival) {
+  if (benching) {
+    // The load test asks for every frame itself.
+  } else if (flight || arrival) {
     requestDraw()
   } else if (still()) {
     if ((!calm() && fresh.size) || ceremony || zoneTip) sleepTimer = setTimeout(requestDraw, 1000)
@@ -2076,7 +2087,29 @@ function communityNear(fx: number, fy: number): number | null {
   return best
 }
 
-defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, fitBox, flyTo })
+/**
+ * The load test (app/canvas/bench.ts): draws this view right now and returns
+ * how long draw() took, in ms. Null ends the test and lets the wall run on.
+ */
+function benchRender(v: View | null): number {
+  if (!v) {
+    benching = false
+    requestDraw()
+    return 0
+  }
+  if (!benching) skipFlight(false)
+  benching = true
+  cx = v.cx
+  cy = v.cy
+  s = clamp(v.s, MIN_CELL_PX, MAX_CELL_PX)
+  const t = performance.now()
+  draw()
+  return performance.now() - t
+}
+
+const viewport = () => ({ w: width, h: height })
+
+defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, fitBox, flyTo, benchRender, viewport })
 
 // Pointer input: one pointer pans, two pinch-zoom, a short tap selects.
 const pointers = new Map<number, { x: number; y: number }>()

@@ -9,6 +9,8 @@ import { readMine } from '~/shared/mine'
 import { hasTag, SPOTLIGHT_COLOR, TAG_STYLE, tagCounts } from '~/shared/tags'
 import type { TagId } from '~/shared/wall'
 import type { PanelTab } from '~/components/WallPanel.vue'
+import { runBench, watchLongTasks, type View } from '~/canvas/bench'
+import { openedQuery } from '~/shared/demo'
 
 const { frames, frameAt, status, load, byId, byNumber, updateFrames } = useWall()
 const api = useApi()
@@ -20,6 +22,8 @@ const wall = ref<{
   fitZone: (id: number) => void
   fitBox: (x0: number, y0: number, x1: number, y1: number) => void
   flyTo: (f: { id?: number | null; x: number; y: number; size: number }, finale?: Finale) => Promise<boolean>
+  benchRender: (v: View | null) => number
+  viewport: () => { w: number; h: number }
 } | null>(null)
 const selected = ref<WallFrame | null>(null)
 const view = ref<WallView | null>(null)
@@ -431,6 +435,17 @@ watch([status, wall, () => route.query.tour], ([s, w, t]) => {
   tourFor = t
   const numbers = t.split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50)
   void tour(numbers)
+}, { immediate: true })
+
+// /?demo=200000&bench: the load test over a crowded demo wall (app/canvas/bench.ts).
+const benchAsked = import.meta.client && new URLSearchParams(openedQuery()).has('bench')
+if (benchAsked) watchLongTasks()
+let benched = false
+watch([status, wall], ([s, w]) => {
+  if (!benchAsked || benched || s !== 'ready' || !w) return
+  benched = true
+  // A second for the first paint, fonts and the vessel network to settle.
+  setTimeout(() => void runBench({ render: w.benchRender, viewport: w.viewport }, frames.value, { effects: effects.value, fromApi }), 1000)
 }, { immediate: true })
 
 // /?community=<id> (a community's link): the flight to its head, then its plate.
