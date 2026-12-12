@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { cellsOf, HEART, isHeartArea, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
-import { routeTo, routeUpTo, smoothZoom } from '~/shared/flight'
+import { routeTo } from '~/shared/flight'
 import { readMine } from '~/shared/mine'
 import type { WallFrame } from '~/composables/useWall'
 import type { CommunityShape } from '~/composables/useCommunities'
-import { beatShape, clamp, cruise } from '~/canvas/motion'
-import { BLOOD, COLORS, drawCongrats, drawSleepingHeart, PIXEL_FONT } from '~/canvas/art'
+import { beatShape } from '~/canvas/motion'
+import { COLORS, PIXEL_FONT } from '~/canvas/art'
 import type { View } from '~/canvas/bench'
 import { createGestures, keyGesture, wheelGesture } from '~/canvas/input'
 import { createPhotos } from '~/canvas/photos'
@@ -19,8 +19,10 @@ import { bloodSpent, drawBlood, drawBoomFlash, drawDrops, drawFall, drawHeart, d
 import { BEAT_SHOW, collectRings, drawRings, drawSplashes, pulseSpent, waveSpent, type Pulse } from '~/canvas/layers/waves'
 import { COMMUNITY_PICK_PX, drawCommunities } from '~/canvas/layers/communities'
 import { CEREMONY_MS, drawCeremony, drawJoy, JOY_MS } from '~/canvas/layers/ceremony'
-import { centerOf, createFlights, type Finale, type Flight, type FlightTarget } from '~/canvas/flight'
+import { createFlights, type Finale, type FlightTarget } from '~/canvas/flight'
 import { drawFlight } from '~/canvas/layers/flight'
+import { createFinale } from '~/canvas/finale'
+import { drawFinale } from '~/canvas/layers/finale'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
 export interface WallView { cx: number; cy: number; w: number; h: number }
@@ -175,7 +177,6 @@ function draw() {
   // The heart still beats once for a flight with the effects off.
   const b = still() && !flights.flight ? 0 : beatShape(dt)
   const sc = makeScene(cam, openArea(new Set(props.closed.map((c) => c.id))), b, calm())
-  const { sx, sy } = sc
   const hasClosed = props.closed.length > 0
 
   ctx.fillStyle = COLORS.outside
@@ -262,7 +263,7 @@ function draw() {
   if (!still() && fx.hold && hk > 0.05) drawHoldEdge(ctx, sc, hk)
 
   // The game on top of everything, flashes included, so its words stay readable.
-  drawSync(ctx, now, sx, sy)
+  drawFinale(ctx, sc, { flight: flights.flight, numberOf, now, dpr })
 
   if (!firstDrawn && props.frames.length) {
     firstDrawn = true
@@ -306,7 +307,8 @@ function centerOn(x: number, y: number, cellPx?: number) {
 
 /**
  * The flight to a frame and its arrival (app/canvas/flight.ts); the drawing is
- * canvas/layers/flight.ts. The game at the end of a purchase stays here for now.
+ * canvas/layers/flight.ts. A purchase or a gift ends in the "wake the heart"
+ * game (app/canvas/finale.ts, drawn by canvas/layers/finale.ts).
  */
 const flights = createFlights({
   cam,
@@ -324,177 +326,28 @@ const flights = createFlights({
     }
   },
   game: {
-    step: (f, now) => stepSync(f, now),
-    press: (e) => { if (onSyncCell(e)) syncTap() },
-    beat: () => syncTap(),
+    step: (f, now) => game.step(f, now),
+    press(e) {
+      const p = localPos(e)
+      if (game.hit(p.x, p.y)) game.tap()
+    },
+    beat: () => game.tap(),
   },
 })
 
+const game = createFinale({
+  cam,
+  heart: fx,
+  flight: () => flights.flight,
+  celebrate: (f, now) => celebrate(f, now),
+  land: (f) => flights.land(f),
+  redraw: () => requestDraw(),
+})
+const syncLive = () => game.live()
+const numberOf = (id: number) => props.frames.find((x) => x.id === id)?.number ?? null
+
 function flyTo(target: FlightTarget, finale: Finale = 'select'): Promise<boolean> {
-  const p = flights.flyTo(target, finale)
-  syncCell = null
-  return p
-}
-
-/**
- * "Wake the heart" (owner, 09.12.2026; was "beat in time" with an ECG monitor):
- * after a purchase or a gift the drop reaches the frame, the view widens to the
- * whole way, and the frame is a small sleeping heart. Each of three taps on it
- * (or Space / Enter) wakes it a bit and sends blood back to the big heart,
- * which beats when it arrives. The third arrival closes the circle: one red
- * wave, confetti, the frame's number, then the view closes in on the frame.
- * Esc skips; with no taps the heart finishes by itself after SYNC_AUTO_MS.
- */
-const SYNC_IN_MS = 1300
-const SYNC_BEAT_MS = 1000
-const SYNC_RETURN_MS = 1200
-const SYNC_AUTO_MS = 20000
-/** How long the congratulation stays up before the view closes in (owner: a little longer). */
-const SYNC_HOLD_MS = 4200
-const SYNC_OUT_MS = 1500
-/** Where the little heart is on screen (CSS px of the canvas), for taps on it. */
-let syncCell: { x: number; y: number; r: number } | null = null
-/** A press on the little heart (with a little slack around it, for fingers). */
-function onSyncCell(e: PointerEvent) {
-  if (!syncCell || !canvas.value) return false
-  const r = canvas.value.getBoundingClientRect()
-  const x = e.clientX - r.left, y = e.clientY - r.top
-  return Math.abs(x - syncCell.x) <= syncCell.r && Math.abs(y - syncCell.y) <= syncCell.r
-}
-const syncLive = () => !!flights.flight?.sync?.live && !flights.flight.sync.doneAt
-
-/** A tap on the little heart (or Space / Enter) while the game is on: it wakes a bit, blood goes back. */
-function syncTap() {
-  const sy = flights.flight?.sync
-  if (!sy || !sy.live || sy.doneAt || sy.hits >= 3) return
-  const now = performance.now()
-  // A double tap is one tap.
-  if (now - sy.cellBeat < 250) return
-  sy.hits++
-  sy.cellBeat = now
-  sy.back.push({ at: now, n: sy.hits })
-  fx.chime(sy.hits - 1)
-  requestDraw()
-}
-
-/** The circle is closed (or the game skipped / timed out): the celebration from the frame. */
-function finishSync(f: Flight, now: number) {
-  const sy = f.sync!
-  if (sy.doneAt) return
-  sy.doneAt = now
-  fx.lastBeat = now
-  celebrate(f, now)
-}
-
-/** The game's part of the flight: the view, the big heart's beats, blood coming back. */
-function stepSync(f: Flight, now: number) {
-  const sy = (f.sync ??= {
-    at: now, live: false, liveAt: 0, beatAt: 0, nextBeat: 0, hits: 0, back: [],
-    cellBeat: -1e9, doneAt: 0,
-    zoomOut: smoothZoom({ x: cam.cx, y: cam.cy, w: cam.width / cam.s }, { x: f.syncView.x, y: f.syncView.y, w: cam.width / f.syncView.s }),
-    zoomIn: null,
-  })
-  if (!sy.doneAt) {
-    const k = (now - sy.at) / SYNC_IN_MS
-    const v = sy.zoomOut!.at(cruise(Math.min(1, k), 0.35))
-    cam.cx = v.x; cam.cy = v.y; cam.s = cam.width / v.w
-    if (k >= 1 && !sy.live) {
-      sy.live = true
-      sy.liveAt = now
-      sy.nextBeat = now + 500
-    }
-    if (sy.live && now >= sy.nextBeat) {
-      sy.beatAt = sy.nextBeat
-      sy.nextBeat += SYNC_BEAT_MS
-      fx.lastBeat = now
-      fx.ceremonyThump(0.7)
-    }
-    for (const b of sy.back) {
-      if (b.arrived || now - b.at < SYNC_RETURN_MS) continue
-      b.arrived = true
-      fx.lastBeat = now
-      fx.ceremonyThump(1)
-      if (b.n === 3) finishSync(f, now)
-    }
-    if (sy.live && !sy.doneAt && now - sy.liveAt > SYNC_AUTO_MS && !sy.back.length) finishSync(f, now)
-    return
-  }
-  // After the celebration: in to the frame, then the card.
-  const k = (now - sy.doneAt - SYNC_HOLD_MS) / SYNC_OUT_MS
-  if (k < 0) return
-  if (!sy.zoomIn) {
-    const c = centerOf(f)
-    sy.zoomIn = smoothZoom({ x: cam.cx, y: cam.cy, w: cam.width / cam.s }, { x: c.x, y: c.y, w: cam.width / f.sEnd })
-  }
-  if (k < 1) {
-    const v = sy.zoomIn.at(cruise(k, 0.35))
-    cam.cx = v.x; cam.cy = v.y; cam.s = cam.width / v.w
-    return
-  }
-  flights.land(f)
-}
-
-/** The game on screen: the sleeping little heart at the frame, blood coming back, the number. */
-function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) => number, sy0: (y: number) => number) {
-  const f = flights.flight
-  const sy = f?.sync
-  if (!f || !sy) return
-  const route = f.route
-  // Blood going back: the same blood, its head towards the heart.
-  ctx.save()
-  ctx.lineCap = 'butt'
-  ctx.lineJoin = 'round'
-  const bw = clamp(cam.s * 0.2, 4, 10)
-  for (const b of sy.back) {
-    const k = (now - b.at) / SYNC_RETURN_MS
-    if (k < 0 || k > 1) continue
-    const head = route.length * (1 - k)
-    const len = Math.max(7 * cam.s, 64) / cam.s
-    for (const [share, rgb, a] of BLOOD) {
-      const piece = routeUpTo(route, Math.min(route.length, head + len * share), head)
-      if (piece.length < 4) continue
-      ctx.beginPath()
-      ctx.moveTo(sx(piece[0]!), sy0(piece[1]!))
-      for (let i = 2; i < piece.length; i += 2) ctx.lineTo(sx(piece[i]!), sy0(piece[i + 1]!))
-      ctx.strokeStyle = `rgba(${rgb}, ${a})`
-      ctx.lineWidth = bw * (1 + 0.6 * (1 - share))
-      ctx.stroke()
-    }
-  }
-  ctx.restore()
-
-  // The frame: a sleeping little heart until the circle closes, then the photo out of a flash.
-  const c = centerOf(f)
-  const fcx = sx(c.x), fcy = sy0(c.y)
-  const cs = Math.max(f.size * cam.s, cam.width < 720 ? 44 : 72)
-  syncCell = sy.doneAt ? null : { x: fcx, y: fcy, r: cs / 2 + (cam.width < 720 ? 16 : 10) }
-  ctx.save()
-  if (!sy.doneAt) {
-    drawSleepingHeart(ctx, fcx, fcy, cs, sy.hits, Math.max(0, 1 - (now - sy.cellBeat) / 400))
-  } else {
-    const k = (now - sy.doneAt) / 500
-    if (k < 1) {
-      ctx.fillStyle = `rgba(255, 245, 230, ${1 - k})`
-      ctx.fillRect(fcx - cs / 2 - 8, fcy - cs / 2 - 8, cs + 16, cs + 16)
-    }
-  }
-  ctx.restore()
-
-  // Screen space from here: the number.
-  ctx.save()
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  const narrow = cam.width < 720
-  if (sy.doneAt) {
-    // The number of this heartbeat, big, for a moment.
-    const k = (now - sy.doneAt - 450) / (SYNC_HOLD_MS - 200)
-    const num = f.id !== null ? props.frames.find((x) => x.id === f.id)?.number ?? null : null
-    if (k > 0 && k < 1 && num !== null) {
-      ctx.globalAlpha = k < 0.1 ? k / 0.1 : k > 0.85 ? (1 - k) / 0.15 : 1
-      drawCongrats(ctx, cam.width / 2, cam.height * 0.2, cam.width - 16, narrow, num)
-      ctx.globalAlpha = 1
-    }
-  }
-  ctx.restore()
+  return flights.flyTo(target, finale)
 }
 /** The visitor's own frame has arrived: the celebration from its center, and the fanfare. */
 function celebrate(f: { x: number; y: number; size: number }, now: number) {
