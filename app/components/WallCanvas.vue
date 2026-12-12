@@ -1,23 +1,22 @@
 <script setup lang="ts">
 import { cellsOf, HEART, isHeart, isHeartArea, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
 import { pointAt, routeTo, routeUpTo, smoothZoom, type Route } from '~/shared/flight'
-import { beatStep, purchasesLastHour } from '~/shared/heartbeat'
 import { readMine } from '~/shared/mine'
 import type { WallFrame } from '~/composables/useWall'
 import type { CommunityShape } from '~/composables/useCommunities'
-import { blast, ceremonyBeat, chime, fanfareNotes, plip, stethoscope } from '~/canvas/sound'
 import { beatShape, clamp, cruise, smooth, wayAt, wayScale } from '~/canvas/motion'
 import { BLOOD, COLORS, drawCongrats, drawGiftBox, drawSleepingHeart, GIFT_RIBBON, PIXEL_FONT, roundRectPath } from '~/canvas/art'
 import type { View } from '~/canvas/bench'
 import { createGestures, keyGesture, wheelGesture } from '~/canvas/input'
 import { createPhotos } from '~/canvas/photos'
+import { createHeartFx } from '~/canvas/heartFx'
 import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, toCell, viewOf, zoomAt as zoomCam } from '~/canvas/camera'
 import { makeScene, prune, type Ring } from '~/canvas/layers/scene'
 import { drawClosed, drawEdge, drawFence, drawGround, drawVessels, openArea } from '~/canvas/layers/grid'
 import { drawFrames, drawFresh, FRESH_MS } from '~/canvas/layers/frames'
 import { drawHints, drawMarks } from '~/canvas/layers/overlays'
-import { bloodSpent, drawBlood, drawBoomFlash, drawDrops, drawFall, drawHeart, drawHoldEdge, drawLocket, dropSpent, heartOnScreen, type Blood, type Drop } from '~/canvas/layers/heart'
-import { BEAT_SHOW, collectRings, drawRings, drawSplashes, pulseSpent, waveSpent, type Pulse, type Wave } from '~/canvas/layers/waves'
+import { bloodSpent, drawBlood, drawBoomFlash, drawDrops, drawFall, drawHeart, drawHoldEdge, drawLocket, dropSpent, heartOnScreen } from '~/canvas/layers/heart'
+import { BEAT_SHOW, collectRings, drawRings, drawSplashes, pulseSpent, waveSpent, type Pulse } from '~/canvas/layers/waves'
 import { COMMUNITY_PICK_PX, drawCommunities } from '~/canvas/layers/communities'
 import { CEREMONY_MS, drawCeremony, drawJoy, JOY_MS } from '~/canvas/layers/ceremony'
 
@@ -122,227 +121,21 @@ const still = () => prefersStill || !props.effects
 const calm = () => !props.effects
 
 /**
- * The heart beats at a pace set by purchases in the last hour (see
- * shared/heartbeat.ts): once every 10 s at rest, faster as frames go live.
- * Every new frame also makes it beat at once.
+ * The heart's reactions and voice (app/canvas/heartFx.ts): its pace, hover,
+ * tap, hold → explosion, the joy of the visitor's own frame, its sounds.
  */
-let beatEvery = 10
-let lastBeat = -Infinity
-let perHour = 0
-/**
- * The heart answers the visitor (09.12.2026).
- * Hover: it beats faster, glows (easing in and out) and every beat sends blood
- * down the vessels; after the pointer leaves, the last blood runs on to the
- * end of its path. A tap: one beat and a wave that lights the frames it passes.
- * Held down (the easter egg): the pace climbs for EPIC_MS, then the heart
- * explodes by itself (let go earlier: a wave as strong as the hold was long). All motion rests when the system asks for less
- * motion or the effects are off; the sound (if on) still plays.
- */
-let heartHold: { at: number } | null = null
-/** Shorter than this a press is a tap (the card opens). */
-const HOLD_MS = 600
-/** The easter egg: the pace climbs for 12 s, then the heart explodes by itself. */
-const EPIC_MS = 12000
-const HOLD_FULL_MS = EPIC_MS
-let holdTimer: ReturnType<typeof setTimeout> | null = null
-/** The heart has already exploded under this press: letting go does nothing more. */
-let holdSpent = false
-function startHold() {
-  heartHold = { at: performance.now() }
-  holdSpent = false
-  if (holdTimer) clearTimeout(holdTimer)
-  holdTimer = setTimeout(() => {
-    holdTimer = null
-    if (!heartHold) return
-    heartHold = null
-    holdSpent = true
-    boomSound()
-    quietUntil = performance.now() + 1500
-    if (!still()) explode(performance.now())
-    requestDraw()
-  }, EPIC_MS)
-}
-function endHold() {
-  heartHold = null
-  if (holdTimer) clearTimeout(holdTimer)
-  holdTimer = null
-}
-/** Waves across the wall: from the heart, or (x, y in cells) from a frame just bought. */
-const heartWaves: Wave[] = []
-/** Blood sent down the vessels: one per beat while the visitor is on the heart. */
-const bloods: Blood[] = []
-/** The explosion: shake, flash, heart pump (ms timestamps). */
-let boom: { at: number } | null = null
-const BOOM_MS = 1400
-/** Pixel drops: the explosion's blood from the heart, or the celebration's confetti from a frame (ox, oy in cells; g: fall, cells/s²). */
-const drops: Drop[] = []
-/** How stirred the heart is (0..1), eased so the glow fades in and out. */
-let stirLevel = 0
-let lastDrawAt = 0
-const holdK = (now: number) => (heartHold ? clamp((now - heartHold.at) / HOLD_FULL_MS, 0, 1) : 0)
-/** Seconds between beats right now: the wall's own pace, quicker while the visitor is on the heart. */
-function paceNow(now: number) {
-  // During the game the heart beats from stepSync, once a second.
-  if (syncLive()) return 1e6
-  if (heartHold && now - heartHold.at > HOLD_MS) {
-    const k = holdK(now)
-    return 0.85 - 0.6 * (1 - (1 - k) ** 2)
-  }
-  if (heartHover || heartHold) return Math.min(beatEvery, 0.9)
-  return beatEvery
-}
-/** 0..1: how much the visitor wants the heart stirred right now. */
-function stirTarget(now: number) {
-  if (heartHold && now - heartHold.at > HOLD_MS) return 0.55 + 0.45 * holdK(now)
-  return heartHover || heartHold ? 0.55 : 0
-}
-/** A beat starts now; while the visitor is on the heart it sends blood down the vessels. */
-function beatNow(now: number) {
-  lastBeat = now
-  if (!still() && (heartHover || heartHold)) sendBlood(now, heartHold ? 1 + holdK(now) : 1)
-}
-function sendBlood(now: number, power = 1) {
-  // Screen px per second, kept in cells so zooming does not change the path.
-  bloods.push({ at: now, speed: (360 + 120 * power) / cam.s, power })
-}
+const fx = createHeartFx({
+  still,
+  cellPx: () => cam.s,
+  sound: () => props.sound,
+  ceremonySound: () => props.ceremonySound,
+  syncLive: () => syncLive(),
+  redraw: () => requestDraw(),
+  hidden: () => document.hidden,
+  newAudio: import.meta.client ? () => new AudioContext() : undefined,
+})
+const countPurchases = () => fx.countPurchases(props.frames, Date.now())
 
-// The sound of the heart, made on the spot (no audio file): soft and low.
-let audio: AudioContext | null = null
-function audioCtx(): AudioContext | null {
-  if (!props.sound || !import.meta.client) return null
-  try {
-    audio ??= new AudioContext()
-    if (audio.state === 'suspended') void audio.resume()
-    return audio
-  } catch {
-    return null // no Web Audio here: the heart beats in silence
-  }
-}
-/** A heartbeat as through a stethoscope (canvas/sound.ts), when the heart's sound is on. */
-function thump(strength = 1, pace = 1) {
-  const ac = audioCtx()
-  if (ac) stethoscope(ac, strength, pace)
-}
-/**
- * The heart has one voice. Its own beats (quiet, at the wall's bpm), the quicker
- * beats while the pointer is on it, the beats of new purchases (louder), a tap
- * and a hold all ask for a beat here, and the heart never sounds two beats on
- * top of each other: a beat asked for while the last one still sounds (a
- * lub-dub is ~0.36 s) is dropped, the heart has just beaten. A tap may follow
- * sooner. After the explosion the heart is silent for a moment. Nothing plays
- * in a hidden tab.
- */
-let lastVoiceAt = -Infinity
-let quietUntil = 0
-const VOICE: Record<'wall' | 'hover' | 'buy' | 'tap', number> = { wall: 0.28, hover: 0.4, buy: 0.65, tap: 1 }
-function heartVoice(level: number, kind: 'wall' | 'hover' | 'hold' | 'buy' | 'tap', pace = 1) {
-  if (!props.sound || !import.meta.client || document.hidden) return
-  const now = performance.now()
-  if (now < quietUntil) return
-  // Held, the heart races: every quickened beat is heard, each a shorter lub-dub.
-  const gap = kind === 'hold' ? Math.min(420, pace * 1000 * 0.8) : kind === 'tap' ? 250 : 420
-  if (now - lastVoiceAt < gap) return
-  lastVoiceAt = now
-  thump(level, kind === 'hold' ? pace : 1)
-}
-// Browsers keep sound off until the visitor touches the page: wake it then.
-function wakeAudio() {
-  if (props.sound && audio?.state === 'suspended') void audio.resume()
-  else if (props.sound && !audio) audioCtx()
-}
-
-/** The explosion's sound (canvas/sound.ts). */
-function boomSound() {
-  const ac = audioCtx()
-  if (ac) blast(ac)
-}
-
-/**
- * The visitor's own frame is born (a purchase) or unwrapped (a gift): joy.
- * A golden flash from the frame, confetti bursting out of it and drifting
- * down, one red wave across the wall lighting every frame it passes,
- * the heart's big beat with blood surging down every vessel, and a fanfare.
- */
-let joy: { at: number; x: number; y: number } | null = null
-function celebrateAt(x: number, y: number, at: number) {
-  joy = { at, x, y }
-  lastBeat = at
-  bloods.push({ at, speed: 700 / cam.s, power: 2.2 }, { at: at + 220, speed: 560 / cam.s, power: 1.6 })
-  // One red wave, like the heart's (owner, 09.12.2026: not a lot of golden ones).
-  heartWaves.push({ at, speed: 820, max: 3000, a: 0.7, w: 26, rgb: '255, 80, 105', x, y })
-  const palette = ['#FFD27A', '#FFE9A8', '#FFFFFF', '#FF6B6B', '#CF312A', '#4D8BFF', '#3FBF7A', '#FFB347']
-  for (let i = 0; i < 240; i++) {
-    const a = -Math.PI / 2 + (Math.random() * 2 - 1) * Math.PI * 0.95
-    const sp = (220 + Math.random() * 900) / cam.s
-    drops.push({
-      at: at + Math.random() * 180,
-      ox: x, oy: y,
-      vx: Math.cos(a) * sp,
-      vy: Math.sin(a) * sp,
-      g: 260 / cam.s,
-      life: 1600 + Math.random() * 1600,
-      size: 3 + Math.floor(Math.random() * 3) * 2,
-      color: palette[i % palette.length]!,
-    })
-  }
-}
-/** Ceremony sounds play when the heart's sound is on, or simply not muted by the visitor. */
-function ceremonyCtx(): AudioContext | null {
-  if (!props.ceremonySound || !import.meta.client || document.hidden) return null
-  try {
-    audio ??= new AudioContext()
-    if (audio.state === 'suspended') void audio.resume()
-    return audio
-  } catch {
-    return null
-  }
-}
-/** A drop of blood landing on the heart; the heart's voice rests a moment after its own beat in it. */
-function dropSound() {
-  const ac = ceremonyCtx()
-  if (!ac) return
-  plip(ac)
-  lastVoiceAt = performance.now() + 400
-}
-/** The celebration's fanfare; the heart's voice keeps quiet under it. */
-function fanfare() {
-  const ac = ceremonyCtx()
-  if (!ac) return
-  fanfareNotes(ac)
-  quietUntil = performance.now() + 1800
-}
-
-/** Let go after the easter egg: flash, shake, shock waves, a burst of drops and blood. */
-function explode(now: number) {
-  boom = { at: now }
-  lastBeat = now
-  const waves = [
-    { d: 0, speed: 1300, w: 22, a: 0.85, rgb: '255, 230, 230' },
-    { d: 140, speed: 1050, w: 16, a: 0.75, rgb: '255, 90, 110' },
-    { d: 320, speed: 850, w: 12, a: 0.6, rgb: '255, 70, 95' },
-    { d: 600, speed: 650, w: 8, a: 0.45, rgb: '255, 140, 150' },
-  ]
-  for (const w of waves) heartWaves.push({ at: now + w.d, speed: w.speed, max: 4200, a: w.a, w: w.w, rgb: w.rgb })
-  for (let k = 0; k < 4; k++) bloods.push({ at: now + k * 160, speed: (900 - k * 120) / cam.s, power: 2.4 - k * 0.4 })
-  const palette = ['#FF4A5C', '#E5453A', '#CF312A', '#FF8A8A', '#FFD0D0', '#8E1B22']
-  for (let i = 0; i < 180; i++) {
-    const a = Math.random() * Math.PI * 2
-    const sp = (250 + Math.random() * 1100) / cam.s // cells per second
-    drops.push({
-      at: now + Math.random() * 120,
-      vx: Math.cos(a) * sp,
-      vy: Math.sin(a) * sp,
-      life: 1100 + Math.random() * 1500,
-      size: 3 + Math.floor(Math.random() * 4) * 2,
-      color: palette[i % palette.length]!,
-    })
-  }
-}
-
-function countPurchases() {
-  perHour = purchasesLastHour(props.frames, Date.now())
-  beatEvery = beatStep(perHour).every
-}
 let sleepTimer: ReturnType<typeof setTimeout> | null = null
 
 let ceremony: { id: number; at: number } | null = null
@@ -355,7 +148,6 @@ let ceremony: { id: number; at: number } | null = null
  */
 const PULSE_GAP_MS = 900
 const pulses: Pulse[] = []
-const beatQueue: number[] = []
 const fresh = new Map<number, number>()
 
 /** A cell of the heart: once someone owns it, frameAt finds them there. */
@@ -366,7 +158,6 @@ const centerOf = (f: { x: number; y: number; size: number }) =>
 
 // What the pointer is over, for labels shown on hover (desktop) or tap (phones).
 let pointerAt: { x: number; y: number } | null = null
-let heartHover = false
 let zoneTip: { id: number; x: number; y: number; until: number } | null = null
 
 function draw() {
@@ -379,33 +170,10 @@ function draw() {
   const now = performance.now()
   stepFlight(now)
   const { width, height } = cam
-  let bought = false
-  while (beatQueue.length && beatQueue[0]! <= now) {
-    lastBeat = beatQueue.shift()!
-    bought = true
-  }
-  if (bought) heartVoice(VOICE.buy, 'buy')
-  const pace = paceNow(now)
-  if (!still() && now - lastBeat >= pace * 1000) {
-    beatNow(now)
-    // Every beat is heard (if the sound is on): quietly at the wall's own pace,
-    // a little louder under the pointer, louder still as a hold climbs.
-    if (heartHold && now - heartHold.at > HOLD_MS) heartVoice(0.35 + 0.65 * holdK(now), 'hold', pace)
-    else heartVoice(heartHover || heartHold ? VOICE.hover : VOICE.wall, heartHover || heartHold ? 'hover' : 'wall')
-  }
-  // The glow eases towards what the visitor asks for, in and out.
-  const frameDt = lastDrawAt ? Math.min(0.1, (now - lastDrawAt) / 1000) : 0
-  lastDrawAt = now
-  const target = still() ? 0 : stirTarget(now)
-  stirLevel += (target - stirLevel) * (1 - Math.exp(-frameDt / 0.35))
-  if (Math.abs(target - stirLevel) < 0.004) stirLevel = target
-  const stir = stirLevel
-  // The explosion: a short shake of the whole wall.
-  const boomK = boom ? (now - boom.at) / BOOM_MS : 1
-  if (boom && boomK >= 1) boom = null
-  const hk = holdK(now)
-  const shakeAmp = still() ? 0 : (boom ? 16 * (1 - boomK) ** 2 : heartHold ? 2.5 * hk * hk : 0)
-  const dt = (now - lastBeat) / 1000
+  // The heart's beats, glow, shake and pump for this frame (canvas/heartFx.ts).
+  const hf = fx.step(now)
+  const { pace, boomK, hk } = hf
+  const dt = (now - fx.lastBeat) / 1000
   // The heart still beats once for a flight with the effects off.
   const b = still() && !flight ? 0 : beatShape(dt)
   const sc = makeScene(cam, openArea(new Set(props.closed.map((c) => c.id))), b, calm())
@@ -414,7 +182,7 @@ function draw() {
 
   ctx.fillStyle = COLORS.outside
   ctx.fillRect(0, 0, width, height)
-  if (shakeAmp > 0.05) ctx.translate((Math.random() * 2 - 1) * shakeAmp, (Math.random() * 2 - 1) * shakeAmp)
+  if (hf.shake > 0.05) ctx.translate((Math.random() * 2 - 1) * hf.shake, (Math.random() * 2 - 1) * hf.shake)
   // The wall, the warmth round the heart, zones and seams (canvas/layers/grid.ts).
   drawGround(ctx, sc, props.showZones)
 
@@ -422,18 +190,18 @@ function draw() {
   // from every new frame bought by someone else (canvas/layers/waves.ts).
   let rings: Ring[] = []
   if (!still()) {
-    prune(heartWaves, (w) => waveSpent(w, now))
+    prune(fx.waves, (w) => waveSpent(w, now))
     prune(pulses, (p) => pulseSpent(sc, p, now))
-    rings = collectRings(sc, { dt, waves: heartWaves, pulses, now })
+    rings = collectRings(sc, { dt, waves: fx.waves, pulses, now })
     drawRings(ctx, sc, rings)
   }
 
   if (hasClosed) drawClosed(ctx, sc)
   drawVessels(ctx, sc, hasClosed)
   // Blood from the heart down the vessels (canvas/layers/heart.ts).
-  if (bloods.length && !still()) {
-    prune(bloods, (bl) => bloodSpent(sc, bl, now))
-    drawBlood(ctx, sc, bloods, now)
+  if (fx.bloods.length && !still()) {
+    prune(fx.bloods, (bl) => bloodSpent(sc, bl, now))
+    drawBlood(ctx, sc, fx.bloods, now)
   }
 
   if (hasClosed) drawFence(ctx, sc)
@@ -469,8 +237,7 @@ function draw() {
   const owner = props.frameAt(HEART_CELL0.x, HEART_CELL0.y)
   const heartVisible = heartOnScreen(sc)
   if (heartVisible) {
-    const pump = still() ? 0 : (boom ? 0.16 * Math.max(0, 1 - boomK * 2.2) : 0) + (heartHold ? 0.012 * hk * Math.sin(now / 38) : 0)
-    drawHeart(ctx, sc, { beat: still() ? b : Math.max(b, boom ? 1.6 * (1 - boomK) : 0), stir, pump })
+    drawHeart(ctx, sc, { beat: still() ? b : Math.max(b, hf.boomBeat), stir: hf.stir, pump: hf.pump })
     if (owner) drawLocket(ctx, sc, owner, owner.id === props.selectedId, (url) => photos.get(url))
   }
   drawFall(ctx, sc, flight, now)
@@ -485,16 +252,16 @@ function draw() {
   if (zoneTip && now > zoneTip.until) zoneTip = null
   drawMarks(ctx, sc, { highlightZone: props.highlightZone, closed: props.closed, tip: zoneTip, cx: cam.cx, cy: cam.cy, ghost: props.ghost })
   // The explosion's drops, then its flash; a red edge grows while the heart is held.
-  prune(drops, (p) => still() || dropSpent(p, now))
-  drawDrops(ctx, sc, drops, now)
+  prune(fx.drops, (p) => still() || dropSpent(p, now))
+  drawDrops(ctx, sc, fx.drops, now)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  if (!still() && boom && boomK < 0.6) drawBoomFlash(ctx, sc, boomK / 0.6)
-  if (joy) {
-    const k = (now - joy.at) / JOY_MS
-    if (k >= 1) joy = null
-    else if (k >= 0 && !still()) drawJoy(ctx, sc, joy, k)
+  if (!still() && fx.boom && boomK < 0.6) drawBoomFlash(ctx, sc, boomK / 0.6)
+  if (fx.joy) {
+    const k = (now - fx.joy.at) / JOY_MS
+    if (k >= 1) fx.joy = null
+    else if (k >= 0 && !still()) drawJoy(ctx, sc, fx.joy, k)
   }
-  if (!still() && heartHold && hk > 0.05) drawHoldEdge(ctx, sc, hk)
+  if (!still() && fx.hold && hk > 0.05) drawHoldEdge(ctx, sc, hk)
 
   // The game on top of everything, flashes included, so its words stay readable.
   drawSync(ctx, now, sx, sy)
@@ -515,10 +282,10 @@ function draw() {
     requestDraw()
   } else if (still()) {
     if ((!calm() && fresh.size) || ceremony || zoneTip) sleepTimer = setTimeout(requestDraw, 1000)
-  } else if (pulses.length || heartWaves.length || bloods.length || drops.length || boom || joy || heartHold || stir > 0 || fresh.size || ceremony || zoneTip || (heartVisible && dt < BEAT_SHOW)) {
+  } else if (pulses.length || fx.moving() || fresh.size || ceremony || zoneTip || (heartVisible && dt < BEAT_SHOW)) {
     requestDraw()
   } else {
-    sleepTimer = setTimeout(requestDraw, Math.max(16, lastBeat + pace * 1000 - now))
+    sleepTimer = setTimeout(requestDraw, Math.max(16, fx.lastBeat + pace * 1000 - now))
   }
 
   emit('view', viewOf(cam))
@@ -723,15 +490,6 @@ function onSyncCell(e: PointerEvent) {
 }
 const syncLive = () => !!flight?.sync?.live && !flight.sync.doneAt
 
-function ceremonyThump(k = 1) {
-  const ac = ceremonyCtx()
-  if (ac) ceremonyBeat(ac, k)
-}
-function syncChime(i: number) {
-  const ac = ceremonyCtx()
-  if (ac) chime(ac, i)
-}
-
 /** A tap on the little heart (or Space / Enter) while the game is on: it wakes a bit, blood goes back. */
 function syncTap() {
   const sy = flight?.sync
@@ -742,7 +500,7 @@ function syncTap() {
   sy.hits++
   sy.cellBeat = now
   sy.back.push({ at: now, n: sy.hits })
-  syncChime(sy.hits - 1)
+  fx.chime(sy.hits - 1)
   requestDraw()
 }
 
@@ -751,7 +509,7 @@ function finishSync(f: Flight, now: number) {
   const sy = f.sync!
   if (sy.doneAt) return
   sy.doneAt = now
-  lastBeat = now
+  fx.lastBeat = now
   celebrate(f, now)
 }
 
@@ -775,14 +533,14 @@ function stepSync(f: Flight, now: number) {
     if (sy.live && now >= sy.nextBeat) {
       sy.beatAt = sy.nextBeat
       sy.nextBeat += SYNC_BEAT_MS
-      lastBeat = now
-      ceremonyThump(0.7)
+      fx.lastBeat = now
+      fx.ceremonyThump(0.7)
     }
     for (const b of sy.back) {
       if (b.arrived || now - b.at < SYNC_RETURN_MS) continue
       b.arrived = true
-      lastBeat = now
-      ceremonyThump(1)
+      fx.lastBeat = now
+      fx.ceremonyThump(1)
       if (b.n === 3) finishSync(f, now)
     }
     if (sy.live && !sy.doneAt && now - sy.liveAt > SYNC_AUTO_MS && !sy.back.length) finishSync(f, now)
@@ -872,8 +630,8 @@ function drawSync(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) =>
 }
 /** The visitor's own frame has arrived: the celebration from its center, and the fanfare. */
 function celebrate(f: { x: number; y: number; size: number }, now: number) {
-  fanfare()
-  if (!still()) celebrateAt(f.x + f.size / 2, f.y + f.size / 2, now + 250)
+  fx.fanfare()
+  if (!still()) fx.celebrateAt(f.x + f.size / 2, f.y + f.size / 2, now + 250)
 }
 
 /** Ends the flight now: the view jumps to the frame. `arrived` false: a new flight replaces it. */
@@ -928,9 +686,9 @@ function stepFlight(now: number) {
   } else if (t < f.beatEnd) {
     cam.cx = HEART.cx; cam.cy = HEART.cy; cam.s = f.sHeart
     // The heart beats as the view arrives, or when the drop lands on it.
-    if (t >= f.fallEnd && lastBeat < f.t0 + f.fallEnd - 1) {
-      lastBeat = f.t0 + f.fallEnd
-      if (f.fall) dropSound()
+    if (t >= f.fallEnd && fx.lastBeat < f.t0 + f.fallEnd - 1) {
+      fx.lastBeat = f.t0 + f.fallEnd
+      if (f.fall) fx.dropSound()
     }
   } else if (t < f.bEnd) {
     const p = wayAt(f, cruise((t - f.beatEnd) / (f.bEnd - f.beatEnd)))
@@ -1177,23 +935,17 @@ defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, fitBox, flyTo, benchRen
 // tap selects. What a press, a tap or a release means is decided here.
 const gestures = createGestures(cam, {
   press(p) {
-    const { fx, fy } = toCell(cam, p.x, p.y)
-    holdSpent = false
-    if (!props.placing && isHeartArea(Math.floor(fx), Math.floor(fy))) {
-      startHold()
-      requestDraw()
-    } else {
-      endHold()
-    }
+    const c = toCell(cam, p.x, p.y)
+    fx.press(!props.placing && isHeartArea(Math.floor(c.fx), Math.floor(c.fy)))
   },
-  pinchStart: () => endHold(),
+  pinchStart: () => fx.endHold(),
   pressMove(p) {
     // Holding the heart: the pointer may wander anywhere over it (its glow
     // too). Only leaving the heart turns the press into a drag of the wall.
-    if (!heartHold) return
-    const { fx, fy } = toCell(cam, p.x, p.y)
-    if (isHeartArea(Math.floor(fx), Math.floor(fy))) return 'hold'
-    endHold()
+    if (!fx.hold) return
+    const c = toCell(cam, p.x, p.y)
+    if (isHeartArea(Math.floor(c.fx), Math.floor(c.fy))) return 'hold'
+    fx.endHold()
     return 'drag'
   },
   release: onRelease,
@@ -1214,7 +966,7 @@ function onPointerDown(e: PointerEvent) {
   // The game takes taps on the wall (through onFlightPress): no drag, no skip.
   if (flight?.sync) return
   skipFlight()
-  wakeAudio()
+  fx.wakeAudio()
   try {
     canvas.value!.setPointerCapture(e.pointerId)
   } catch {
@@ -1247,27 +999,9 @@ function onPointerUp(e: PointerEvent) {
 
 /** A pointer went up. True when a heart hold took the gesture. */
 function onRelease(p: { x: number; y: number }, wasTap: boolean): boolean {
-  // The heart, tapped: one beat and a wave (no second beat if it is already
-  // mid-beat from the pointer arriving). Let go after a hold: a wave as strong
-  // as the hold was long (the explosion comes by itself, see startHold). A hold
-  // is play, so the heart's card stays closed.
-  const held = wasTap && heartHold ? performance.now() - heartHold.at : -1
-  const spent = holdSpent
-  endHold()
-  holdSpent = false
-  if (spent) return true
-  if (held >= 0) {
-    const now = performance.now()
-    const k = held < HOLD_MS ? 0 : clamp(held / EPIC_MS, 0, 1)
-    heartVoice(VOICE.tap + 0.4 * k, 'tap')
-    if (!still()) {
-      if (now - lastBeat > 450) lastBeat = now
-      sendBlood(now, 1 + k)
-      heartWaves.push({ at: now, speed: 700 + 300 * k, max: 1600 + 1200 * k, a: 0.5 + 0.25 * k, w: 8 + 6 * k, rgb: '255, 110, 125' })
-    }
-    requestDraw()
-    if (held >= HOLD_MS) return true
-  }
+  // The heart, tapped or let go after a hold (canvas/heartFx.ts): a hold is
+  // play, so the heart's card stays closed; a short tap goes on to open it.
+  if (fx.release(wasTap)) return true
   if (wasTap) {
     const { fx, fy } = toCell(cam, p.x, p.y)
     if (props.placing) {
@@ -1302,22 +1036,18 @@ function updateHover(p: { x: number; y: number }, x: number, y: number) {
   const inWall = x >= 0 && y >= 0 && x < WALL_SIZE && y < WALL_SIZE
   const zone = inWall && !onHeart && !props.frameAt(x, y) ? zoneOfCell(x, y) : null
   const closedId = zone && props.closed.some((c) => c.id === zone.id) ? zone.id : null
-  const before = `${heartHover}|${zoneTip?.id ?? ''}`
+  const before = `${fx.hover}|${zoneTip?.id ?? ''}`
   // The heart notices the visitor at once: a beat as the pointer arrives.
-  if (onHeart && !heartHover && !heartHold && !still() && performance.now() - lastBeat > 450) {
-    heartHover = true
-    beatNow(performance.now())
-  }
-  heartHover = onHeart
+  fx.pointerOnHeart(onHeart)
   zoneTip = closedId ? { id: closedId, x: p.x, y: p.y, until: Infinity } : null
   pointerAt = p
-  if (closedId || before !== `${heartHover}|${zoneTip?.id ?? ''}`) requestDraw()
+  if (closedId || before !== `${fx.hover}|${zoneTip?.id ?? ''}`) requestDraw()
 }
 
 function onPointerLeave() {
   if (pointerAt) {
     pointerAt = null
-    heartHover = false
+    fx.hover = false
     zoneTip = null
     requestDraw()
   }
@@ -1398,7 +1128,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (recount) clearInterval(recount)
   if (sleepTimer) clearTimeout(sleepTimer)
-  endHold()
+  fx.endHold()
   skipFlight(false)
   observer?.disconnect()
   canvas.value?.removeEventListener('wheel', onWheel)
@@ -1437,7 +1167,7 @@ watch(() => props.frames, (list) => {
     fresh.set(f.id, at)
     if (!still()) {
       pulses.push({ x: f.x + f.size / 2, y: f.y + f.size / 2, at })
-      beatQueue.push(at)
+      fx.queueBeat(at)
     }
     at += gap
     added = true
@@ -1457,27 +1187,21 @@ watch(() => [props.celebrate, props.frames] as const, ([id]) => {
   if (!id || ceremony?.id === id || !props.frames.some((f) => f.id === id)) return
   ceremony = { id, at: performance.now() }
   // The heart answers with a beat of its own.
-  if (!still()) lastBeat = performance.now() + 300
+  if (!still()) fx.lastBeat = performance.now() + 300
   requestDraw()
 }, { immediate: true })
 
 // The sound switched on (a click, so audio may start): one soft beat says hello.
 watch(() => props.sound, (on) => {
   if (!on) return
-  wakeAudio()
-  lastVoiceAt = -Infinity
-  heartVoice(VOICE.hover, 'tap')
+  fx.soundOn()
 })
 
 // Effects off: waves already on their way are dropped, not paused.
 watch(() => props.effects, (on) => {
   if (!on) {
     pulses.length = 0
-    beatQueue.length = 0
-    heartWaves.length = 0
-    bloods.length = 0
-    drops.length = 0
-    boom = null
+    fx.clear()
   }
   requestDraw()
 })
