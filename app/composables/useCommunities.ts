@@ -31,44 +31,22 @@ export interface CommunityInfo {
 /** A community on the loaded wall: its outline and box. */
 export interface CommunityShape extends Outline { id: number }
 
-const POLL_MS = 60_000
 const INFO_TTL_MS = 30_000
 
-// One poller per browser tab, like the countries: the top changes slowly.
 const state = {
-  top: shallowRef<CommunityTop | null>(null),
-  started: false,
-  busy: false,
   info: new Map<number, { at: number; p: Promise<CommunityInfo | null> }>(),
 }
 
 /**
- * Communities: the top (GET /communities, refreshed every minute while the
- * tab is visible), a community's plate (GET /communities/:id, kept half a
+ * Communities: the top (from the shared poll, useLive, once a minute while
+ * the tab is visible), a community's plate (GET /communities/:id, kept half a
  * minute) and the outlines of those on the loaded wall, from their frames.
  * The demo wall has none.
  */
 export function useCommunities() {
   const api = useApi()
   const { frames } = useWall()
-
-  async function refresh() {
-    if (!api.live || state.busy) return
-    state.busy = true
-    try {
-      state.top.value = await api.get<CommunityTop>('/communities?limit=10')
-    } catch {
-      // Keep what we had; the next poll tries again.
-    } finally {
-      state.busy = false
-    }
-  }
-
-  if (import.meta.client && api.live && !state.started) {
-    state.started = true
-    refresh()
-    setInterval(() => { if (document.visibilityState === 'visible') refresh() }, POLL_MS)
-  }
+  const { communities: top } = useLive()
 
   /** A community's plate; `fresh` skips the half-minute cache (after renaming it). */
   function info(id: number, fresh = false): Promise<CommunityInfo | null> {
@@ -102,5 +80,5 @@ export function useCommunities() {
   /** The frames of a community on the loaded wall. */
   const membersOf = (id: number) => frames.value.filter((f) => f.community === id)
 
-  return { top: state.top, refresh, info, shapes, membersOf }
+  return { top, info, shapes, membersOf }
 }

@@ -46,7 +46,7 @@ Frontend of remember.me ("The Living Wall"). Product brief: `../docs/brief.md`; 
 - `app/components/WallControls.vue` (sound + settings), `RecentFeed.vue` (Live tab), `UiIcon.vue`, `HeartArt.vue`.
 - `app/shared/` — logic shared with tests and the API (`wall.ts`, `flight.ts`, `vessels.ts`, `heartbeat.ts`, `tiers.ts`, `tags.ts`, `pixelIcons.ts` …).
 - `app/assets/main.css` — tokens and primitives.
-- `app/composables/` — `useApi.ts` (fetch to the API; `live` is false without `NUXT_PUBLIC_API_BASE`, then the site uses demo data), `useWall.ts`, `usePricing.ts`, `useReserve.ts` (hold → checkout), `useProfile.ts`, `useCommunities.ts`, `useCountries.ts`, `useDraft.ts` (purchase form draft).
+- `app/composables/` — `useApi.ts` (fetch to the API; `live` is false without `NUXT_PUBLIC_API_BASE`, then the site uses demo data), `useWall.ts`, `useLive.ts` (one poll of `/wall/live` per tab: prices, Live feed, unwrapped gifts, countries, communities' top), `usePricing.ts`, `useReserve.ts` (hold → checkout), `useProfile.ts`, `useCommunities.ts`, `useCountries.ts`, `useDraft.ts` (purchase form draft).
 - Other pages: `pages/immortalize/` (form `index.vue` → spot `spot.vue` → after payment `done.vue`), `pages/gift/`, `pages/me.vue` (My frames, owner key), `pages/p/` (profiles), `pages/f/[n].vue` (frame link → wall).
 - `tests/` — `node --test`, one file per `shared/` or `canvas/` module.
 - Build: `npx nuxt generate`; the Pages workflow sets `NUXT_APP_BASE_URL=/remember-me-web/` and `NUXT_PUBLIC_API_BASE` (Render). Static only: no server routes.

@@ -1,15 +1,6 @@
 import { milestonesOf, NOTHING_SOLD, pricing, zoneOfCell, type Milestones, type Pricing, type Sold, type ZoneId } from '~/shared/wall'
 import type { WallFrame } from '~/composables/useWall'
 
-const POLL_MS = 15_000
-
-// One poller per browser tab, shared by every component that shows prices.
-const state = {
-  sold: shallowRef<Sold | null>(null),
-  milestones: shallowRef<Milestones | null>(null),
-  started: false,
-  busy: false,
-}
 
 /** Frames per zone on the demo wall (no API). */
 function soldOnWall(frames: readonly WallFrame[]): Sold {
@@ -22,49 +13,29 @@ function soldOnWall(frames: readonly WallFrame[]): Sold {
 }
 
 /**
- * Current prices and waves. Live: from GET /wall/pricing, refreshed every
- * 15 s while the tab is visible. Demo: worked out from the demo wall.
+ * Current prices and waves. Live: from the shared poll (useLive, every 10 s
+ * while the tab is visible). Demo: worked out from the demo wall.
  * `pricing` is null until the first answer arrives.
  */
 export function usePricing() {
   const api = useApi()
   const { frames } = useWall()
+  const live = useLive()
 
-  async function refresh() {
-    if (!api.live || state.busy) return
-    state.busy = true
-    try {
-      const res = await api.get<{ sold: Record<string, number>; milestones?: Milestones }>('/wall/pricing')
-      state.sold.value = {
-        1: Number(res.sold['1'] ?? 0), 2: Number(res.sold['2'] ?? 0),
-        3: Number(res.sold['3'] ?? 0), 4: Number(res.sold['4'] ?? 0),
-      }
-      // An API from before the tags has no milestones: only the frame's own tags then.
-      if (res.milestones) state.milestones.value = res.milestones
-    } catch {
-      // Keep the last known prices; the next poll tries again.
-    } finally {
-      state.busy = false
-    }
-  }
-
-  if (import.meta.client && api.live && !state.started) {
-    state.started = true
-    refresh()
-    setInterval(() => { if (document.visibilityState === 'visible') refresh() }, POLL_MS)
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh() })
-  }
-
+  const sold = computed<Sold | null>(() => {
+    const s = live.pricing.value?.sold
+    return s ? { 1: Number(s['1'] ?? 0), 2: Number(s['2'] ?? 0), 3: Number(s['3'] ?? 0), 4: Number(s['4'] ?? 0) } : null
+  })
   const current = computed<Pricing | null>(() => {
     if (!api.live) return pricing(soldOnWall(frames.value))
-    return state.sold.value ? pricing(state.sold.value) : null
+    return sold.value ? pricing(sold.value) : null
   })
   /** Zone ids not on sale yet. */
   const closedZones = computed<ZoneId[]>(() => current.value?.zones.filter((z) => !z.open).map((z) => z.zone.id) ?? [])
 
   /** First wave, first frame and last spot of each zone: for the tags (tagsOf). Null until known. */
   const milestones = computed<Milestones | null>(() =>
-    api.live ? state.milestones.value : milestonesOf(frames.value))
+    api.live ? live.pricing.value?.milestones ?? null : milestonesOf(frames.value))
 
-  return { pricing: current, closedZones, milestones, refresh }
+  return { pricing: current, closedZones, milestones, refresh: live.refresh }
 }
