@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { cellsToHeart, formatUsd, FRAME_SIZE, HEART, isOpenCell, placementError, zoneOfCell, zonePrice } from '~/shared/wall'
+import { cellsToHeart, formatUsd, FRAME_SIZE, HEART, zoneOfCell, zonePrice } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
 import { nextStepText, unlockText } from '~/shared/news'
 import type { ClosedZone, Ghost } from '~/components/WallCanvas.vue'
@@ -8,6 +8,7 @@ import { cellsAround } from '~/shared/perimeter'
 import { touches } from '~/shared/community'
 import type { CommunityInfo } from '~/composables/useCommunities'
 import type { ReserveSource } from '~/composables/useReserve'
+import { spotProblem } from '~/shared/draft'
 
 const draft = useDraft()
 useHead({ title: () => draft.value.gift ? "Choose the gift's spot — The Living Wall" : 'Choose your spot — The Living Wall' })
@@ -24,7 +25,8 @@ const closed = computed<ClosedZone[]>(() => {
     detail: unlockText(p, z.zone.wave),
   }))
 })
-const openCell = (x: number, y: number) => !pricing.value || isOpenCell(x, y, pricing.value)
+/** Can the cell be bought now: on the wall, outside the heart, open, free? */
+const freeOpen = (x: number, y: number) => spotProblem(x, y, pricing.value, isFree(x, y, size)) === null
 
 // The chosen top-left cell.
 const spot = ref<{ x: number; y: number } | null>(null)
@@ -47,22 +49,19 @@ onMounted(() => {
 const problem = computed(() => {
   const p = spot.value
   if (!p) return null
-  const err = placementError(p.x, p.y)
-  if (err === 'out_of_bounds') return 'That spot is off the wall.'
-  if (err === 'heart_not_for_sale') return "The heart isn't sold on the site — pick a spot around it."
-  if (pricing.value && !isOpenCell(p.x, p.y, pricing.value)) {
-    const w = zoneOfCell(p.x, p.y).wave
-    return `This ring isn't on sale yet. ${unlockText(pricing.value, w)}.`
+  switch (spotProblem(p.x, p.y, pricing.value, isFree(p.x, p.y, size))) {
+    case 'out_of_bounds': return 'That spot is off the wall.'
+    case 'heart_not_for_sale': return "The heart isn't sold on the site — pick a spot around it."
+    case 'zone_closed': return `This ring isn't on sale yet. ${unlockText(pricing.value!, zoneOfCell(p.x, p.y).wave)}.`
+    case 'spot_taken': return 'Someone is already there — pick a free spot.'
+    default: return null
   }
-  if (!isFree(p.x, p.y, size)) return 'Someone is already there — pick a free spot.'
-  return null
 })
 
 const ghost = computed<Ghost | null>(() => {
   const p = hover.value ?? spot.value
   if (!p) return null
-  const valid = placementError(p.x, p.y) === null && openCell(p.x, p.y) && isFree(p.x, p.y, size)
-  return { x: p.x, y: p.y, size, valid }
+  return { x: p.x, y: p.y, size, valid: freeOpen(p.x, p.y) }
 })
 
 // "Claim a spot nearby": the frame it came from, and the free spots around it.
@@ -74,7 +73,6 @@ const nearFrame = computed(() => {
   void status.value
   return near.value ? frameAt(near.value.x, near.value.y) : null
 })
-const freeOpen = (x: number, y: number) => placementError(x, y) === null && openCell(x, y) && isFree(x, y, size)
 
 // "Join this community" (?join=<id>): the free cells round its edge. And
 // "Claim a spot nearby" on a member: the same community, by its frame.
