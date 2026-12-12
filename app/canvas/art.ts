@@ -5,6 +5,15 @@
  */
 import { HEART_COLORS } from '../shared/wall.ts'
 
+// The living wall: a dark body, blood in the seams between the photos, vessels
+// running out from the heart and a pulse on every new frame.
+export const COLORS = {
+  outside: '#07050A',
+  wall: '#140B0F',
+  heart: '#E0344B',
+  fresh: '#FFE2DC',
+}
+
 /** Numbers drawn on the wall: the site's dot-matrix face (--font-pixel). Change the size with `.replace('14px', …)`. */
 export const PIXEL_FONT = "800 14px Doto, Inter, system-ui, sans-serif"
 
