@@ -1,6 +1,6 @@
 # remember-me-web
 
-Frontend of remember.me ("The Living Wall"). Product brief: claude.ai project "remember.me", `claude/brief.md`; redesign log and past decisions: `claude/redesign.md` there. The API is the sibling repo `../remember-me-api`.
+Frontend of remember.me ("The Living Wall"). Product brief: `../docs/brief.md`; redesign log and past UI decisions: `../docs/redesign.md`; backlog: `../docs/backlog.md`. The API is the sibling repo `../remember-me-api`; workspace overview, files shared with it and cross-repo rules: `../CLAUDE.md`.
 
 - Nuxt 4, `app/` is the source dir. Vue 3 Composition API with `<script setup lang="ts">` only.
 - No UI framework, no Tailwind: styles are scoped CSS plus tokens in `app/assets/main.css`.
@@ -15,7 +15,7 @@ Frontend of remember.me ("The Living Wall"). Product brief: claude.ai project "r
 - "Деплой" = `npm test` → PR (`gh pr create`) → squash merge (`gh pr merge --squash --delete-branch`) → wait for the Actions run on `main` (`gh run watch`) → check https://ramirkolesnik.github.io/remember-me-web/.
 - Run `npm test` (`node --test tests/*.test.ts`) before every PR. Tests check icons and zone colours: when you change an icon or a zone colour, update `tests/pixelIcons.test.ts` / `tests/filter.test.ts` in the same change.
 - Pure logic lives in `.ts` files outside `.vue` (tests import them with relative `.ts` paths) and gets a test.
-- After a deploy, add a few lines to `claude/redesign.md` in the claude.ai project if that tool is available; otherwise tell the owner what to note.
+- After a deploy, add a few lines to `../docs/redesign.md` (UI work) or the matching doc, and tick the item off in `../docs/backlog.md`.
 
 ## How we work
 
@@ -46,12 +46,12 @@ Frontend of remember.me ("The Living Wall"). Product brief: claude.ai project "r
 - `app/components/WallControls.vue` (sound + settings), `RecentFeed.vue` (Live tab), `UiIcon.vue`, `HeartArt.vue`.
 - `app/shared/` — logic shared with tests and the API (`wall.ts`, `flight.ts`, `vessels.ts`, `heartbeat.ts`, `tiers.ts`, `tags.ts`, `pixelIcons.ts` …).
 - `app/assets/main.css` — tokens and primitives.
+- `app/composables/` — `useApi.ts` (fetch to the API; `live` is false without `NUXT_PUBLIC_API_BASE`, then the site uses demo data), `useWall.ts`, `usePricing.ts`, `useReserve.ts` (hold → checkout), `useProfile.ts`, `useCommunities.ts`, `useCountries.ts`, `useDraft.ts` (purchase form draft).
+- Other pages: `pages/immortalize/` (form `index.vue` → spot `spot.vue` → after payment `done.vue`), `pages/gift/`, `pages/me.vue` (My frames, owner key), `pages/p/` (profiles), `pages/f/[n].vue` (frame link → wall).
+- `tests/` — `node --test`, one file per `shared/` or `canvas/` module.
+- Build: `npx nuxt generate`; the Pages workflow sets `NUXT_APP_BASE_URL=/remember-me-web/` and `NUXT_PUBLIC_API_BASE` (Render). Static only: no server routes.
 
 ## Known open items
 
 - API `story.ts` (story card) still has the old zone colours: a separate API deploy, with the owner's yes.
-- CORS of the API for `localhost:3000` is not checked.
-
-## When working from claude.ai instead of the console
-
-There is no shell on the owner's computer there: clone the repo in the cloud, edit there, write files back to `C:\Users\Ramiraz\Desktop\proj\remember-me-web` as CRLF (`sed 's/$/\r/'`), and use REST for PRs (`gh api repos/ramirkolesnik/remember-me-web/pulls`, then `gh api -X PUT …/pulls/N/merge -f merge_method=squash`; GraphQL is blocked). If a browser check is really needed, use a new tab, never the owner's; a hidden pane throttles `requestAnimationFrame` (patch it with `setTimeout`, then hop routes via `document.querySelector('#__nuxt').__vue_app__.config.globalProperties.$router` so the wall remounts); the wall's dev state is on `canvas.__vueParentComponent` → `WallCanvas` → `setupState`.
+- The API allows `http://localhost:3000` in CORS by config, but a local run against the Render API has not been tried.
