@@ -1,22 +1,25 @@
 <script setup lang="ts">
-import { cellsOf, HEART, HEART_ART, HEART_COLORS, isHeart, isHeartArea, isHeartGlow, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
+import { cellsOf, HEART, isHeart, isHeartArea, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
 import { pointAt, routeTo, routeUpTo, smoothZoom, type Route } from '~/shared/flight'
 import { beatStep, purchasesLastHour } from '~/shared/heartbeat'
 import { readMine } from '~/shared/mine'
-import { frameAccent } from '~/shared/tags'
 import type { WallFrame } from '~/composables/useWall'
 import type { CommunityShape } from '~/composables/useCommunities'
 import { blast, ceremonyBeat, chime, fanfareNotes, plip, stethoscope } from '~/canvas/sound'
 import { beatShape, clamp, cruise, smooth, wayAt, wayScale } from '~/canvas/motion'
-import { BLOOD, COLORS, DROP_PX, drawCongrats, drawGiftBox, drawSleepingHeart, dropImage, GIFT_RIBBON, PIXEL_FONT, roundRectPath } from '~/canvas/art'
+import { BLOOD, COLORS, drawCongrats, drawGiftBox, drawSleepingHeart, GIFT_RIBBON, PIXEL_FONT, roundRectPath } from '~/canvas/art'
 import type { View } from '~/canvas/bench'
 import { createGestures, keyGesture, wheelGesture } from '~/canvas/input'
 import { createPhotos } from '~/canvas/photos'
 import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, toCell, viewOf, zoomAt as zoomCam } from '~/canvas/camera'
-import { boxOf, clipOpen, LOCKET, makeScene, type Ring } from '~/canvas/layers/scene'
-import { drawClosed, drawEdge, drawFence, drawGround, drawVessels, openArea, VESSEL_REACH, VESSELS, vesselOnScreen, vesselPx } from '~/canvas/layers/grid'
+import { makeScene, prune, type Ring } from '~/canvas/layers/scene'
+import { drawClosed, drawEdge, drawFence, drawGround, drawVessels, openArea } from '~/canvas/layers/grid'
 import { drawFrames, drawFresh, FRESH_MS } from '~/canvas/layers/frames'
 import { drawHints, drawMarks } from '~/canvas/layers/overlays'
+import { bloodSpent, drawBlood, drawBoomFlash, drawDrops, drawFall, drawHeart, drawHoldEdge, drawLocket, dropSpent, heartOnScreen, type Blood, type Drop } from '~/canvas/layers/heart'
+import { BEAT_SHOW, collectRings, drawRings, drawSplashes, pulseSpent, waveSpent, type Pulse, type Wave } from '~/canvas/layers/waves'
+import { COMMUNITY_PICK_PX, drawCommunities } from '~/canvas/layers/communities'
+import { CEREMONY_MS, drawCeremony, drawJoy, JOY_MS } from '~/canvas/layers/ceremony'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
 export interface WallView { cx: number; cy: number; w: number; h: number }
@@ -126,8 +129,6 @@ const calm = () => !props.effects
 let beatEvery = 10
 let lastBeat = -Infinity
 let perHour = 0
-/** How long one beat shows (shape and the ring it sends out), in seconds. */
-const BEAT_SHOW = 1.4
 /**
  * The heart answers the visitor (09.12.2026).
  * Hover: it beats faster, glows (easing in and out) and every beat sends blood
@@ -167,15 +168,14 @@ function endHold() {
   holdTimer = null
 }
 /** Waves across the wall: from the heart, or (x, y in cells) from a frame just bought. */
-const heartWaves: { at: number; speed: number; max: number; a: number; w: number; rgb: string; x?: number; y?: number }[] = []
+const heartWaves: Wave[] = []
 /** Blood sent down the vessels: one per beat while the visitor is on the heart. */
-const bloods: { at: number; speed: number; power: number }[] = []
+const bloods: Blood[] = []
 /** The explosion: shake, flash, heart pump (ms timestamps). */
 let boom: { at: number } | null = null
 const BOOM_MS = 1400
-/** Pixel drops thrown out by the explosion, in cells from the heart's center. */
 /** Pixel drops: the explosion's blood from the heart, or the celebration's confetti from a frame (ox, oy in cells; g: fall, cells/s²). */
-const drops: { at: number; vx: number; vy: number; life: number; size: number; color: string; ox?: number; oy?: number; g?: number }[] = []
+const drops: Drop[] = []
 /** How stirred the heart is (0..1), eased so the glow fades in and out. */
 let stirLevel = 0
 let lastDrawAt = 0
@@ -264,7 +264,6 @@ function boomSound() {
  * the heart's big beat with blood surging down every vessel, and a fanfare.
  */
 let joy: { at: number; x: number; y: number } | null = null
-const JOY_MS = 1600
 function celebrateAt(x: number, y: number, at: number) {
   joy = { at, x, y }
   lastBeat = at
@@ -346,14 +345,7 @@ function countPurchases() {
 }
 let sleepTimer: ReturnType<typeof setTimeout> | null = null
 
-/** The gold heartbeat of a frame this visitor just bought. */
-const MINE_COLOR = '#FFD27A'
-/** Communities: their outlines and the glow of the one lit. Same as --community in main.css. */
-const COMMUNITY_COLOR = '#6FE0F0'
-/** Below this cell size photos are not drawn: a tap picks a community, not a frame. */
-const COMMUNITY_PICK_PX = 8
 let ceremony: { id: number; at: number } | null = null
-const CEREMONY_MS = 12000
 
 /**
  * One pulse per new frame bought by someone else: a ring that leaves the
@@ -361,10 +353,8 @@ const CEREMONY_MS = 12000
  * Several frames in one update go one after another, PULSE_GAP_MS apart,
  * and the heart answers each with a beat.
  */
-const PULSE_MS = 1800
-const PULSE_SPEED = 320 // screen px per second
 const PULSE_GAP_MS = 900
-const pulses: { x: number; y: number; at: number }[] = []
+const pulses: Pulse[] = []
 const beatQueue: number[] = []
 const fresh = new Map<number, number>()
 
@@ -373,228 +363,6 @@ const HEART_CELL0 = cellsOf(HEART)[0]!
 /** The view's center for a frame: the heart's own center for the heart. */
 const centerOf = (f: { x: number; y: number; size: number }) =>
   isHeart(f.x, f.y, f.size) ? { x: HEART.cx, y: HEART.cy } : { x: f.x + f.size / 2, y: f.y + f.size / 2 }
-
-// The heart is pixel art, one pixel per cell: drawn once into a small canvas
-// (its glow into another) and scaled up without smoothing, so it stays crisp.
-let heartImgs: { art: HTMLCanvasElement; glow: HTMLCanvasElement } | null = null
-function heartImages() {
-  if (heartImgs) return heartImgs
-  const art = document.createElement('canvas')
-  art.width = HEART.w
-  art.height = HEART.h
-  const a = art.getContext('2d')!
-  HEART_ART.forEach((row, j) => {
-    for (let i = 0; i < row.length; i++) {
-      const c = HEART_COLORS[row[i]!]
-      if (!c) continue
-      a.fillStyle = c
-      a.fillRect(i, j, 1, 1)
-    }
-  })
-  const glow = document.createElement('canvas')
-  glow.width = HEART.w + 2
-  glow.height = HEART.h + 2
-  const g = glow.getContext('2d')!
-  g.fillStyle = '#E5453A'
-  for (let j = -1; j <= HEART.h; j++) {
-    for (let i = -1; i <= HEART.w; i++) if (isHeartGlow(HEART.x + i, HEART.y + j)) g.fillRect(i + 1, j + 1, 1, 1)
-  }
-  heartImgs = { art, glow }
-  return heartImgs
-}
-
-/** Where the drop lands: on the heart's upper body, a little above its middle. */
-const IMPACT = { x: HEART.cx, y: HEART.y + 14 }
-/** Bits of the drop thrown up on impact: (sideways, upwards) speeds. */
-const SPLASH = [[-1.4, 1.6], [-0.7, 2.2], [0.6, 2.0], [1.3, 1.5], [0, 2.6]] as const
-/**
- * A frame just bought or a gift just opened: a glowing drop falls onto the
- * heart, then an impulse of light runs through the heart from where it landed.
- * Drawn over the heart.
- */
-function drawFall(ctx: CanvasRenderingContext2D, now: number, sx: (x: number) => number, sy: (y: number) => number) {
-  const f = flight
-  if (!f || !f.fall) return
-  const t = now - f.t0
-  if (t < f.aEnd || t >= f.beatEnd) return
-  const ix = sx(IMPACT.x), iy = sy(IMPACT.y)
-  ctx.save()
-  ctx.imageSmoothingEnabled = false
-  if (t < f.fallEnd) {
-    const k = (t - f.aEnd) / (f.fallEnd - f.aEnd)
-    const drop = dropImage()
-    // Falling, it speeds up and stretches a little.
-    const stretch = 1 + 0.18 * k * k
-    const w = (drop.width * DROP_PX * cam.s) / Math.sqrt(stretch), h = drop.height * DROP_PX * cam.s * stretch
-    const from = -h - 10
-    const bottom = from + (iy - from) * k * k
-    // It glows, a little more as it nears the heart.
-    ctx.shadowColor = `rgba(255, 60, 90, ${0.55 + 0.35 * k})`
-    ctx.shadowBlur = clamp(cam.s * (1 + k), 8, 32)
-    ctx.drawImage(drop, ix - w / 2, bottom - h, w, h)
-  } else {
-    const k = (t - f.fallEnd) / (f.beatEnd - f.fallEnd)
-    // The impulse: a band of light spreads through the drawing from the impact.
-    const { art } = heartImages()
-    const r = Math.hypot(HEART.w, HEART.h) * cam.s * 0.85 * (1 - (1 - k) ** 2)
-    const band = Math.max(2.5 * cam.s, 18)
-    ctx.save()
-    ctx.beginPath()
-    ctx.arc(ix, iy, r + band, 0, Math.PI * 2)
-    if (r > band) ctx.arc(ix, iy, r - band, 0, Math.PI * 2)
-    ctx.clip('evenodd')
-    ctx.globalCompositeOperation = 'lighter'
-    ctx.globalAlpha = 0.6 * (1 - k)
-    ctx.drawImage(art, sx(HEART.x), sy(HEART.y), HEART.w * cam.s, HEART.h * cam.s)
-    ctx.restore()
-    // A few bits of the drop splash up and fall back.
-    if (k < 0.6) {
-      const q = k / 0.6
-      const d = Math.max(cam.s * DROP_PX, 3)
-      ctx.globalAlpha = 1 - q
-      ctx.fillStyle = HEART_COLORS[3]!
-      for (const [vx, vy] of SPLASH) {
-        ctx.fillRect(ix + vx * cam.s * q * 3 - d / 2, iy - (vy * q - 1.6 * q * q) * cam.s * 3 - d / 2, d, d)
-      }
-    }
-  }
-  ctx.restore()
-}
-
-/**
- * The heart of the wall, its top-left corner at (x, y) on screen. It beats
- * (lub-dub): the ring of glow around it brightens and the drawing lights up.
- */
-function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, b: number, stir = 0, pump = 0) {
-  const { art, glow } = heartImages()
-  const w = HEART.w * cam.s, h = HEART.h * cam.s
-  ctx.save()
-  // The explosion swells the heart for a moment; held long, it trembles.
-  if (pump) {
-    const k = 1 + pump
-    ctx.translate(x + w / 2, y + h / 2)
-    ctx.scale(k, k)
-    ctx.translate(-(x + w / 2), -(y + h / 2))
-  }
-  ctx.imageSmoothingEnabled = false
-  ctx.globalAlpha = calm() ? 0.14 : Math.min(1, 0.14 + 0.16 * b + 0.22 * stir)
-  ctx.drawImage(glow, x - cam.s, y - cam.s, w + 2 * cam.s, h + 2 * cam.s)
-  ctx.globalAlpha = 1
-  if (!calm()) {
-    ctx.shadowColor = `rgba(255, 50, 80, ${Math.min(1, 0.35 + 0.4 * b + 0.3 * stir)})`
-    ctx.shadowBlur = clamp(cam.s * (1.5 + 1.5 * b) * (1 + 0.8 * stir), 8, 80)
-  }
-  ctx.drawImage(art, x, y, w, h)
-  ctx.shadowBlur = 0
-  if (b > 0.02) {
-    ctx.globalCompositeOperation = 'lighter'
-    ctx.globalAlpha = 0.22 * Math.min(1, b)
-    ctx.drawImage(art, x, y, w, h)
-  }
-  ctx.restore()
-}
-
-/** The owner's photo in a gold locket on the heart. */
-function drawLocket(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, owner: WallFrame, selected: boolean) {
-  const pad = Math.max(1.5, size * 0.06)
-  ctx.save()
-  if (!calm()) {
-    ctx.shadowColor = 'rgba(255, 200, 100, 0.7)'
-    ctx.shadowBlur = clamp(size * 0.12, 4, 24)
-  }
-  ctx.beginPath()
-  ctx.rect(x, y, size, size)
-  ctx.fillStyle = MINE_COLOR
-  ctx.fill()
-  ctx.restore()
-  const ix = x + pad, iy = y + pad, is = size - pad * 2
-  const img = owner.photoUrl && is >= 4 ? photos.get(owner.photoUrl) : null
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(ix, iy, is, is)
-  ctx.clip()
-  ctx.fillStyle = owner.color
-  ctx.fillRect(ix, iy, is, is)
-  if (img) {
-    ctx.drawImage(img, ix, iy, is, is)
-  } else if (is >= 28) {
-    ctx.fillStyle = owner.ink
-    ctx.font = `600 ${Math.round(Math.min(is * 0.36, 48))}px 'Space Grotesk', Inter, sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(owner.initials, ix + is / 2, iy + is / 2 + 1)
-  }
-  ctx.restore()
-  if (selected) {
-    ctx.save()
-    ctx.strokeStyle = frameAccent(owner)
-    ctx.shadowColor = ctx.strokeStyle
-    ctx.shadowBlur = 10
-    ctx.lineWidth = 2.5
-    ctx.strokeRect(x - 3, y - 3, size + 6, size + 6)
-    ctx.restore()
-  }
-}
-
-/** How far past the barrier a wave keeps breaking, in screen px. */
-const SPLASH_PX = 140
-
-/**
- * Waves break on the edge of what is open now (the fence of the closed
- * rings, or the wall's edge once all is open): where a ring meets the edge,
- * the edge flares and spray flies back, sliding along it as the ring grows.
- */
-function drawSplashes(ctx: CanvasRenderingContext2D, rings: { x: number; y: number; r: number; a: number }[],
-  ox: number, oy: number, ow: number) {
-  if (!rings.length) return
-  const x0 = ox, y0 = oy, x1 = ox + ow, y1 = oy + ow
-  ctx.save()
-  ctx.lineCap = 'round'
-  for (const ring of rings) {
-    // Each side: where it is, which way is inside, and along which axis it runs.
-    const sides = [
-      { d: ring.x - x0, vertical: true, at: x0, nx: 1, ny: 0 },
-      { d: x1 - ring.x, vertical: true, at: x1, nx: -1, ny: 0 },
-      { d: ring.y - y0, vertical: false, at: y0, nx: 0, ny: 1 },
-      { d: y1 - ring.y, vertical: false, at: y1, nx: 0, ny: -1 },
-    ]
-    for (const side of sides) {
-      if (side.d < 0 || ring.r <= side.d) continue
-      const p = ring.r - side.d // how far the wave has pushed into the barrier
-      const strength = Math.min(1, ring.a * 1.8) * Math.max(0, 1 - p / SPLASH_PX)
-      if (strength < 0.03) continue
-      const h = Math.sqrt(ring.r * ring.r - side.d * side.d)
-      for (const sign of [-1, 1]) {
-        const along = (side.vertical ? ring.y : ring.x) + sign * h
-        if (along < (side.vertical ? y0 : x0) || along > (side.vertical ? y1 : x1)) continue
-        const hx = side.vertical ? side.at : along
-        const hy = side.vertical ? along : side.at
-        const tx = side.vertical ? 0 : 1, ty = side.vertical ? 1 : 0
-        // The barrier flares where the wave hits it.
-        const half = 10 + p * 0.45
-        ctx.shadowColor = 'rgba(255, 80, 105, 0.9)'
-        ctx.shadowBlur = 12
-        ctx.strokeStyle = `rgba(255, 150, 165, ${strength})`
-        ctx.lineWidth = 3
-        ctx.beginPath()
-        ctx.moveTo(hx - tx * half, hy - ty * half)
-        ctx.lineTo(hx + tx * half, hy + ty * half)
-        ctx.stroke()
-        // Spray thrown back into the open part.
-        ctx.shadowBlur = 0
-        ctx.fillStyle = `rgba(255, 196, 206, ${strength})`
-        for (let k = 0; k < 4; k++) {
-          const back = p * (0.22 + 0.12 * (k % 2))
-          const spread = (k - 1.5) * p * 0.16
-          ctx.beginPath()
-          ctx.arc(hx + side.nx * back + tx * spread, hy + side.ny * back + ty * spread, 1.8, 0, Math.PI * 2)
-          ctx.fill()
-        }
-      }
-    }
-  }
-  ctx.restore()
-}
 
 // What the pointer is over, for labels shown on hover (desktop) or tap (phones).
 let pointerAt: { x: number; y: number } | null = null
@@ -610,7 +378,7 @@ function draw() {
 
   const now = performance.now()
   stepFlight(now)
-  const { s, width, height } = cam
+  const { width, height } = cam
   let bought = false
   while (beatQueue.length && beatQueue[0]! <= now) {
     lastBeat = beatQueue.shift()!
@@ -641,7 +409,7 @@ function draw() {
   // The heart still beats once for a flight with the effects off.
   const b = still() && !flight ? 0 : beatShape(dt)
   const sc = makeScene(cam, openArea(new Set(props.closed.map((c) => c.id))), b, calm())
-  const { sx, sy, x0, x1, y0, y1, ox, oy, ow, hcx, hcy } = sc
+  const { sx, sy } = sc
   const hasClosed = props.closed.length > 0
 
   ctx.fillStyle = COLORS.outside
@@ -650,107 +418,26 @@ function draw() {
   // The wall, the warmth round the heart, zones and seams (canvas/layers/grid.ts).
   drawGround(ctx, sc, props.showZones)
 
-  // Rings: red from the heart on every beat; light pink from every new frame
-  // bought by someone else.
-  const rings: Ring[] = []
+  // Rings: red from the heart on every beat, the visitor's waves, light pink
+  // from every new frame bought by someone else (canvas/layers/waves.ts).
+  let rings: Ring[] = []
   if (!still()) {
-    const near = hcx > -500 && hcy > -500 && hcx < width + 500 && hcy < height + 500
-    if (near && dt >= 0 && dt < BEAT_SHOW) {
-      const ph = dt / BEAT_SHOW
-      rings.push({ x: hcx, y: hcy, r: ph * 420, a: 0.16 * (1 - ph), rgb: '255, 80, 105', w: 26 })
-    }
-    // The visitor's waves: a tap sends one, the explosion four shock waves.
-    for (let i = heartWaves.length - 1; i >= 0; i--) {
-      const hw = heartWaves[i]!
-      const r = ((now - hw.at) / 1000) * hw.speed
-      if (r < 0) continue
-      if (r > hw.max) {
-        heartWaves.splice(i, 1)
-        continue
-      }
-      rings.push({ x: hw.x === undefined ? hcx : sx(hw.x), y: hw.y === undefined ? hcy : sy(hw.y), r, a: hw.a * (1 - r / hw.max) ** 1.5, rgb: hw.rgb, w: hw.w })
-    }
-    for (let i = pulses.length - 1; i >= 0; i--) {
-      const p = pulses[i]!
-      const age = now - p.at
-      if (age < 0) continue
-      // A pulse that has a barrier in reach runs on until it breaks on it.
-      const px = sx(p.x), py = sy(p.y)
-      const toEdge = Math.min(px - ox, ox + ow - px, py - oy, oy + ow - py)
-      const reach = toEdge > 0 && toEdge < 1400 ? toEdge + SPLASH_PX : (PULSE_MS / 1000) * PULSE_SPEED
-      const r = Math.max(s / 2, 4) + (age / 1000) * PULSE_SPEED
-      if (r > Math.max(reach, (PULSE_MS / 1000) * PULSE_SPEED)) {
-        pulses.splice(i, 1)
-        continue
-      }
-      const k = Math.min(1, r / Math.max(reach, 1))
-      rings.push({ x: px, y: py, r, a: 0.75 * Math.sqrt(1 - k), rgb: '255, 196, 206', w: 4 })
-    }
-    if (rings.length) {
-      // Waves stay inside the open part of the wall: the closed rings stop them.
-      ctx.save()
-      clipOpen(ctx, sc)
-      for (const ring of rings) {
-        ctx.beginPath()
-        ctx.arc(ring.x, ring.y, Math.max(0, ring.r), 0, Math.PI * 2)
-        ctx.lineWidth = ring.w
-        ctx.strokeStyle = `rgba(${ring.rgb}, ${ring.a})`
-        ctx.stroke()
-      }
-      ctx.restore()
-    }
+    prune(heartWaves, (w) => waveSpent(w, now))
+    prune(pulses, (p) => pulseSpent(sc, p, now))
+    rings = collectRings(sc, { dt, waves: heartWaves, pulses, now })
+    drawRings(ctx, sc, rings)
   }
 
   if (hasClosed) drawClosed(ctx, sc)
   drawVessels(ctx, sc, hasClosed)
-  // Blood from the heart: a drop runs down every vessel and on to the end of its
-  // path, even after the pointer has left the heart. It is blood, not light:
-  // a gradient from dark burgundy at the tail to bright scarlet at the head
-  // (owner, 09.12.2026: no white), drawn in steps along the dash.
+  // Blood from the heart down the vessels (canvas/layers/heart.ts).
   if (bloods.length && !still()) {
-    const vw = vesselPx(s)
-    const farCorner = Math.max(Math.hypot(hcx, hcy), Math.hypot(width - hcx, hcy), Math.hypot(hcx, height - hcy), Math.hypot(width - hcx, height - hcy))
-    ctx.save()
-    clipOpen(ctx, sc)
-    ctx.lineJoin = 'round'
-    ctx.lineCap = 'butt'
-    // Tail to head: [share of the drop's length behind the head, colour, alpha].
-    for (let i = bloods.length - 1; i >= 0; i--) {
-      const bl = bloods[i]!
-      const d = ((now - bl.at) / 1000) * bl.speed // cells along the path
-      if (d < 0) continue
-      // Done at the end of the longest path, or once it is well past the screen's edge.
-      if (d > VESSEL_REACH + 10 || d * s > farCorner * 1.6 + 200) {
-        bloods.splice(i, 1)
-        continue
-      }
-      const len = Math.max(6 * s, 48) * Math.min(1.4, 0.8 + 0.2 * bl.power)
-      for (const v of VESSELS) {
-        const local = d - v.from
-        if (local <= 0 || local - len / s > v.len) continue
-        if (!vesselOnScreen(sc, v.box)) continue
-        const fade = clamp((v.len - local) / 6 + 0.25, 0, 1) * clamp(local / 2, 0, 1)
-        const at = local * s
-        ctx.beginPath()
-        ctx.moveTo(sx(v.points[0]!), sy(v.points[1]!))
-        for (let k = 2; k < v.points.length; k += 2) ctx.lineTo(sx(v.points[k]!), sy(v.points[k + 1]!))
-        // Each step covers from its point to the head; the brighter ones on top.
-        for (const [share, rgb, a] of BLOOD) {
-          const seg = len * share
-          ctx.setLineDash([seg, 1e7])
-          ctx.lineDashOffset = -(at - seg)
-          // Wider than the vessel, so the drop reads as blood pushing through it.
-          ctx.lineWidth = Math.max(2.5, vw * v.width * (1.7 + 0.9 * (1 - share)))
-          ctx.strokeStyle = `rgba(${rgb}, ${a * fade})`
-          ctx.stroke()
-        }
-      }
-    }
-    ctx.restore()
+    prune(bloods, (bl) => bloodSpent(sc, bl, now))
+    drawBlood(ctx, sc, bloods, now)
   }
 
   if (hasClosed) drawFence(ctx, sc)
-  drawSplashes(ctx, rings, ox, oy, ow)
+  drawSplashes(ctx, sc, rings)
   drawEdge(ctx, sc, props.highlightZone)
 
   // Frames (canvas/layers/frames.ts); the new ones among them get lit further up.
@@ -771,148 +458,43 @@ function draw() {
   // Suggested free cells and the filter's rims (canvas/layers/overlays.ts).
   drawHints(ctx, sc, { frames: props.frames, suggest: props.suggest, spot })
 
-  // Communities. Far out, a faint outline and tint round each (a tap there
-  // picks it). The one lit (a member's card or its plate is open) glows all
-  // round its edge, along the seams: the patch, not every frame in it.
-  const far = s < COMMUNITY_PICK_PX
-  if (props.communities.length && (far || props.communityId)) {
-    for (const c of props.communities) {
-      const on = c.id === props.communityId
-      if (!on && !far) continue
-      const b = c.box
-      if (b.x1 + 1 < x0 || b.x0 > x1 || b.y1 + 1 < y0 || b.y0 > y1) continue
-      ctx.save()
-      ctx.beginPath()
-      for (const loop of c.loops) {
-        ctx.moveTo(sx(loop[0]!), sy(loop[1]!))
-        for (let i = 2; i < loop.length; i += 2) ctx.lineTo(sx(loop[i]!), sy(loop[i + 1]!))
-        ctx.closePath()
-      }
-      ctx.lineJoin = 'miter'
-      ctx.fillStyle = on ? 'rgba(111, 224, 240, 0.12)' : 'rgba(111, 224, 240, 0.07)'
-      ctx.fill('evenodd')
-      if (on) {
-        ctx.shadowColor = COMMUNITY_COLOR
-        ctx.shadowBlur = 12
-        ctx.strokeStyle = COMMUNITY_COLOR
-        ctx.lineWidth = clamp(s * 0.08, 2, 3.5)
-      } else {
-        ctx.strokeStyle = 'rgba(111, 224, 240, 0.5)'
-        ctx.lineWidth = 1.25
-      }
-      ctx.stroke()
-      ctx.restore()
-    }
-  }
+  // Communities: faint far out, the lit one glows (canvas/layers/communities.ts).
+  drawCommunities(ctx, sc, props.communities, props.communityId)
 
   drawFresh(ctx, sc, lit)
 
   drawFlight(ctx, now, sx, sy)
 
-  // The heart: always beating. Its owner, once there is one, in the locket on it.
-  const hx = sx(HEART.x), hy = sy(HEART.y), hw = HEART.w * s, hh = HEART.h * s
+  // The heart: always beating. Its owner, once there is one, in the locket on it (canvas/layers/heart.ts).
   const owner = props.frameAt(HEART_CELL0.x, HEART_CELL0.y)
-  const heartVisible = hx + hw > -100 && hy + hh > -100 && hx < width + 100 && hy < height + 100
+  const heartVisible = heartOnScreen(sc)
   if (heartVisible) {
     const pump = still() ? 0 : (boom ? 0.16 * Math.max(0, 1 - boomK * 2.2) : 0) + (heartHold ? 0.012 * hk * Math.sin(now / 38) : 0)
-    drawHeart(ctx, hx, hy, still() ? b : Math.max(b, boom ? 1.6 * (1 - boomK) : 0), stir, pump)
-    if (owner) drawLocket(ctx, sx(LOCKET.x), sy(LOCKET.y), LOCKET.size * s, owner, owner.id === props.selectedId)
+    drawHeart(ctx, sc, { beat: still() ? b : Math.max(b, boom ? 1.6 * (1 - boomK) : 0), stir, pump })
+    if (owner) drawLocket(ctx, sc, owner, owner.id === props.selectedId, (url) => photos.get(url))
   }
-  drawFall(ctx, now, sx, sy)
+  drawFall(ctx, sc, flight, now)
   // No labels round the heart (09.12.2026): its price is in Prices, its pace (bpm) in Live.
 
-  // A frame this visitor just bought: a gold rim for a few seconds (no label:
-  // owner, 09.12.2026). Their frames carry no lasting mark: "My" in the filter bar finds them.
-  // While a filter is on, its yellow rims are the only ones.
+  // A frame this visitor just bought: a gold rim and rings (canvas/layers/ceremony.ts).
   if (ceremony && now - ceremony.at > CEREMONY_MS) ceremony = null
-  for (const f of props.frames) {
-    if (spot || ceremony?.id !== f.id) continue
-    const q = boxOf(f)
-    if (q.x + q.size < x0 || q.x > x1 || q.y + q.size < y0 || q.y > y1) continue
-    const px = sx(q.x), py = sy(q.y), size = Math.max(q.size * s, 3)
-    const fcx = px + size / 2, fcy = py + size / 2
-    // The ceremony: three gold rings leave the frame itself, clearly not from the heart.
-    if (ceremony?.id === f.id && !still()) {
-      ctx.save()
-      for (let k = 0; k < 3; k++) {
-        const age = (now - ceremony.at - 400 - k * 1100) / 1000
-        if (age < 0 || age > 1.6) continue
-        const r = Math.max(size / 2, 4) + age * 170
-        ctx.beginPath()
-        ctx.arc(fcx, fcy, r, 0, Math.PI * 2)
-        ctx.strokeStyle = `rgba(255, 210, 122, ${0.85 * (1 - age / 1.6)})`
-        ctx.lineWidth = 3
-        ctx.stroke()
-      }
-      ctx.restore()
-    }
-    ctx.save()
-    ctx.shadowColor = 'rgba(255, 200, 100, 0.8)'
-    ctx.shadowBlur = 16
-    ctx.strokeStyle = MINE_COLOR
-    ctx.lineWidth = 3
-    roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 0)
-    ctx.stroke()
-    ctx.restore()
-  }
+  drawCeremony(ctx, sc, { frames: props.frames, ceremony, spot, still: still(), now })
 
   // The lit zone's outline, closed-ring labels (only on demand) and the ghost
   // of the frame being placed (canvas/layers/overlays.ts).
   if (zoneTip && now > zoneTip.until) zoneTip = null
   drawMarks(ctx, sc, { highlightZone: props.highlightZone, closed: props.closed, tip: zoneTip, cx: cam.cx, cy: cam.cy, ghost: props.ghost })
   // The explosion's drops, then its flash; a red edge grows while the heart is held.
-  if (drops.length) {
-    ctx.save()
-    for (let i = drops.length - 1; i >= 0; i--) {
-      const p = drops[i]!
-      const t = (now - p.at) / 1000
-      if (t < 0) continue
-      if (t * 1000 > p.life || still()) {
-        drops.splice(i, 1)
-        continue
-      }
-      // They slow down as they fly (drag), then fade.
-      const k = 1.6
-      const dist = (1 - Math.exp(-k * t)) / k
-      const fall = p.g ? 0.5 * p.g * t * t : 0
-      const px = sx((p.ox ?? HEART.cx) + p.vx * dist), py = sy((p.oy ?? HEART.cy) + p.vy * dist + fall)
-      ctx.globalAlpha = Math.max(0, 1 - (t * 1000) / p.life)
-      ctx.fillStyle = p.color
-      ctx.fillRect(Math.round(px), Math.round(py), p.size, p.size)
-    }
-    ctx.restore()
-  }
+  prune(drops, (p) => still() || dropSpent(p, now))
+  drawDrops(ctx, sc, drops, now)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  if (!still() && boom && boomK < 0.6) {
-    const k = boomK / 0.6
-    const flash = ctx.createRadialGradient(hcx, hcy, 0, hcx, hcy, Math.max(width, height))
-    flash.addColorStop(0, `rgba(255, 240, 240, ${0.9 * (1 - k)})`)
-    flash.addColorStop(0.25, `rgba(255, 80, 95, ${0.55 * (1 - k)})`)
-    flash.addColorStop(1, `rgba(120, 10, 25, ${0.35 * (1 - k)})`)
-    ctx.fillStyle = flash
-    ctx.fillRect(0, 0, width, height)
-  }
+  if (!still() && boom && boomK < 0.6) drawBoomFlash(ctx, sc, boomK / 0.6)
   if (joy) {
     const k = (now - joy.at) / JOY_MS
     if (k >= 1) joy = null
-    else if (k >= 0 && !still()) {
-      const jx = sx(joy.x), jy = sy(joy.y)
-      const glow = ctx.createRadialGradient(jx, jy, 0, jx, jy, Math.max(width, height) * 0.8)
-      const a = (1 - k) ** 2
-      glow.addColorStop(0, `rgba(255, 250, 230, ${0.85 * a})`)
-      glow.addColorStop(0.2, `rgba(255, 210, 122, ${0.45 * a})`)
-      glow.addColorStop(1, 'rgba(255, 170, 60, 0)')
-      ctx.fillStyle = glow
-      ctx.fillRect(0, 0, width, height)
-    }
+    else if (k >= 0 && !still()) drawJoy(ctx, sc, joy, k)
   }
-  if (!still() && heartHold && hk > 0.05) {
-    const edge = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.35, width / 2, height / 2, Math.max(width, height) * 0.75)
-    edge.addColorStop(0, 'rgba(160, 10, 30, 0)')
-    edge.addColorStop(1, `rgba(160, 10, 30, ${0.45 * hk})`)
-    ctx.fillStyle = edge
-    ctx.fillRect(0, 0, width, height)
-  }
+  if (!still() && heartHold && hk > 0.05) drawHoldEdge(ctx, sc, hk)
 
   // The game on top of everything, flashes included, so its words stay readable.
   drawSync(ctx, now, sx, sy)

@@ -4,6 +4,12 @@ import { boxOf, LOCKET, makeScene, onScreen } from '../app/canvas/layers/scene.t
 import { openArea, VESSEL_REACH, VESSELS } from '../app/canvas/layers/grid.ts'
 import { drawFrames, drawFresh, FRESH_MS, type FramesInput } from '../app/canvas/layers/frames.ts'
 import { drawHints, drawMarks, ringPointNear } from '../app/canvas/layers/overlays.ts'
+import { BEAT_SHOW, collectRings, drawRings, drawSplashes, PULSE_MS, PULSE_SPEED, pulseSpent, waveSpent, type Wave } from '../app/canvas/layers/waves.ts'
+import { bloodSpent, drawBlood, drawDrops, drawFall, drawHeart, drawLocket, dropSpent, heartOnScreen } from '../app/canvas/layers/heart.ts'
+import { COMMUNITY_PICK_PX, drawCommunities } from '../app/canvas/layers/communities.ts'
+import { drawCeremony } from '../app/canvas/layers/ceremony.ts'
+import { prune } from '../app/canvas/layers/scene.ts'
+import { BLOOD } from '../app/canvas/art.ts'
 import { createCamera, screenX, screenY, visibleCells, type Camera } from '../app/canvas/camera.ts'
 import { HEART, WALL_SIZE } from '../app/shared/wall.ts'
 import type { WallFrame } from '../app/composables/useWall.ts'
@@ -171,4 +177,161 @@ test('marks: the label asked for, and the ghost', () => {
   drawMarks(lit.ctx, sc, { highlightZone: 3, closed, tip: null, cx: 0, cy: 0, ghost: null })
   assert.deepEqual(lit.calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]), ['Veins', 'Open soon'])
   assert.equal(lit.count('strokeRect'), 2, 'the lit zone: its outer and inner edges')
+})
+
+// The heart and the drop are drawn once into small canvases: a stand-in document gives them recording ones.
+;(globalThis as { document?: unknown }).document = {
+  createElement: () => ({ width: 0, height: 0, getContext: () => recorder().ctx }),
+}
+const atHeart = (s = 10) => makeScene(cam({ cx: HEART.cx, cy: HEART.cy, s }), WHOLE, 0, false)
+const wave = (over: Partial<Wave> = {}): Wave => ({ at: 0, speed: 100, max: 500, a: 0.8, w: 10, rgb: '1, 2, 3', ...over })
+
+test('rings: the beat while it shows, waves from the heart or a frame, pulses', () => {
+  const sc = atHeart()
+  assert.equal(collectRings(sc, { dt: 0.5, waves: [], pulses: [], now: 0 }).length, 1)
+  assert.equal(collectRings(sc, { dt: BEAT_SHOW, waves: [], pulses: [], now: 0 }).length, 0, 'the beat is over')
+  const far = makeScene(cam({ cx: 10, cy: 10, s: 10 }), WHOLE, 0, false)
+  assert.equal(collectRings(far, { dt: 0.5, waves: [], pulses: [], now: 0 }).length, 0, 'no beat ring far from the heart')
+  const [fromHeart, fromFrame] = collectRings(sc, { dt: 9, now: 1000, pulses: [], waves: [wave({ x: 400, y: 410 }), wave()] })
+  assert.deepEqual([fromHeart!.x, fromHeart!.y, fromHeart!.r], [sc.hcx, sc.hcy, 100], 'waves run newest first')
+  assert.deepEqual([fromFrame!.x, fromFrame!.y], [sc.sx(400), sc.sy(410)])
+  assert.equal(collectRings(sc, { dt: 9, now: 1000, pulses: [], waves: [wave({ at: 2000 }), wave({ speed: 1000 })] }).length, 0, 'not started, run out')
+  const pulse = { x: HEART.cx, y: HEART.cy, at: 0 }
+  const [r] = collectRings(sc, { dt: 9, now: 500, waves: [], pulses: [pulse] })
+  assert.equal(r!.r, 5 + 0.5 * PULSE_SPEED)
+  assert.equal(r!.w, 4)
+})
+
+test('spent waves and pulses go; ones not started stay', () => {
+  assert.equal(waveSpent(wave(), 5000), false)
+  assert.equal(waveSpent(wave(), 5001), true)
+  const sc = atHeart()
+  const pulse = { x: HEART.cx, y: HEART.cy, at: 1000 }
+  assert.equal(pulseSpent(sc, pulse, 0), false)
+  assert.equal(pulseSpent(sc, pulse, 1000 + PULSE_MS - 100), false)
+  assert.equal(pulseSpent(sc, pulse, 1000 + PULSE_MS), true)
+  // With the wall's edge in reach (1000 px off) a pulse runs on until it breaks on it.
+  const wall = makeScene(cam({ cx: 100, cy: 501, s: 10 }), WHOLE, 0, false)
+  const late = 2500 // r = 805 px
+  assert.equal(pulseSpent(wall, { x: 100, y: 501, at: 0 }, late), false)
+  assert.equal(pulseSpent(wall, { x: 501, y: 501, at: 0 }, late), true, 'no edge in reach')
+  const list = [1, 2, 3, 4, 5]
+  prune(list, (n) => n % 2 === 0)
+  assert.deepEqual(list, [1, 3, 5])
+})
+
+test('rings are drawn clipped to the open part; they splash on its edge', () => {
+  const sc = makeScene(cam({ cx: HEART.cx, cy: HEART.cy, s: 10 }), { min: 451, max: 550 }, 0, false)
+  const none = recorder()
+  drawRings(none.ctx, sc, [])
+  drawSplashes(none.ctx, sc, [])
+  assert.equal(none.calls.length, 0)
+  const inside = { x: sc.hcx, y: sc.hcy, r: 50, a: 0.5, rgb: '1, 2, 3', w: 2 }
+  const r = recorder()
+  drawRings(r.ctx, sc, [inside, inside])
+  assert.deepEqual([r.count('clip'), r.count('arc'), r.count('stroke')], [1, 2, 2])
+  const calm = recorder()
+  drawSplashes(calm.ctx, sc, [inside])
+  assert.equal(calm.count('stroke'), 0, 'a ring that has not reached the edge')
+  const toEdge = sc.hcx - sc.ox
+  const hit = recorder()
+  drawSplashes(hit.ctx, sc, [{ ...inside, r: toEdge + 20 }])
+  assert.ok(hit.count('stroke') >= 2, 'the edge flares where the ring meets it')
+  assert.equal(hit.count('fill'), hit.count('stroke') * 4, 'four bits of spray at each')
+})
+
+test('the heart: on screen, glow by the effects switch, locket', () => {
+  assert.equal(heartOnScreen(atHeart()), true)
+  assert.equal(heartOnScreen(makeScene(cam({ cx: 10, cy: 10, s: 10 }), WHOLE, 0, false)), false)
+  const lit = recorder()
+  drawHeart(lit.ctx, atHeart(), { beat: 1, stir: 0, pump: 0 })
+  assert.ok(lit.sets.some((x) => x.name === 'shadowColor'))
+  assert.equal(lit.count('drawImage'), 3, 'glow, drawing, the beat lighting it')
+  const calm = recorder()
+  drawHeart(calm.ctx, makeScene(cam({ cx: HEART.cx, cy: HEART.cy, s: 10 }), WHOLE, 0, true), { beat: 0, stir: 0, pump: 0 })
+  assert.ok(!calm.sets.some((x) => x.name === 'shadowColor'), 'effects off: no glow')
+  assert.ok(calm.sets.some((x) => x.name === 'globalAlpha' && x.value === 0.14))
+  assert.equal(calm.count('drawImage'), 2)
+  const owner = frame({ x: HEART.x, y: HEART.y, size: HEART.size, photoUrl: 'p.jpg' })
+  const withPhoto = recorder()
+  drawLocket(withPhoto.ctx, atHeart(), owner, true, () => ({}) as CanvasImageSource)
+  assert.equal(withPhoto.count('drawImage'), 1)
+  assert.equal(withPhoto.count('strokeRect'), 1, 'selected')
+  const initials = recorder()
+  drawLocket(initials.ctx, atHeart(40), { ...owner, photoUrl: null }, false, () => null)
+  assert.deepEqual(initials.calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]), ['A'])
+  assert.equal(initials.count('strokeRect'), 0)
+})
+
+test('the drop falls only in its phase of a purchase flight', () => {
+  const f = { fall: true, t0: 0, aEnd: 1000, fallEnd: 2000, beatEnd: 3000 }
+  const count = (fl: typeof f | null, now: number) => {
+    const r = recorder()
+    drawFall(r.ctx, atHeart(), fl, now)
+    return [r.count('drawImage'), r.count('fillRect')]
+  }
+  assert.deepEqual(count(null, 1500), [0, 0])
+  assert.deepEqual(count({ ...f, fall: false }, 1500), [0, 0])
+  assert.deepEqual(count(f, 999), [0, 0])
+  assert.deepEqual(count(f, 1500), [1, 0], 'the drop')
+  assert.deepEqual(count(f, 2100), [1, 5], 'the impulse and the splash')
+  assert.deepEqual(count(f, 2900), [1, 0], 'the splash has fallen back')
+  assert.deepEqual(count(f, 3000), [0, 0])
+})
+
+test('blood runs down the vessels until it is spent', () => {
+  const sc = atHeart(4)
+  const bl = { at: 0, speed: 20, power: 1 }
+  assert.equal(bloodSpent(sc, { ...bl, at: 5000 }, 0), false, 'not sent yet')
+  assert.equal(bloodSpent(sc, bl, 1000), false)
+  assert.equal(bloodSpent(sc, bl, 1e6), true)
+  const early = recorder()
+  drawBlood(early.ctx, sc, [{ ...bl, at: 5000 }], 0)
+  assert.equal(early.count('stroke'), 0)
+  const r = recorder()
+  drawBlood(r.ctx, sc, [bl], 1500)
+  assert.ok(r.count('stroke') > 0)
+  assert.equal(r.count('stroke') % BLOOD.length, 0, 'every vessel in steps, tail to head')
+})
+
+test('drops fly until they fade; not thrown yet, not drawn', () => {
+  const d = { at: 1000, vx: 1, vy: 0, life: 500, size: 3, color: '#f00' }
+  assert.equal(dropSpent(d, 1500), false)
+  assert.equal(dropSpent(d, 1501), true)
+  const r = recorder()
+  drawDrops(r.ctx, atHeart(), [d, { ...d, at: 9000 }], 1200)
+  assert.equal(r.count('fillRect'), 1)
+  const none = recorder()
+  drawDrops(none.ctx, atHeart(), [], 0)
+  assert.equal(none.calls.length, 0)
+})
+
+test('communities: all far out, only the lit one up close', () => {
+  const shape = (id: number) => ({ id, loops: [[500, 470, 502, 470, 502, 472, 500, 472]], box: { x0: 500, y0: 470, x1: 501, y1: 471 } })
+  const list = [shape(1), shape(2)]
+  const run = (s: number, lit: number | null) => {
+    const r = recorder()
+    drawCommunities(r.ctx, makeScene(cam({ cx: 500, cy: 470, s }), WHOLE, 0, false), list, lit)
+    return r.count('stroke')
+  }
+  assert.equal(run(COMMUNITY_PICK_PX - 1, null), 2)
+  assert.equal(run(COMMUNITY_PICK_PX, null), 0)
+  assert.equal(run(COMMUNITY_PICK_PX, 2), 1)
+  const off = recorder()
+  drawCommunities(off.ctx, makeScene(cam({ cx: 100, cy: 100, s: 2 }), WHOLE, 0, false), list, null)
+  assert.equal(off.count('stroke'), 0, 'off screen')
+})
+
+test('ceremony: a gold rim and rings round the frame just bought', () => {
+  const f = frame()
+  const sc = makeScene(cam({ cx: 500, cy: 470, s: 10 }), WHOLE, 0, false)
+  const run = (over: Partial<Parameters<typeof drawCeremony>[2]>) => {
+    const r = recorder()
+    drawCeremony(r.ctx, sc, { frames: [frame(), f], ceremony: { id: f.id, at: 0 }, spot: null, still: false, now: 1000, ...over })
+    return [r.count('arc'), r.count('stroke')]
+  }
+  assert.deepEqual(run({}), [1, 2], 'the first ring, then the rim')
+  assert.deepEqual(run({ still: true }), [0, 1], 'nothing moves: the rim stays')
+  assert.deepEqual(run({ spot: { ids: new Set() } }), [0, 0], 'a filter\'s rims are the only ones')
+  assert.deepEqual(run({ ceremony: null }), [0, 0])
 })

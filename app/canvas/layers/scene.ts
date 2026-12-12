@@ -90,3 +90,8 @@ export const boxOf = (f: { x: number; y: number; size: number }) => (isHeart(f.x
 /** Whether a box of cells (top left x, y and side) is at least partly on screen. */
 export const onScreen = (sc: Scene, q: { x: number; y: number; size: number }) =>
   !(q.x + q.size < sc.x0 || q.x > sc.x1 || q.y + q.size < sc.y0 || q.y > sc.y1)
+
+/** Drop the spent items of a list of effects (waves, blood, drops), in place. */
+export function prune<T>(list: T[], spent: (item: T) => boolean) {
+  for (let i = list.length - 1; i >= 0; i--) if (spent(list[i]!)) list.splice(i, 1)
+}
