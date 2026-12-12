@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { cellsOf, HEART, HEART_ART, HEART_COLORS, isHeart, isHeartArea, isHeartGlow, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
-import { tierOf } from '~/shared/tiers'
-import { makeVessels } from '~/shared/vessels'
 import { pointAt, routeTo, routeUpTo, smoothZoom, type Route } from '~/shared/flight'
 import { beatStep, purchasesLastHour } from '~/shared/heartbeat'
 import { readMine } from '~/shared/mine'
@@ -10,11 +8,15 @@ import type { WallFrame } from '~/composables/useWall'
 import type { CommunityShape } from '~/composables/useCommunities'
 import { blast, ceremonyBeat, chime, fanfareNotes, plip, stethoscope } from '~/canvas/sound'
 import { beatShape, clamp, cruise, smooth, wayAt, wayScale } from '~/canvas/motion'
-import { BLOOD, DROP_PX, drawCongrats, drawGiftBox, drawSleepingHeart, dropImage, GIFT_BOX, GIFT_RIBBON, PIXEL_FONT, roundRectPath } from '~/canvas/art'
+import { BLOOD, COLORS, DROP_PX, drawCongrats, drawGiftBox, drawSleepingHeart, dropImage, GIFT_RIBBON, PIXEL_FONT, roundRectPath } from '~/canvas/art'
 import type { View } from '~/canvas/bench'
 import { createGestures, keyGesture, wheelGesture } from '~/canvas/input'
 import { createPhotos } from '~/canvas/photos'
-import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, toCell, viewOf, visibleCells, zoomAt as zoomCam } from '~/canvas/camera'
+import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, toCell, viewOf, zoomAt as zoomCam } from '~/canvas/camera'
+import { boxOf, clipOpen, LOCKET, makeScene, type Ring } from '~/canvas/layers/scene'
+import { drawClosed, drawEdge, drawFence, drawGround, drawVessels, openArea, VESSEL_REACH, VESSELS, vesselOnScreen, vesselPx } from '~/canvas/layers/grid'
+import { drawFrames, drawFresh, FRESH_MS } from '~/canvas/layers/frames'
+import { drawHints, drawMarks } from '~/canvas/layers/overlays'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
 export interface WallView { cx: number; cy: number; w: number; h: number }
@@ -115,15 +117,6 @@ const prefersStill = import.meta.client && !!window.matchMedia?.('(prefers-reduc
 const still = () => prefersStill || !props.effects
 /** No glow, no pulses, no lit new frames: the effects switch is off. */
 const calm = () => !props.effects
-
-// The living wall: a dark body, blood in the seams between the photos, vessels
-// running out from the heart and a pulse on every new frame.
-const COLORS = {
-  outside: '#07050A',
-  wall: '#140B0F',
-  heart: '#E0344B',
-  fresh: '#FFE2DC',
-}
 
 /**
  * The heart beats at a pace set by purchases in the last hour (see
@@ -355,7 +348,6 @@ let sleepTimer: ReturnType<typeof setTimeout> | null = null
 
 /** The gold heartbeat of a frame this visitor just bought. */
 const MINE_COLOR = '#FFD27A'
-const SUGGEST_COLOR = '#8BDB96'
 /** Communities: their outlines and the glow of the one lit. Same as --community in main.css. */
 const COMMUNITY_COLOR = '#6FE0F0'
 /** Below this cell size photos are not drawn: a tap picks a community, not a frame. */
@@ -374,60 +366,10 @@ const PULSE_SPEED = 320 // screen px per second
 const PULSE_GAP_MS = 900
 const pulses: { x: number; y: number; at: number }[] = []
 const beatQueue: number[] = []
-/** How long a new frame stays lit, in ms. */
-const FRESH_MS = 9000
 const fresh = new Map<number, number>()
-
-const VESSELS_RAW = makeVessels().map((v) => {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-  for (let i = 0; i < v.points.length; i += 2) {
-    x0 = Math.min(x0, v.points[i]!); x1 = Math.max(x1, v.points[i]!)
-    y0 = Math.min(y0, v.points[i + 1]!); y1 = Math.max(y1, v.points[i + 1]!)
-  }
-  return { ...v, box: { x0, y0, x1, y1 } }
-})
-/**
- * Each vessel with its length and `from`: how far blood has run (in cells)
- * when it reaches the vessel's start. Main vessels start at the heart (0);
- * a branch starts where it leaves its parent.
- */
-const VESSELS = (() => {
-  const list = VESSELS_RAW.map((v) => {
-    let len = 0
-    for (let i = 2; i < v.points.length; i += 2) len += Math.abs(v.points[i]! - v.points[i - 2]!) + Math.abs(v.points[i + 1]! - v.points[i - 1]!)
-    return { ...v, len, from: -1 }
-  })
-  const along = (v: (typeof list)[number], x: number, y: number): number => {
-    let acc = 0
-    for (let i = 2; i < v.points.length; i += 2) {
-      const ax = v.points[i - 2]!, ay = v.points[i - 1]!, bx = v.points[i]!, by = v.points[i + 1]!
-      if (Math.min(ax, bx) <= x && x <= Math.max(ax, bx) && Math.min(ay, by) <= y && y <= Math.max(ay, by)) return acc + Math.abs(x - ax) + Math.abs(y - ay)
-      acc += Math.abs(bx - ax) + Math.abs(by - ay)
-    }
-    return -1
-  }
-  const byWidth = [...list].sort((a, b) => b.width - a.width)
-  for (const v of byWidth) {
-    if (v.width >= 0.999) { v.from = 0; continue }
-    let best = -1
-    for (const p of byWidth) {
-      if (p === v || p.width <= v.width || p.from < 0) continue
-      const a = along(p, v.points[0]!, v.points[1]!)
-      if (a >= 0) { best = p.from + a; break }
-    }
-    v.from = best >= 0 ? best : 0
-  }
-  return list
-})()
-/** The farthest blood can run, in cells. */
-const VESSEL_REACH = Math.max(0, ...VESSELS.map((v) => v.from + v.len))
 
 /** A cell of the heart: once someone owns it, frameAt finds them there. */
 const HEART_CELL0 = cellsOf(HEART)[0]!
-/** Once someone owns the heart, their photo hangs on it in a gold locket, over the ventricles. */
-const LOCKET = { x: HEART.x + 7, y: HEART.y + 17, size: 10 }
-/** Where a frame shows: the heart's owner in the locket, everyone else in their cell. */
-const boxOf = (f: { x: number; y: number; size: number }) => (isHeart(f.x, f.y, f.size) ? LOCKET : f)
 /** The view's center for a frame: the heart's own center for the heart. */
 const centerOf = (f: { x: number; y: number; size: number }) =>
   isHeart(f.x, f.y, f.size) ? { x: HEART.cx, y: HEART.cy } : { x: f.x + f.size / 2, y: f.y + f.size / 2 }
@@ -654,118 +596,10 @@ function drawSplashes(ctx: CanvasRenderingContext2D, rings: { x: number; y: numb
   ctx.restore()
 }
 
-let hatch: CanvasPattern | null = null
-function hatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
-  if (hatch) return hatch
-  const tile = document.createElement('canvas')
-  tile.width = 10
-  tile.height = 10
-  const t = tile.getContext('2d')
-  if (!t) return null
-  t.strokeStyle = 'rgba(255, 255, 255, 0.035)'
-  t.lineWidth = 1.5
-  t.beginPath()
-  t.moveTo(-2, 12); t.lineTo(12, -2)
-  t.moveTo(-2, 2); t.lineTo(2, -2)
-  t.moveTo(8, 12); t.lineTo(12, 8)
-  t.stroke()
-  hatch = ctx.createPattern(tile, 'repeat')
-  return hatch
-}
-
-/** The part of the wall on sale now: the largest zone whose rings are all open. */
-function openArea() {
-  const closedIds = new Set(props.closed.map((c) => c.id))
-  let open = { min: 0, max: WALL_SIZE - 1 }
-  for (const z of ZONES) {
-    if (closedIds.has(z.id)) break
-    open = { min: z.min, max: z.max }
-  }
-  return open
-}
-
-/**
- * A label on a ring that is not on sale yet, saying when it opens. Shown only
- * on demand: under the pointer, after a tap, or for the zone lit from the
- * stats panel.
- */
-function drawZoneLabel(ctx: CanvasRenderingContext2D, info: ClosedZone, X: number, Y: number) {
-  const big = 14
-  ctx.save()
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.font = `600 ${big}px 'Space Grotesk', Inter, sans-serif`
-  const titleW = ctx.measureText(info.title).width
-  ctx.font = `400 ${big - 2}px Inter, sans-serif`
-  const w = Math.min(Math.max(titleW, ctx.measureText(info.detail).width) + 32, cam.width - 16)
-  const h = info.detail ? big * 2 + 26 : big + 22
-  X = clamp(X, w / 2 + 8, cam.width - w / 2 - 8)
-  Y = clamp(Y, h / 2 + 8, cam.height - h / 2 - 8)
-  ctx.fillStyle = 'rgba(22, 14, 18, 0.94)'
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)'
-  ctx.lineWidth = 1
-  roundRectPath(ctx, X - w / 2, Y - h / 2, w, h, 10)
-  ctx.fill()
-  ctx.stroke()
-  ctx.fillStyle = '#F3E6E8'
-  ctx.font = `600 ${big}px 'Space Grotesk', Inter, sans-serif`
-  ctx.fillText(info.title, X, info.detail ? Y - big / 2 - 2 : Y)
-  if (info.detail) {
-    ctx.fillStyle = '#A89AA0'
-    ctx.font = `400 ${big - 2}px Inter, sans-serif`
-    ctx.fillText(info.detail, X, Y + big / 2 + 3)
-  }
-  ctx.restore()
-}
-
-/** The point of a ring nearest the middle of the screen, in cells. */
-function ringPointNearView(i: number) {
-  const z = ZONES[i]!, inner = ZONES[i - 1]!
-  const band = inner.min - z.min
-  const lo = z.min, hi = z.max + 1, ilo = inner.min, ihi = inner.max + 1
-  let px = clamp(cam.cx, lo + band / 2, hi - band / 2)
-  let py = clamp(cam.cy, lo + band / 2, hi - band / 2)
-  if (px > ilo && px < ihi && py > ilo && py < ihi) {
-    const d = [px - ilo, ihi - px, py - ilo, ihi - py]
-    const k = d.indexOf(Math.min(...d))
-    if (k === 0) px = ilo - band / 2
-    else if (k === 1) px = ihi + band / 2
-    else if (k === 2) py = ilo - band / 2
-    else py = ihi + band / 2
-  }
-  return { px, py }
-}
-
 // What the pointer is over, for labels shown on hover (desktop) or tap (phones).
 let pointerAt: { x: number; y: number } | null = null
 let heartHover = false
 let zoneTip: { id: number; x: number; y: number; until: number } | null = null
-
-function gridPath(ctx: CanvasRenderingContext2D, sx: (x: number) => number, sy: (y: number) => number,
-  x0: number, x1: number, y0: number, y1: number) {
-  ctx.beginPath()
-  for (let x = x0; x <= x1; x++) {
-    const px = sx(x)
-    ctx.moveTo(px, sy(y0)); ctx.lineTo(px, sy(y1))
-  }
-  for (let y = y0; y <= y1; y++) {
-    const py = sy(y)
-    ctx.moveTo(sx(x0), py); ctx.lineTo(sx(x1), py)
-  }
-}
-
-function vesselsPath(ctx: CanvasRenderingContext2D, sx: (x: number) => number, sy: (y: number) => number,
-  lineWidth: number, view: { x0: number; x1: number; y0: number; y1: number }) {
-  ctx.beginPath()
-  for (const v of VESSELS) {
-    if (Math.abs(v.width - lineWidth) > 1e-9) continue
-    const b = v.box
-    if (b.x1 < view.x0 || b.x0 > view.x1 || b.y1 < view.y0 || b.y0 > view.y1) continue
-    ctx.moveTo(sx(v.points[0]!), sy(v.points[1]!))
-    for (let i = 2; i < v.points.length; i += 2) ctx.lineTo(sx(v.points[i]!), sy(v.points[i + 1]!))
-  }
-}
-const VESSEL_WIDTHS = [...new Set(VESSELS.map((v) => v.width))]
 
 function draw() {
   const c = canvas.value
@@ -776,7 +610,7 @@ function draw() {
 
   const now = performance.now()
   stepFlight(now)
-  const { cx, cy, s, width, height } = cam
+  const { s, width, height } = cam
   let bought = false
   while (beatQueue.length && beatQueue[0]! <= now) {
     lastBeat = beatQueue.shift()!
@@ -806,88 +640,19 @@ function draw() {
   const dt = (now - lastBeat) / 1000
   // The heart still beats once for a flight with the effects off.
   const b = still() && !flight ? 0 : beatShape(dt)
-  // screenX / screenY from camera.ts, inlined: they run for every cell on screen.
-  const sx = (x: number) => (x - cx) * s + width / 2
-  const sy = (y: number) => (y - cy) * s + height / 2
-  const W = WALL_SIZE * s
+  const sc = makeScene(cam, openArea(new Set(props.closed.map((c) => c.id))), b, calm())
+  const { sx, sy, x0, x1, y0, y1, ox, oy, ow, hcx, hcy } = sc
+  const hasClosed = props.closed.length > 0
 
   ctx.fillStyle = COLORS.outside
   ctx.fillRect(0, 0, width, height)
   if (shakeAmp > 0.05) ctx.translate((Math.random() * 2 - 1) * shakeAmp, (Math.random() * 2 - 1) * shakeAmp)
-  ctx.fillStyle = COLORS.wall
-  ctx.fillRect(sx(0), sy(0), W, W)
-
-  const { x0, x1, y0, y1 } = visibleCells(cam)
-
-  const open = openArea()
-  const ox = sx(open.min), oy = sy(open.min), ow = (open.max - open.min + 1) * s
-  const hcx = sx(HEART.cx), hcy = sy(HEART.cy)
-  // How far the warmth of the heart reaches, in screen px.
-  const reach = Math.max(ow * 0.75, 220)
-  const clipOpen = () => { ctx.beginPath(); ctx.rect(ox, oy, ow, ow); ctx.clip() }
-  const clipClosed = () => {
-    ctx.beginPath(); ctx.rect(sx(0), sy(0), W, W); ctx.rect(ox, oy, ow, ow); ctx.clip('evenodd')
-  }
-  const hasClosed = props.closed.length > 0
-
-  // Warmth around the heart, over the part of the wall that is open.
-  if (!calm()) {
-    ctx.save()
-    clipOpen()
-    const warm = ctx.createRadialGradient(hcx, hcy, 0, hcx, hcy, reach)
-    warm.addColorStop(0, `rgba(200, 30, 60, ${0.32 + 0.1 * b})`)
-    warm.addColorStop(0.45, 'rgba(150, 24, 48, 0.13)')
-    warm.addColorStop(1, 'rgba(120, 20, 40, 0.04)')
-    ctx.fillStyle = warm
-    ctx.fillRect(ox, oy, ow, ow)
-    ctx.restore()
-  }
-
-  // Zones, when asked for: a light tint and a dashed border in the tier colour.
-  if (props.showZones) {
-    ctx.save()
-    for (const z of [...ZONES].reverse()) {
-      if (z.id === 4) continue
-      const zx = sx(z.min), zy = sy(z.min), zw = (z.max - z.min + 1) * s
-      ctx.globalAlpha = 0.07
-      ctx.fillStyle = tierOf(z.id).accent
-      ctx.fillRect(zx, zy, zw, zw)
-      ctx.globalAlpha = 0.7
-      ctx.setLineDash([6, 6])
-      ctx.lineWidth = 1.5
-      ctx.strokeStyle = tierOf(z.id).accent
-      ctx.strokeRect(zx, zy, zw, zw)
-    }
-    ctx.restore()
-  }
-
-  // Seams between the cells: faint everywhere, carrying blood where the wall is open.
-  const seam = s >= 6 ? clamp(s * 0.04, 1, 3) : 0
-  if (seam) {
-    ctx.save()
-    ctx.lineWidth = seam
-    gridPath(ctx, sx, sy, x0, x1, y0, y1)
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)'
-    ctx.stroke()
-    ctx.restore()
-  }
-  if (seam && !calm()) {
-    ctx.save()
-    ctx.lineWidth = seam
-    clipOpen()
-    const blood = ctx.createRadialGradient(hcx, hcy, 0, hcx, hcy, reach * 1.1)
-    blood.addColorStop(0, `rgba(255, 70, 95, ${0.45 + 0.2 * b})`)
-    blood.addColorStop(0.5, 'rgba(220, 50, 75, 0.24)')
-    blood.addColorStop(1, 'rgba(170, 35, 60, 0.1)')
-    ctx.strokeStyle = blood
-    gridPath(ctx, sx, sy, x0, x1, y0, y1)
-    ctx.stroke()
-    ctx.restore()
-  }
+  // The wall, the warmth round the heart, zones and seams (canvas/layers/grid.ts).
+  drawGround(ctx, sc, props.showZones)
 
   // Rings: red from the heart on every beat; light pink from every new frame
   // bought by someone else.
-  const rings: { x: number; y: number; r: number; a: number; rgb: string; w: number }[] = []
+  const rings: Ring[] = []
   if (!still()) {
     const near = hcx > -500 && hcy > -500 && hcx < width + 500 && hcy < height + 500
     if (near && dt >= 0 && dt < BEAT_SHOW) {
@@ -924,7 +689,7 @@ function draw() {
     if (rings.length) {
       // Waves stay inside the open part of the wall: the closed rings stop them.
       ctx.save()
-      clipOpen()
+      clipOpen(ctx, sc)
       for (const ring of rings) {
         ctx.beginPath()
         ctx.arc(ring.x, ring.y, Math.max(0, ring.r), 0, Math.PI * 2)
@@ -936,56 +701,18 @@ function draw() {
     }
   }
 
-  // Rings not on sale yet: cold and dim, behind a fence.
-  if (hasClosed) {
-    ctx.save()
-    clipClosed()
-    ctx.fillStyle = 'rgba(8, 9, 14, 0.6)'
-    ctx.fillRect(sx(0), sy(0), W, W)
-    const pattern = hatchPattern(ctx)
-    if (pattern) {
-      ctx.fillStyle = pattern
-      ctx.fillRect(sx(0), sy(0), W, W)
-    }
-    ctx.restore()
-  }
-
-  // Vessels: red and alive in the open part, grey and dashed where the blood
-  // has not reached yet.
-  const vw = clamp(s * 0.07, 1.2, 4)
-  const viewCells = { x0, x1, y0, y1 }
-  ctx.save()
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  if (hasClosed) {
-    ctx.save()
-    clipClosed()
-    ctx.strokeStyle = 'rgba(150, 140, 160, 0.28)'
-    for (const w of VESSEL_WIDTHS) {
-      ctx.lineWidth = vw * w
-      ctx.setLineDash([vw * 2, vw * 3])
-      vesselsPath(ctx, sx, sy, w, viewCells)
-      ctx.stroke()
-    }
-    ctx.restore()
-  }
-  clipOpen()
-  const vessel = ctx.createRadialGradient(hcx, hcy, 0, hcx, hcy, reach * 1.2)
-  vessel.addColorStop(0, `rgba(255, ${60 + Math.round(50 * b)}, 88, 0.95)`)
-  vessel.addColorStop(0.6, 'rgba(230, 50, 75, 0.6)')
-  vessel.addColorStop(1, 'rgba(190, 40, 65, 0.35)')
-  ctx.strokeStyle = calm() ? 'rgba(200, 45, 70, 0.55)' : vessel
-  for (const w of VESSEL_WIDTHS) {
-    ctx.lineWidth = vw * w
-    vesselsPath(ctx, sx, sy, w, viewCells)
-    ctx.stroke()
-  }
+  if (hasClosed) drawClosed(ctx, sc)
+  drawVessels(ctx, sc, hasClosed)
   // Blood from the heart: a drop runs down every vessel and on to the end of its
   // path, even after the pointer has left the heart. It is blood, not light:
   // a gradient from dark burgundy at the tail to bright scarlet at the head
   // (owner, 09.12.2026: no white), drawn in steps along the dash.
   if (bloods.length && !still()) {
+    const vw = vesselPx(s)
     const farCorner = Math.max(Math.hypot(hcx, hcy), Math.hypot(width - hcx, hcy), Math.hypot(hcx, height - hcy), Math.hypot(width - hcx, height - hcy))
+    ctx.save()
+    clipOpen(ctx, sc)
+    ctx.lineJoin = 'round'
     ctx.lineCap = 'butt'
     // Tail to head: [share of the drop's length behind the head, colour, alpha].
     for (let i = bloods.length - 1; i >= 0; i--) {
@@ -1001,8 +728,7 @@ function draw() {
       for (const v of VESSELS) {
         const local = d - v.from
         if (local <= 0 || local - len / s > v.len) continue
-        const b0 = v.box
-        if (b0.x1 < viewCells.x0 || b0.x0 > viewCells.x1 || b0.y1 < viewCells.y0 || b0.y0 > viewCells.y1) continue
+        if (!vesselOnScreen(sc, v.box)) continue
         const fade = clamp((v.len - local) / 6 + 0.25, 0, 1) * clamp(local / 2, 0, 1)
         const at = local * s
         ctx.beginPath()
@@ -1020,159 +746,30 @@ function draw() {
         }
       }
     }
-    ctx.setLineDash([])
-    ctx.lineCap = 'round'
-  }
-  ctx.restore()
-
-  if (hasClosed) {
-    ctx.save()
-    ctx.setLineDash([8, 6])
-    ctx.strokeStyle = 'rgba(255, 90, 110, 0.55)'
-    ctx.lineWidth = 1.5
-    ctx.strokeRect(ox, oy, ow, ow)
     ctx.restore()
   }
+
+  if (hasClosed) drawFence(ctx, sc)
   drawSplashes(ctx, rings, ox, oy, ow)
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'
-  ctx.lineWidth = 1
-  ctx.strokeRect(sx(0), sy(0), W, W)
+  drawEdge(ctx, sc, props.highlightZone)
 
-  // The zone lit from the stats panel: its ring glows in its colour.
-  if (props.highlightZone) {
-    const i = ZONES.findIndex((z) => z.id === props.highlightZone)
-    if (i >= 0) {
-      const z = ZONES[i]!, inner = ZONES[i - 1]
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(sx(z.min), sy(z.min), (z.max - z.min + 1) * s, (z.max - z.min + 1) * s)
-      if (inner) ctx.rect(sx(inner.min), sy(inner.min), (inner.max - inner.min + 1) * s, (inner.max - inner.min + 1) * s)
-      ctx.globalAlpha = 0.2
-      ctx.fillStyle = tierOf(z.id).accent
-      ctx.fill('evenodd')
-      ctx.restore()
-    }
-  }
-
-  // Frames, inset so the seams show around every photo. The pulse lights
-  // their rims as it passes; the photos themselves are never tinted.
-  const inset = seam / 2
-  const ownIds = props.mine.length ? new Set(props.mine) : null
-  const lit: { f: WallFrame; k: number }[] = []
+  // Frames (canvas/layers/frames.ts); the new ones among them get lit further up.
   const spot = props.spotlight
-  for (const f of props.frames) {
-    if (f.x + f.size < x0 || f.x > x1 || f.y + f.size < y0 || f.y > y1) continue
-    // The heart's owner shows in the locket, drawn with the heart.
-    if (isHeart(f.x, f.y, f.size)) continue
-    ctx.globalAlpha = spot && !spot.ids.has(f.id) ? 0.15 : 1
-    const px = sx(f.x), py = sy(f.y), size = f.size * s
-    const fx = px + inset, fy = py + inset, fs = size - inset * 2
-    // Frames are square cells, like the wall's pixels: no rounded or stepped corners.
-    const rr = 0
-    // The frame a flight is heading to may wait for its finale.
-    const fin = (flight || arrival) ? finaleState(f.id, now) : null
-    if (fin?.hide) continue
-    const wrapped = f.gift === 'wrapped' || !!fin?.box
-    if (fin?.kind === 'birth') ctx.globalAlpha = fin.k!
-    ctx.fillStyle = wrapped ? GIFT_BOX : f.color
-    if (size >= 6) {
-      roundRectPath(ctx, fx, fy, fs, fs, rr)
-      ctx.fill()
-    } else {
-      ctx.fillRect(px, py, Math.max(size, 0.8), Math.max(size, 0.8))
-    }
-    const img = !wrapped && f.photoUrl && size >= 8 ? photos.get(f.photoUrl) : null
-    if (wrapped) {
-      if (size >= 6) drawGiftBox(ctx, fx, fy, fs, rr)
-    } else if (img) {
-      ctx.save()
-      roundRectPath(ctx, fx, fy, fs, fs, rr)
-      ctx.clip()
-      ctx.drawImage(img, fx, fy, fs, fs)
-      ctx.restore()
-    } else if (size >= 28) {
-      ctx.fillStyle = f.ink
-      ctx.font = `600 ${Math.round(Math.min(size * 0.36, 30))}px 'Space Grotesk', Inter, sans-serif`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(f.initials, px + size / 2, py + size / 2 + 1)
-    }
-    // Your frames do not react to other people's pulses.
-    if (rings.length && size >= 6 && !ownIds?.has(f.id)) {
-      let a = 0
-      for (const ring of rings) {
-        const d = Math.hypot(px + size / 2 - ring.x, py + size / 2 - ring.y)
-        a = Math.max(a, Math.min(ring.a * 2.2, 0.9) * Math.max(0, 1 - Math.abs(d - ring.r) / 22))
-      }
-      if (a > 0.03) {
-        ctx.strokeStyle = `rgba(255, 150, 160, ${Math.min(1, a)})`
-        ctx.lineWidth = 2
-        roundRectPath(ctx, fx, fy, fs, fs, rr)
-        ctx.stroke()
-      }
-    }
-    // The selected frame: a rim in its zone colour, like its card.
-    if (f.id === props.selectedId) {
-      ctx.save()
-      ctx.globalAlpha = 1
-      ctx.strokeStyle = frameAccent(f)
-      ctx.shadowColor = ctx.strokeStyle
-      ctx.shadowBlur = 10
-      ctx.lineWidth = 2.5
-      ctx.strokeRect(px - 2, py - 2, size + 4, size + 4)
-      ctx.restore()
-    }
-    const at = fresh.get(f.id)
-    if (at !== undefined && now >= at && !calm()) lit.push({ f, k: 1 - (now - at) / FRESH_MS })
-  }
+  const lit = drawFrames(ctx, sc, {
+    frames: props.frames,
+    mine: props.mine.length ? new Set(props.mine) : null,
+    spot,
+    selectedId: props.selectedId,
+    rings,
+    finale: flight || arrival ? (id) => finaleState(id, now) : null,
+    photo: (url) => photos.get(url),
+    fresh,
+    now,
+  })
   for (const [id, at] of fresh) if (now - at > FRESH_MS) fresh.delete(id)
-  ctx.globalAlpha = 1
 
-  // Suggested free cells: a dashed green square each, with a soft fill.
-  if (props.suggest.length) {
-    ctx.save()
-    ctx.strokeStyle = SUGGEST_COLOR
-    ctx.fillStyle = 'rgba(139, 219, 150, 0.28)'
-    ctx.shadowColor = SUGGEST_COLOR
-    ctx.shadowBlur = 6
-    ctx.lineWidth = 2
-    ctx.setLineDash([4, 3])
-    for (const c of props.suggest) {
-      const px = sx(c.x), py = sy(c.y)
-      if (s >= 6) {
-        ctx.fillRect(px + 2, py + 2, s - 4, s - 4)
-        ctx.strokeRect(px + 2, py + 2, s - 4, s - 4)
-      } else {
-        ctx.fillStyle = SUGGEST_COLOR
-        ctx.fillRect(px + s / 2 - 1.5, py + s / 2 - 1.5, 3, 3)
-      }
-    }
-    ctx.restore()
-  }
-
-  // The filter: matching frames get a rim in its colour; far out, a dot each.
-  if (spot) {
-    ctx.save()
-    ctx.strokeStyle = spot.color
-    ctx.fillStyle = spot.color
-    ctx.shadowColor = spot.color
-    ctx.shadowBlur = 8
-    ctx.lineWidth = 2
-    for (const f of props.frames) {
-      if (!spot.ids.has(f.id)) continue
-      const q = boxOf(f)
-      if (q.x + q.size < x0 || q.x > x1 || q.y + q.size < y0 || q.y > y1) continue
-      const px = sx(q.x), py = sy(q.y), size = q.size * s
-      if (size >= 6) {
-        roundRectPath(ctx, px - 1, py - 1, size + 2, size + 2, 0)
-        ctx.stroke()
-      } else {
-        const d = 4
-        ctx.fillRect(px + size / 2 - d / 2, py + size / 2 - d / 2, d, d)
-      }
-    }
-    ctx.restore()
-  }
+  // Suggested free cells and the filter's rims (canvas/layers/overlays.ts).
+  drawHints(ctx, sc, { frames: props.frames, suggest: props.suggest, spot })
 
   // Communities. Far out, a faint outline and tint round each (a tap there
   // picks it). The one lit (a member's card or its plate is open) glows all
@@ -1208,40 +805,7 @@ function draw() {
     }
   }
 
-  // New frames: a bright rim for a few seconds and, close enough, their heartbeat number.
-  for (const { f, k } of lit) {
-    if (k <= 0) continue
-    const q = boxOf(f)
-    const px = sx(q.x), py = sy(q.y), size = Math.max(q.size * s, 4)
-    ctx.save()
-    ctx.globalAlpha = Math.min(1, k * 1.5)
-    ctx.shadowColor = 'rgba(255, 80, 105, 0.9)'
-    ctx.shadowBlur = 14
-    ctx.strokeStyle = COLORS.fresh
-    ctx.lineWidth = 2.5
-    roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 0)
-    ctx.stroke()
-    ctx.restore()
-    if (f.number !== null && s >= 10) {
-      const label = `Heartbeat #${f.number.toLocaleString('en-US')}`
-      ctx.save()
-      ctx.globalAlpha = Math.min(1, k * 1.5)
-      ctx.font = PIXEL_FONT
-      const tw = ctx.measureText(label).width + 20
-      const lx = px + size / 2 - tw / 2, ly = py - 32
-      ctx.fillStyle = 'rgba(42, 10, 16, 0.95)'
-      roundRectPath(ctx, lx, ly, tw, 24, 12)
-      ctx.fill()
-      ctx.strokeStyle = COLORS.fresh
-      ctx.lineWidth = 1
-      ctx.stroke()
-      ctx.fillStyle = COLORS.fresh
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(label, lx + tw / 2, ly + 12.5)
-      ctx.restore()
-    }
-  }
+  drawFresh(ctx, sc, lit)
 
   drawFlight(ctx, now, sx, sy)
 
@@ -1292,54 +856,10 @@ function draw() {
     ctx.restore()
   }
 
-  // The zone lit from the stats panel: a bright outline over the photos.
-  const hz = props.highlightZone ? ZONES.findIndex((z) => z.id === props.highlightZone) : -1
-  if (hz >= 0) {
-    const z = ZONES[hz]!, inner = ZONES[hz - 1]
-    const accent = tierOf(z.id).accent
-    ctx.save()
-    ctx.shadowColor = accent
-    ctx.shadowBlur = 12
-    ctx.strokeStyle = accent
-    ctx.lineWidth = 2.5
-    const zw = (z.max - z.min + 1) * s
-    ctx.strokeRect(sx(z.min), sy(z.min), zw, zw)
-    if (inner) ctx.strokeRect(sx(inner.min), sy(inner.min), (inner.max - inner.min + 1) * s, (inner.max - inner.min + 1) * s)
-    ctx.restore()
-  }
-
-  // Closed-ring labels, only on demand.
+  // The lit zone's outline, closed-ring labels (only on demand) and the ghost
+  // of the frame being placed (canvas/layers/overlays.ts).
   if (zoneTip && now > zoneTip.until) zoneTip = null
-  const tipId = zoneTip?.id ?? null
-  for (const info of props.closed) {
-    if (zoneTip && info.id === tipId) {
-      drawZoneLabel(ctx, info, zoneTip.x, zoneTip.y - 56)
-    } else if (info.id === props.highlightZone) {
-      const i = ZONES.findIndex((z) => z.id === info.id)
-      if (i > 0) {
-        const { px, py } = ringPointNearView(i)
-        drawZoneLabel(ctx, info, sx(px), sy(py))
-      }
-    }
-  }
-
-  // Ghost of the frame being placed.
-  const g = props.ghost
-  if (g) {
-    const gx = sx(g.x), gy = sy(g.y), gs = Math.max(g.size * s, 4)
-    ctx.fillStyle = g.valid ? 'rgba(250, 199, 117, 0.6)' : 'rgba(226, 75, 74, 0.25)'
-    ctx.fillRect(gx, gy, gs, gs)
-    ctx.save()
-    ctx.setLineDash([4, 3])
-    ctx.strokeStyle = g.valid ? '#FAC775' : '#E24B4A'
-    ctx.lineWidth = 2
-    ctx.strokeRect(gx, gy, gs, gs)
-    ctx.restore()
-    ctx.strokeStyle = g.valid ? 'rgba(250, 199, 117, 0.35)' : 'rgba(226, 75, 74, 0.35)'
-    ctx.lineWidth = 4
-    ctx.strokeRect(gx - 4, gy - 4, gs + 8, gs + 8)
-  }
-
+  drawMarks(ctx, sc, { highlightZone: props.highlightZone, closed: props.closed, tip: zoneTip, cx: cam.cx, cy: cam.cy, ghost: props.ghost })
   // The explosion's drops, then its flash; a red edge grows while the heart is held.
   if (drops.length) {
     ctx.save()
