@@ -1,10 +1,10 @@
-import { buildDemoFrames, demoCount, openedQuery, SWATCHES } from '~/shared/demo'
+import { buildDemoFrames, demoCount, openedQuery } from '~/shared/demo'
 import type { ApiFrame } from '~/shared/api'
 import { GIFT_NAME, type GiftState } from '~/shared/gifts'
+import { fromApi, fromCells } from '~/shared/frames'
 import { cellsOf, WALL_SIZE, type FrameSize } from '~/shared/wall'
-import { wallWindows } from '~/shared/windows'
 
-export { GIFT_NAME }
+export { GIFT_NAME, fromApi }
 export type { ApiFrame }
 
 export interface WallFrame {
@@ -29,27 +29,11 @@ export interface WallFrame {
   gift: GiftState
   /** The named community the frame belongs to (as a member or its head), if any. */
   community: number | null
-}
-
-const initialsOf = (name: string) =>
-  name.trim().split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase() || '?'
-
-const monthOf = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : ''
-
-export function fromApi(f: ApiFrame): WallFrame {
-  const [color, ink] = SWATCHES[f.id % SWATCHES.length]!
-  const gift: GiftState = f.gift === 'wrapped' || f.gift === 'unwrapped' ? f.gift : null
-  // A wrapped gift has no name yet: it reads "A gift" everywhere.
-  const name = gift === 'wrapped' ? GIFT_NAME : f.name
-  return {
-    id: f.id, number: f.number ?? null, x: f.x, y: f.y, size: f.size as FrameSize, name, note: gift === 'wrapped' ? '' : f.note,
-    gift,
-    color, ink, initials: gift === 'wrapped' ? '' : initialsOf(f.name), placedAt: monthOf(f.placedAt),
-    liveAt: f.placedAt ? Date.parse(f.placedAt) : null, photoUrl: f.photoUrl,
-    country: typeof f.country === 'string' && /^[A-Z]{2}$/.test(f.country) ? f.country : null,
-    community: typeof f.community === 'number' && f.community > 0 ? f.community : null,
-  }
+  /**
+   * Loaded light with the wall (GET /wall/cells): `note` is not known yet,
+   * the card asks for it (useFrameDetail). Whole frames leave it out.
+   */
+  light?: true
 }
 
 // One wall per browser tab, shared by every page.
@@ -127,14 +111,11 @@ export function useWall() {
         performance.mark('rm:wall:fetched')
         index(frames, [])
       } else {
-        const windows = wallWindows(WALL_SIZE)
-        const parts = await Promise.all(windows.map(([x0, y0, x1, y1]) =>
-          api.wall.frames(x0, y0, x1, y1)))
-        const { holds } = await api.wall.holds()
-        const byId = new Map<number, WallFrame>()
-        for (const p of parts) for (const f of p.frames) byId.set(f.id, fromApi(f))
+        // The whole wall in one light answer: notes come with the card.
+        const [cells, { holds }] = await Promise.all([api.wall.cells(), api.wall.holds()])
+        const frames = fromCells(cells)
         performance.mark('rm:wall:fetched')
-        index([...byId.values()], holds)
+        index(frames, holds)
       }
       performance.mark('rm:wall:indexed')
       state.status.value = 'ready'

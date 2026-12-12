@@ -1,6 +1,6 @@
 import type {
-  ApiErrorBody, ApiFrame, ApiFrameCard, ApiProfile, CommunityAnswer, CommunityRequest, CountryAnswer, FrameProfile,
-  FramesAnswer, HandleAnswer, HoldsAnswer, LiveAnswer, MyFramesAnswer, MyProfileAnswer, PhotoAnswer, ProfileRequest,
+  ApiErrorBody, ApiFrame, ApiFrameCard, ApiProfile, CellsAnswer, CommunityAnswer, CommunityRequest, CountryAnswer, FrameProfile,
+  HandleAnswer, HoldsAnswer, LiveAnswer, MyFramesAnswer, MyProfileAnswer, PhotoAnswer, ProfileRequest,
   ReserveAnswer, ReserveRequest, UnwrapRequest,
 } from '~/shared/api'
 import { OWNER_HEADER, ownerKey, readOwnerKey } from '~/shared/owner'
@@ -70,9 +70,8 @@ export function useApi() {
     storyUrl: (id: number) => `${base}/frames/${id}/story.jpg`,
 
     wall: {
-      /** Frames in a window of cells, edges included. */
-      frames: (x0: number, y0: number, x1: number, y1: number) =>
-        get<FramesAnswer>(`/wall/frames?x0=${x0}&y0=${y0}&x1=${x1}&y1=${y1}`),
+      /** Every live frame, light (no notes): what the wall is drawn from. */
+      cells: () => get<CellsAnswer>('/wall/cells'),
       holds: () => get<HoldsAnswer>('/wall/holds'),
       /** The shared poll; `path` comes from liveQuery (shared/live.ts). */
       live: (path: string) => get<LiveAnswer>(path),
