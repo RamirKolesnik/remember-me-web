@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { boxOf, FAR_FROM, FAR_TO, farOf, LOCKET, makeScene, onScreen } from '../app/canvas/layers/scene.ts'
 import { drawVesselsOver, openArea, VESSEL_REACH, VESSELS, VESSEL_OVER_PX } from '../app/canvas/layers/grid.ts'
 import { drawFrames, drawFresh, FRESH_MS, type FramesInput } from '../app/canvas/layers/frames.ts'
-import { drawHints, drawMarks, ringPointNear } from '../app/canvas/layers/overlays.ts'
+import { drawHints, drawMarks, drawZones, ringPointNear, ZONE_TINT_FAR, ZONE_TINT_NEAR, zoneTint } from '../app/canvas/layers/overlays.ts'
 import { BEAT_PX, BEAT_SHOW, collectRings, drawRingLight, drawRings, drawSplashes, PULSE_MS, PULSE_SPEED, pulseSpent, waveSpent, type Wave } from '../app/canvas/layers/waves.ts'
 import { bloodSpent, drawBlood, drawDrops, drawFall, drawHeart, drawLocket, dropSpent, heartOnScreen } from '../app/canvas/layers/heart.ts'
 import { COMMUNITY_PICK_PX, drawCommunities } from '../app/canvas/layers/communities.ts'
@@ -176,7 +176,7 @@ test('marks: the label asked for, and the ghost', () => {
   const lit = recorder()
   drawMarks(lit.ctx, sc, { highlightZone: 3, closed, tip: null, cx: 0, cy: 0, ghost: null })
   assert.deepEqual(lit.calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]), ['Veins', 'Open soon'])
-  assert.equal(lit.count('strokeRect'), 2, 'the lit zone: its outer and inner edges')
+  assert.equal(lit.count('strokeRect'), 0, 'the lit zone itself: drawZones')
 })
 
 // The heart and the drop are drawn once into small canvases: a stand-in document gives them recording ones.

@@ -1,8 +1,9 @@
 /**
- * What is laid over the frames to point something out: suggested free cells
- * and the filter's rims (under the communities and the heart), then, over
- * everything but the explosion and the finale, the zone lit from the stats
- * panel, the closed rings' labels and the ghost of the frame being placed.
+ * What is laid over the frames to point something out: the zones (the switch
+ * and the zone lit from the stats panel), suggested free cells and the
+ * filter's rims (under the communities and the heart), then, over everything
+ * but the explosion and the finale, the closed rings' labels and the ghost of
+ * the frame being placed.
  */
 import { ZONES } from '../../shared/wall.ts'
 import { tierOf } from '../../shared/tiers.ts'
@@ -129,7 +130,7 @@ function drawZoneLabel(ctx: CanvasRenderingContext2D, sc: Scene, info: ZoneInfo,
 }
 
 export interface MarksInput {
-  /** The zone lit from the stats panel. */
+  /** The zone lit from the stats panel: a closed one shows its label. */
   highlightZone: number | null
   /** The rings not on sale yet. */
   closed: readonly ZoneInfo[]
@@ -142,25 +143,73 @@ export interface MarksInput {
   ghost: { x: number; y: number; size: number; valid: boolean } | null
 }
 
-/** The lit zone's outline, the closed rings' labels and the ghost of the frame being placed. */
-export function drawMarks(ctx: CanvasRenderingContext2D, sc: Scene, input: MarksInput) {
-  const { s, sx, sy } = sc
-  // The zone lit from the stats panel: a bright outline over the photos.
-  const hz = input.highlightZone ? ZONES.findIndex((z) => z.id === input.highlightZone) : -1
-  if (hz >= 0) {
-    const z = ZONES[hz]!, inner = ZONES[hz - 1]
-    const accent = tierOf(z.id).accent
-    ctx.save()
+/**
+ * How strong a zone's tint over the frames is, by zoom (owner, 13.12.2026):
+ * far out, where photos are dots, the wall reads as coloured rings; close in
+ * the tint fades so the photos keep their own colours.
+ */
+export const ZONE_TINT_NEAR = 0.12
+export const ZONE_TINT_FAR = 0.4
+export const zoneTint = (far: number) => ZONE_TINT_NEAR + (ZONE_TINT_FAR - ZONE_TINT_NEAR) * clamp(far, 0, 1)
+
+export interface ZonesInput {
+  /** The zones switch: tint every prestige ring (not the Capillaries, the rest of the wall). */
+  show: boolean
+  /** The zone lit from the stats panel. */
+  highlight: number | null
+}
+
+/** The square of a zone, in screen px. */
+function zoneRect(sc: Scene, i: number) {
+  const z = ZONES[i]!
+  return { x: sc.sx(z.min), y: sc.sy(z.min), w: (z.max - z.min + 1) * sc.s }
+}
+
+/** One zone's ring (its square less the zone inside it): tinted, with a bright edge that glows with the effects on. */
+function drawZoneRing(ctx: CanvasRenderingContext2D, sc: Scene, i: number, alpha: number) {
+  const accent = tierOf(ZONES[i]!.id).accent
+  const outer = zoneRect(sc, i)
+  const inner = i > 0 ? zoneRect(sc, i - 1) : null
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(outer.x, outer.y, outer.w, outer.w)
+  if (inner) ctx.rect(inner.x, inner.y, inner.w, inner.w)
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = accent
+  ctx.fill('evenodd')
+  ctx.globalAlpha = 1
+  if (!sc.calm) {
     ctx.shadowColor = accent
     ctx.shadowBlur = 12
-    ctx.strokeStyle = accent
-    ctx.lineWidth = 2.5
-    const zw = (z.max - z.min + 1) * s
-    ctx.strokeRect(sx(z.min), sy(z.min), zw, zw)
-    if (inner) ctx.strokeRect(sx(inner.min), sy(inner.min), (inner.max - inner.min + 1) * s, (inner.max - inner.min + 1) * s)
-    ctx.restore()
   }
+  ctx.strokeStyle = accent
+  ctx.lineWidth = 2.5
+  ctx.strokeRect(outer.x, outer.y, outer.w, outer.w)
+  if (inner) ctx.strokeRect(inner.x, inner.y, inner.w, inner.w)
+  ctx.restore()
+}
 
+/**
+ * The zones over the frames (under the hints, the communities and the heart):
+ * all prestige rings while the zones switch is on, and the zone lit from the
+ * stats panel, the same way and on top.
+ */
+export function drawZones(ctx: CanvasRenderingContext2D, sc: Scene, input: ZonesInput) {
+  const alpha = zoneTint(sc.far)
+  const hz = input.highlight ? ZONES.findIndex((z) => z.id === input.highlight) : -1
+  if (input.show) {
+    for (let i = 0; i < ZONES.length; i++) {
+      if (ZONES[i]!.id === 4 || i === hz) continue
+      drawZoneRing(ctx, sc, i, alpha)
+    }
+  }
+  // With every zone tinted, the lit one stands out by a stronger tint.
+  if (hz >= 0) drawZoneRing(ctx, sc, hz, input.show ? Math.min(alpha + 0.15, 0.55) : alpha)
+}
+
+/** The closed rings' labels and the ghost of the frame being placed. */
+export function drawMarks(ctx: CanvasRenderingContext2D, sc: Scene, input: MarksInput) {
+  const { s, sx, sy } = sc
   // Closed-ring labels, only on demand.
   const tip = input.tip
   for (const info of input.closed) {
