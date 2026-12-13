@@ -5,9 +5,10 @@ import { formatShare } from '~/shared/stats'
 // Where the wall's people come from: the top countries by share of frames.
 // On a desktop the panel folds to one line (remembered); in a phone sheet it
 // is always open.
-// A country picked here (from the search, the top or the own-country plaque)
+// A country picked here (from the search, the top or the plaque's Show)
 // lights its frames on the wall in yellow, like the tag filter; `active` is
-// the country lit now. Picking it again turns the light off.
+// the country lit now. Picking it again (Hide) turns the light off. In the
+// panel a lit country is red, like the rest of the site's "on" state.
 // A second tab shows the top communities; picking one flies to it (`community`
 // is the one lit on the wall now).
 const props = withDefaults(defineProps<{
@@ -32,11 +33,9 @@ function setTab(t: 'countries' | 'communities') {
 const { top: communities } = useCommunities()
 
 const { stats, mine } = useCountries()
-const SHORT = 5
-const LONG = 10
-const all = ref(false)
-const table = computed(() => (stats.value ? countryTable(stats.value, all.value ? LONG : SHORT) : null))
-const canMore = computed(() => !!stats.value && stats.value.countries.length > SHORT)
+// Always the top 5; "Show more" will lead to a page with every country.
+const TOP = 5
+const table = computed(() => (stats.value ? countryTable(stats.value, TOP) : null))
 const fmt = (n: number) => n.toLocaleString('en-US')
 const pct = (share: number, known: number) => formatShare(Math.round(share * known), known)
 // The bar is relative to the leader, so the top row is always full.
@@ -54,6 +53,8 @@ const input = ref<HTMLInputElement | null>(null)
 const hits = computed(() => searchCountries(query.value, 5))
 watch(query, () => { cursor.value = 0 })
 const placeOf = (code: string) => (stats.value ? countryPlace(stats.value, code) : null)
+/** Only a country with frames on the wall can be picked from the search. */
+const canPick = (code: string) => (placeOf(code)?.count ?? 0) > 0
 const shown = computed(() => picked.value ?? mine.value)
 const place = computed(() => (shown.value ? placeOf(shown.value) : null))
 const isMine = computed(() => !!shown.value && shown.value === mine.value)
@@ -70,21 +71,17 @@ function toggleCountry(code: string) {
   if (props.active === code) emit('filter', null)
   else pick(code)
 }
-function clearPick() {
-  if (props.active && props.active === picked.value) emit('filter', null)
-  picked.value = null
-  query.value = ''
-}
+// The picked country's light went off (Hide, the row again, or cleared
+// elsewhere on the page): the plaque goes back to the visitor's own country.
+watch(() => props.active, (now, before) => {
+  if (!now && before && picked.value === before) picked.value = null
+})
 function onKey(e: KeyboardEvent) {
   const n = hits.value.length
   if (e.key === 'ArrowDown' && n) { e.preventDefault(); cursor.value = (cursor.value + 1) % n }
   else if (e.key === 'ArrowUp' && n) { e.preventDefault(); cursor.value = (cursor.value - 1 + n) % n }
-  else if (e.key === 'Enter' && n) { e.preventDefault(); pick(hits.value[cursor.value]!) }
+  else if (e.key === 'Enter' && n) { e.preventDefault(); if (canPick(hits.value[cursor.value]!)) pick(hits.value[cursor.value]!) }
   else if (e.key === 'Escape') { e.stopPropagation(); if (query.value) query.value = ''; else input.value?.blur() }
-}
-const hitText = (code: string) => {
-  const p = placeOf(code)
-  return p?.rank ? `${ordinal(p.rank)} · ${pct(p.share, table.value?.known ?? 0)}` : 'No one yet'
 }
 
 const STORAGE_KEY = 'rm.countries.collapsed'
@@ -135,7 +132,11 @@ const open = computed(() => props.embedded || !collapsed.value)
       <p v-else-if="!table.known" class="cty__empty">No countries yet. <NuxtLink to="/immortalize">Put yours first.</NuxtLink></p>
       <template v-else>
         <p class="cty__sum">
-          {{ fmt(table.known) }} {{ table.known === 1 ? 'person' : 'people' }} from {{ fmt(table.countryCount) }} {{ table.countryCount === 1 ? 'country' : 'countries' }}
+          <UiIcon icon="user" :size="24" class="cty__sum-icon" />
+          <span>
+            <b class="cty__sum-n">{{ fmt(table.known) }}</b> {{ table.known === 1 ? 'person' : 'people' }} from
+            <b class="cty__sum-n">{{ fmt(table.countryCount) }}</b> {{ table.countryCount === 1 ? 'country' : 'countries' }}
+          </span>
         </p>
         <div class="cty__search" role="combobox" :aria-expanded="!!query && hits.length > 0" aria-haspopup="listbox" aria-owns="countries-hits">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
@@ -166,14 +167,20 @@ const open = computed(() => props.embedded || !collapsed.value)
               :key="code"
               role="option"
               :aria-selected="i === cursor"
+              :aria-disabled="!canPick(code)"
               class="cty__hit"
-              :class="{ 'cty__hit--active': i === cursor }"
-              @mousedown.prevent="pick(code)"
+              :class="{ 'cty__hit--active': i === cursor, 'cty__hit--off': !canPick(code) }"
+              @mousedown.prevent="canPick(code) && pick(code)"
               @mouseenter="cursor = i"
             >
               <span class="fi cty__flag" :class="`fi-${code.toLowerCase()}`" aria-hidden="true" />
               <span class="cty__name">{{ placeOf(code)?.name }}</span>
-              <span class="cty__hitmeta" :class="{ 'cty__hitmeta--none': !placeOf(code)?.rank }">{{ hitText(code) }}</span>
+              <span v-if="placeOf(code)?.rank" class="cty__hitmeta">
+                {{ ordinal(placeOf(code)!.rank!) }}
+                <b class="cty__pct">{{ pct(placeOf(code)!.share, table.known) }}</b>
+              </span>
+              <span v-else class="cty__hitmeta cty__hitmeta--none">No one yet</span>
+              <span class="cty__bar cty__bar--hit" aria-hidden="true"><i :style="{ width: barOf(placeOf(code)?.count ?? 0) }" /></span>
             </li>
           </ul>
           <p v-else class="cty__empty">No country called “{{ query.trim() }}”.</p>
@@ -186,27 +193,23 @@ const open = computed(() => props.embedded || !collapsed.value)
             <template v-if="place.rank">
               <b class="cty__me-main">{{ isMine ? `${place.name} is ${ordinal(place.rank)}` : `${ordinal(place.rank)} of ${fmt(place.of)}` }}</b>
               <span class="cty__me-sub">{{ fmt(place.count) }} {{ place.count === 1 ? 'person' : 'people' }} · {{ pct(place.share, table.known) }}</span>
-              <button
-                type="button"
-                class="cty__light"
-                :class="{ 'cty__light--on': active === place.code }"
-                :aria-pressed="active === place.code"
-                @click="toggleCountry(place.code)"
-              >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path v-if="active === place.code" d="M6 6l12 12M18 6L6 18" />
-                  <template v-else><circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" /></template>
-                </svg>
-                {{ active === place.code ? 'Lit on the wall · Clear' : 'Light up on the wall' }}
-              </button>
             </template>
             <template v-else>
               <b class="cty__me-main">{{ isMine ? `No one from ${place.name} yet` : 'No one here yet' }}</b>
               <NuxtLink to="/immortalize" class="cty__me-cta">Be the first →</NuxtLink>
             </template>
           </span>
-          <button v-if="picked" type="button" class="cty__x" aria-label="Back to your country" @click="clearPick">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          <button
+            v-if="place.rank"
+            type="button"
+            class="cty__show"
+            :class="{ 'cty__show--on': active === place.code }"
+            :aria-pressed="active === place.code"
+            :title="active === place.code ? 'Lit on the wall. Click to clear' : 'Light up on the wall'"
+            @click="toggleCountry(place.code)"
+          >
+            <UiIcon :icon="active === place.code ? 'eye-off' : 'eye'" :size="12" />
+            {{ active === place.code ? 'Hide' : 'Show' }}
           </button>
         </div>
 
@@ -232,9 +235,8 @@ const open = computed(() => props.embedded || !collapsed.value)
           <span>+{{ fmt(table.rest.countries) }} more {{ table.rest.countries === 1 ? 'country' : 'countries' }}</span>
           <b>{{ pct(table.rest.share, table.known) }}</b>
         </p>
-        <button v-if="canMore && !query" type="button" class="cty__more" @click="all = !all">
-          {{ all ? `Show top ${SHORT}` : `Show top ${LONG}` }}
-        </button>
+        <!-- TODO: lead to the page with every country once it exists. -->
+        <button v-if="table.rest && !query" type="button" class="cty__more">Show more</button>
       </template>
       </template>
     </div>
@@ -292,13 +294,24 @@ const open = computed(() => props.embedded || !collapsed.value)
 .cty__head[aria-expanded='false'] .cty__chev { transform: none; }
 .cty__body { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
 .cty--embedded .cty__body { padding-top: 0; }
-.cty__sum, .cty__empty { margin: 0; font-size: 11px; color: var(--muted); }
+.cty__empty { margin: 0; font-size: 11px; color: var(--muted); }
+/* "200,000 people from 32 countries": pixel numbers in red and a divider
+   under it, like the heart's pace on Live (.feed__now). */
+.cty__sum {
+  display: flex; align-items: center; gap: 8px; margin: 0 6px 4px; padding: 10px 4px;
+  border-bottom: 2px solid var(--line);
+  font-size: 12px; color: var(--muted); line-height: 1.2;
+}
+.cty__sum-icon { flex: none; color: var(--accent); }
+.cty__sum-n { font-family: var(--font-pixel); font-weight: 900; font-size: 18px; line-height: 1; letter-spacing: 0.02em; color: var(--accent); font-variant-numeric: tabular-nums; }
 .cty__empty a { color: var(--accent-ink); }
 .cty__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; }
-.cty__list { margin-left: -6px; margin-right: -6px; gap: 2px; }
+/* Only as wide as the panel lets it: its body is 2px padded and clips the
+   sides, so a wider row would lose its pixel corners. */
+.cty__list { margin-left: -2px; margin-right: -2px; gap: 2px; }
 .cty__row {
   width: 100%;
-  padding: 4px 6px;
+  padding: 7px 8px;
   border: 0;
   border-radius: 0; clip-path: var(--px-soft);
   background: transparent;
@@ -308,13 +321,13 @@ const open = computed(() => props.embedded || !collapsed.value)
   cursor: pointer;
   transition: background 0.15s, box-shadow 0.15s;
   display: grid;
-  grid-template-columns: 20px 18px 1fr auto;
+  grid-template-columns: 18px 18px 1fr auto;
   grid-template-rows: auto 3px;
   align-items: center;
   column-gap: 6px;
-  row-gap: 3px;
+  row-gap: 4px;
 }
-.cty__rank { font-family: var(--font-pixel); font-weight: 800; font-size: 15px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.cty__rank { grid-row: 1 / 3; line-height: 1; font-family: var(--font-pixel); font-weight: 800; font-size: 15px; color: var(--muted); text-align: left; font-variant-numeric: tabular-nums; }
 /* flag-icons draws a 4:3 flag as a background image. */
 .cty__flag {
   width: 18px;
@@ -327,7 +340,9 @@ const open = computed(() => props.embedded || !collapsed.value)
 .cty__flags .cty__flag { width: 16px; height: 12px; }
 .cty__name { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cty__pct { font-family: var(--font-pixel); font-size: 15px; font-weight: 800; letter-spacing: 0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
-.cty__bar { grid-column: 3 / 5; height: 3px; border-radius: 0; background: var(--line-soft); overflow: hidden; }
+/* Rank and flag sit in the middle of the whole row, bar included. */
+.cty__row .cty__flag { grid-row: 1 / 3; }
+.cty__bar { grid-row: 2; grid-column: 3 / 5; height: 3px; border-radius: 0; background: var(--line-soft); overflow: hidden; }
 .cty__bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent-ink); opacity: 0.7; }
 .cty__bar i.cty__bar--lead { background: var(--heart); opacity: 1; box-shadow: 0 0 6px var(--heart); }
 .cty__rest {
@@ -366,9 +381,9 @@ const open = computed(() => props.embedded || !collapsed.value)
   border: 0; --ring: var(--line);
   background: rgba(255, 255, 255, 0.04);
   color: var(--muted);
-  transition: border-color 0.15s;
+  transition: color 0.15s;
 }
-.cty__search:focus-within { border-color: var(--accent-ink); color: var(--ink-2); }
+.cty__search:focus-within { --ring: var(--accent); color: var(--ink-2); }
 .cty__input {
   flex: 1;
   min-width: 0;
@@ -399,33 +414,41 @@ const open = computed(() => props.embedded || !collapsed.value)
 }
 .cty__x:hover { background: var(--line-soft); color: var(--ink); }
 .cty__hits { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+/* A found country: the same size and spacing as a row of the top 5, with the
+   place in words instead of the rank column. */
 .cty__hit {
   display: grid;
   grid-template-columns: 18px 1fr auto;
+  grid-template-rows: auto 3px;
   align-items: center;
-  gap: 6px;
-  margin: 0 -6px;
-  padding: 5px 6px;
+  column-gap: 6px;
+  row-gap: 4px;
+  margin: 0 -2px;
+  padding: 7px 8px;
   border-radius: 0; clip-path: var(--px-soft);
   cursor: pointer;
 }
+.cty__hit .cty__flag { grid-row: 1 / 3; }
+.cty__bar.cty__bar--hit { grid-column: 2 / 4; }
 .cty__hit--active { background: var(--line-soft); }
-.cty__hitmeta { font-size: 11px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cty__hitmeta--none { font-weight: 400; color: var(--muted); }
+/* No one from there yet: shown, but nothing to light up. */
+.cty__hit--off { cursor: default; }
+.cty__hit--off.cty__hit--active { background: transparent; }
+.cty__hit--off .cty__name, .cty__hit--off .cty__flag { opacity: 0.5; }
+.cty__hitmeta { display: inline-flex; align-items: baseline; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.cty__hitmeta--none { font-size: 12px; }
 /* The picked (or own) country: where it stands, even outside the top. */
 .cty__me {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
+  display: flex;
   align-items: center;
   gap: 9px;
-  padding: 8px 8px 8px 9px;
+  padding: 8px 8px 8px 10px;
   border-radius: 0; clip-path: var(--px-soft);
-  background: var(--accent-soft);
-  border: 0; --ring: rgba(207, 49, 42, 0.28);
+  background: var(--line-soft);
+  border: 0;
 }
-.cty__me--none { background: var(--line-soft); border-color: var(--line); }
 .cty__flag.cty__flag--big { width: 26px; height: 19.5px; border-radius: 0; }
-.cty__me-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cty__me-text { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .cty__me-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cty__me-main { font-size: 12px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .cty__me-sub { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
@@ -434,36 +457,39 @@ const open = computed(() => props.embedded || !collapsed.value)
 .cty__row--me .cty__name { color: var(--ink); font-weight: 600; }
 .cty__row--me .cty__rank { color: var(--accent-ink); }
 .cty__row:hover, .cty__row:focus-visible { background: var(--line-soft); outline: none; }
-/* Lit on the wall: the same yellow as the frames it lights. */
-.cty__row--lit, .cty__row--lit:hover { background: rgba(255, 225, 77, 0.1); --ring: rgba(255, 225, 77, 0.55); }
-.cty__row--lit .cty__name { color: var(--spot); font-weight: 600; }
-.cty__row--lit .cty__bar i { background: var(--spot); box-shadow: 0 0 6px var(--spot); opacity: 1; }
-.cty__me--lit { background: rgba(255, 225, 77, 0.1); border-color: rgba(255, 225, 77, 0.6); }
-.cty__light {
-  align-self: flex-start;
-  margin-top: 5px;
+/* Lit on the wall: red, the site's "on" state (the frames light up yellow). */
+.cty__row--lit, .cty__row--lit:hover { background: var(--accent-soft); --ring: rgba(207, 49, 42, 0.28); }
+.cty__row--lit .cty__name { color: var(--ink); font-weight: 600; }
+.cty__row--lit .cty__rank { color: var(--accent-ink); }
+.cty__row--lit .cty__bar i { background: var(--accent-ink); opacity: 1; }
+.cty__me--lit { background: var(--accent-soft); --ring: rgba(207, 49, 42, 0.28); }
+/* Show on the wall: the same button as the frame card's actions (.act). */
+.cty__show {
+  flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 0; clip-path: var(--px-round);
-  border: 0; --ring: var(--line-strong);
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  clip-path: var(--px-soft);
+  --ring: var(--px-edge);
   background: transparent;
-  color: var(--ink-2);
+  color: var(--ink);
   font: inherit;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
-.cty__light:hover { border-color: var(--spot); color: var(--spot); }
-.cty__light--on { border-color: var(--spot); background: var(--spot); color: #2A2206; }
-.cty__light--on:hover { color: #2A2206; filter: brightness(1.05); }
+.cty__show:hover { background: var(--line); color: var(--ink); }
+.cty__show:focus-visible { outline: none; --ring: var(--accent); }
+.cty__show--on, .cty__show--on:hover { background: rgba(207, 49, 42, 0.22); color: var(--accent-ink); --ring: rgba(207, 49, 42, 0.5); }
 @media (max-width: 720px) {
-  .cty__row { padding: 8px 6px; }
-  .cty__light { padding: 7px 12px; font-size: 12px; }
+  .cty__row { padding: 10px 8px; }
+  .cty__show { min-height: 40px; }
   .cty__input { font-size: 16px; } /* no zoom-in on focus on iOS */
   .cty__search { height: 40px; }
-  .cty__hit { padding: 9px 6px; }
+  .cty__hit { padding: 10px 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cty__search, .cty__row { transition: none; }
@@ -481,7 +507,7 @@ const open = computed(() => props.embedded || !collapsed.value)
 :where(.cty__row) { position: relative; }
 .cty__row { isolation: isolate; }
 .cty__row::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
-:where(.cty__light) { position: relative; }
-.cty__light { isolation: isolate; }
-.cty__light::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-round-ring); }
+:where(.cty__show) { position: relative; }
+.cty__show { isolation: isolate; }
+.cty__show::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>
