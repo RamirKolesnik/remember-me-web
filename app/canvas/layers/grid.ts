@@ -230,6 +230,52 @@ export function drawVessels(ctx: CanvasRenderingContext2D, sc: Scene, hasClosed:
   ctx.restore()
 }
 
+/**
+ * A vessel of width 1 drawn over the frames, in px. Thin: being over the
+ * frames is what makes them seen; thicker ones were too fat (owner, 13.12.2026).
+ */
+export const VESSEL_OVER_PX = 1.4
+
+/**
+ * Far out the frames hide the seams and the vessels under them (owner,
+ * 13.12.2026): the open part's vessels are drawn again over the frames,
+ * thicker and brighter, fading in with sc.far. With the effects on they glow
+ * a little and brighten on the beat. `dim` is lower while a filter lights
+ * some frames, so the vessels do not hide them.
+ */
+export function drawVesselsOver(ctx: CanvasRenderingContext2D, sc: Scene, dim = 1) {
+  if (sc.far <= 0) return
+  const { hcx, hcy, reach, beat: b } = sc
+  const vw = VESSEL_OVER_PX
+  ctx.save()
+  clipOpen(ctx, sc)
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.globalAlpha = sc.far * dim
+  if (!sc.calm) {
+    // A soft red light around each vessel, added to what is under it.
+    ctx.globalCompositeOperation = 'lighter'
+    ctx.strokeStyle = `rgba(255, 50, 80, ${0.16 + 0.14 * b})`
+    for (const w of VESSEL_WIDTHS) {
+      ctx.lineWidth = Math.max(2, vw * w * 2)
+      vesselsPath(ctx, sc, w)
+      ctx.stroke()
+    }
+    ctx.globalCompositeOperation = 'source-over'
+  }
+  const vessel = ctx.createRadialGradient(hcx, hcy, 0, hcx, hcy, reach * 1.3)
+  vessel.addColorStop(0, `rgba(255, ${70 + Math.round(60 * b)}, 95, 1)`)
+  vessel.addColorStop(0.6, 'rgba(240, 55, 80, 0.9)')
+  vessel.addColorStop(1, 'rgba(210, 45, 70, 0.75)')
+  ctx.strokeStyle = sc.calm ? 'rgba(215, 50, 75, 0.85)' : vessel
+  for (const w of VESSEL_WIDTHS) {
+    ctx.lineWidth = Math.max(1.2, vw * w)
+    vesselsPath(ctx, sc, w)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
 /** The fence round the open part, while some rings are still closed. */
 export function drawFence(ctx: CanvasRenderingContext2D, sc: Scene) {
   ctx.save()

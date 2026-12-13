@@ -43,7 +43,17 @@ export interface Scene {
   beat: number
   /** The effects switch is off: no glow, no pulses, no lit new frames. */
   calm: boolean
+  /**
+   * How far out the camera is, 0 → 1 (farOf). Far out the frames cover the
+   * seams, so the vessels, the blood and the beat move over them.
+   */
+  far: number
 }
+
+/** 0 with cells of FAR_FROM px and more, 1 with cells of FAR_TO px and less. */
+export const FAR_FROM = 8
+export const FAR_TO = 4
+export const farOf = (s: number) => clamp((FAR_FROM - s) / (FAR_FROM - FAR_TO), 0, 1)
 
 /** A ring running over the open part of the wall: the heart's beat, a tap's wave, a new frame's pulse. */
 export interface Ring { x: number; y: number; r: number; a: number; rgb: string; w: number }
@@ -64,6 +74,7 @@ export function makeScene(cam: Camera, open: Area, beat: number, calm: boolean):
     seam: s >= 6 ? clamp(s * 0.04, 1, 3) : 0,
     beat,
     calm,
+    far: farOf(s),
   }
 }
 

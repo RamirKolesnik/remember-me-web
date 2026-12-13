@@ -14,11 +14,11 @@ import { createTiles } from '~/canvas/tiles'
 import { createHeartFx } from '~/canvas/heartFx'
 import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, toCell, viewOf, zoomAt as zoomCam } from '~/canvas/camera'
 import { makeScene, prune, type Ring } from '~/canvas/layers/scene'
-import { drawClosed, drawEdge, drawFence, drawGround, drawVessels, openArea } from '~/canvas/layers/grid'
+import { drawClosed, drawEdge, drawFence, drawGround, drawVessels, drawVesselsOver, openArea } from '~/canvas/layers/grid'
 import { drawFrames, drawFresh, FRESH_MS } from '~/canvas/layers/frames'
 import { drawHints, drawMarks } from '~/canvas/layers/overlays'
 import { bloodSpent, drawBlood, drawBoomFlash, drawDrops, drawFall, drawHeart, drawHoldEdge, drawLocket, dropSpent, heartOnScreen } from '~/canvas/layers/heart'
-import { BEAT_SHOW, collectRings, drawRings, drawSplashes, pulseSpent, waveSpent, type Pulse } from '~/canvas/layers/waves'
+import { BEAT_SHOW, collectRings, drawRingLight, drawRings, drawSplashes, pulseSpent, waveSpent, type Pulse } from '~/canvas/layers/waves'
 import { COMMUNITY_PICK_PX, drawCommunities } from '~/canvas/layers/communities'
 import { CEREMONY_MS, drawCeremony, drawJoy, JOY_MS } from '~/canvas/layers/ceremony'
 import { createFlights, type Finale, type FlightTarget } from '~/canvas/flight'
@@ -214,14 +214,14 @@ function draw() {
 
   if (hasClosed) drawClosed(ctx, sc)
   drawVessels(ctx, sc, hasClosed)
-  // Blood from the heart down the vessels (canvas/layers/heart.ts).
-  if (fx.bloods.length && !still()) {
-    prune(fx.bloods, (bl) => bloodSpent(sc, bl, now))
-    drawBlood(ctx, sc, fx.bloods, now)
-  }
+  // Blood from the heart down the vessels (canvas/layers/heart.ts). Far out
+  // (sc.far) the frames would hide it: then it runs over them, further down.
+  const bleeding = fx.bloods.length > 0 && !still()
+  if (bleeding) prune(fx.bloods, (bl) => bloodSpent(sc, bl, now))
+  if (bleeding && !sc.far) drawBlood(ctx, sc, fx.bloods, now)
 
   if (hasClosed) drawFence(ctx, sc)
-  drawSplashes(ctx, sc, rings)
+  if (!sc.far) drawSplashes(ctx, sc, rings)
   drawEdge(ctx, sc, props.highlightZone)
   lap('vessels')
 
@@ -248,6 +248,17 @@ function draw() {
   })
   for (const [id, at] of fresh) if (now - at > FRESH_MS) fresh.delete(id)
   lap('frames')
+
+  // Far out the frames cover the seams: the vessels, the blood, the beat's
+  // light and its spray on the fence go over them, thicker and brighter
+  // (canvas/layers/grid.ts, heart.ts, waves.ts).
+  if (sc.far) {
+    drawVesselsOver(ctx, sc, spot ? 0.45 : 1)
+    if (bleeding) drawBlood(ctx, sc, fx.bloods, now)
+    drawRingLight(ctx, sc, rings)
+    drawSplashes(ctx, sc, rings)
+  }
+  lap('over')
 
   // Suggested free cells and the filter's rims (canvas/layers/overlays.ts).
   drawHints(ctx, sc, { frames: spot ? [...spot.ids].flatMap((id) => idx.byId.get(id) ?? []) : [], suggest: props.suggest, spot })
