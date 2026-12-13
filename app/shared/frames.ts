@@ -4,7 +4,7 @@
 // note, which the card asks for when it opens (withDetail).
 import type { ApiFrame, CellsAnswer } from './api.ts'
 import type { WallFrame } from '../composables/useWall.ts'
-import { SWATCHES } from './demo.ts'
+import { swatchOf } from './swatches.ts'
 import { GIFT_NAME, type GiftState } from './gifts.ts'
 import type { FrameSize } from './wall.ts'
 
@@ -28,12 +28,11 @@ export function monthAt(ms: number): string {
 }
 export const monthOf = (iso: string | null) => (iso ? monthAt(Date.parse(iso)) : '')
 
-const swatchOf = (id: number) => SWATCHES[id % SWATCHES.length]!
 const countryOf = (c: unknown) => (typeof c === 'string' && /^[A-Z]{2}$/.test(c) ? c : null)
 const communityOf = (c: unknown) => (typeof c === 'number' && c > 0 ? c : null)
 
 export function fromApi(f: ApiFrame): WallFrame {
-  const [color, ink] = swatchOf(f.id)
+  const [color, ink] = swatchOf(f.id, f.x, f.y, f.size)
   const gift: GiftState = f.gift === 'wrapped' || f.gift === 'unwrapped' ? f.gift : null
   // A wrapped gift has no name yet: it reads "A gift" everywhere.
   const name = gift === 'wrapped' ? GIFT_NAME : f.name
@@ -54,7 +53,7 @@ export function fromCells(a: CellsAnswer): WallFrame[] {
   const out: WallFrame[] = new Array(a.id.length)
   for (let i = 0; i < a.id.length; i++) {
     const id = a.id[i]!
-    const [color, ink] = swatchOf(id)
+    const [color, ink] = swatchOf(id, a.x[i]!, a.y[i]!, a.size[i]!)
     const gift = GIFTS[a.gift[i]!] ?? null
     const wrapped = gift === 'wrapped'
     const photo = a.photo[i]

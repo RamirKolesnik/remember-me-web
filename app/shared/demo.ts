@@ -7,14 +7,9 @@
 import type { WallFrame } from '../composables/useWall.ts'
 import { demoCountry } from './countries.ts'
 import { GIFT_NAME } from './gifts.ts'
+import { PLAIN_SWATCHES, swatchOf } from './swatches.ts'
 import { isHeartArea, overlapsHeart, WALL_SIZE, type FrameSize } from './wall.ts'
 
-/** Swatches shown while a photo loads, or when there is none (real frames use them too). */
-export const SWATCHES: readonly [string, string][] = [
-  ['#C9C3F0', '#3C3489'], ['#F4C0D1', '#72243E'], ['#9FE1CB', '#085041'],
-  ['#FAC775', '#633806'], ['#B5D4F4', '#0C447C'], ['#F5C4B3', '#712B13'],
-  ['#C0DD97', '#27500A'], ['#D3D1C7', '#444441'],
-]
 
 const FIRST = ['Aziza', 'Timur', 'Lena', 'Diego', 'Mei', 'Omar', 'Sofia', 'Ravi', 'Nodira', 'Jonas', 'Aiko', 'Malik', 'Elif', 'Kofi', 'Ana', 'Yusuf', 'Ingrid', 'Bekzod', 'Chloe', 'Arjun']
 const LAST = ['K.', 'R.', 'M.', 'S.', 'T.', 'B.', 'A.', 'L.', 'N.', 'H.']
@@ -71,7 +66,8 @@ function scatteredWall(): WallFrame[] {
     const y = Math.round(WALL_SIZE / 2 + gauss() * spread)
     if (!fits(x, y, n)) continue
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) taken[(y + j) * WALL_SIZE + x + i] = 1
-    const [color, ink] = SWATCHES[Math.floor(rnd() * SWATCHES.length)]!
+    rnd() // once picked a swatch; kept so the demo wall stays the same
+    const [color, ink] = swatchOf(frames.length + 1, x, y, n)
     // About one in forty demo frames is a gift nobody has opened yet.
     const wrapped = rnd() < 0.025
     const first = FIRST[Math.floor(rnd() * FIRST.length)]!
@@ -92,7 +88,7 @@ function scatteredWall(): WallFrame[] {
 }
 
 /** A few tiny pictures, so the photo path of the drawing loop runs too (one in six frames). */
-const DEMO_PHOTOS = SWATCHES.map(([bg, ink]) => 'data:image/svg+xml,' + encodeURIComponent(
+const DEMO_PHOTOS = PLAIN_SWATCHES.map(([bg, ink]) => 'data:image/svg+xml,' + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${bg}"/>`
   + `<circle cx="4" cy="3" r="1.6" fill="${ink}"/><rect x="1.5" y="5.2" width="5" height="2.8" rx="1.4" fill="${ink}"/></svg>`))
 
@@ -145,7 +141,8 @@ function crowdedWall(count: number): WallFrame[] {
   for (let i = 0; i < n; i++) {
     const c = order[i]!
     const id = i + 1
-    const [color, ink] = SWATCHES[Math.floor(rnd() * SWATCHES.length)]!
+    rnd() // once picked a swatch; kept so the demo wall stays the same
+    const [color, ink] = swatchOf(id, c % WALL_SIZE, Math.floor(c / WALL_SIZE))
     const wrapped = rnd() < 0.025
     const first = FIRST[Math.floor(rnd() * FIRST.length)]!
     const last = LAST[Math.floor(rnd() * LAST.length)]!
