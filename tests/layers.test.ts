@@ -317,6 +317,10 @@ test('communities: all far out, only the lit one up close', () => {
   assert.equal(run(COMMUNITY_PICK_PX - 1, null), 2)
   assert.equal(run(COMMUNITY_PICK_PX, null), 0)
   assert.equal(run(COMMUNITY_PICK_PX, 2), 1)
+  // The one picked in the panel: yellow, even with nothing else lit.
+  const spot = recorder()
+  drawCommunities(spot.ctx, makeScene(cam({ cx: 500, cy: 470, s: COMMUNITY_PICK_PX }), WHOLE, 0, false), list, null, 1)
+  assert.equal(spot.count('stroke'), 1)
   const off = recorder()
   drawCommunities(off.ctx, makeScene(cam({ cx: 100, cy: 100, s: 2 }), WHOLE, 0, false), list, null)
   assert.equal(off.count('stroke'), 0, 'off screen')

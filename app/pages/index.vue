@@ -23,16 +23,25 @@ const {
   select: onSelect, openEmpty: onEmpty, openHeart, openCommunity, closeCommunity,
   onArrived, togglePanel, onLatest, report: onReport,
 } = panels
-const { mine, add: addMine } = useMine()
+const { mine, heads: myHeads, add: addMine } = useMine()
 const { pricing, milestones } = usePricing()
 const lit = useWallFilter(panels, mine, milestones)
 const {
-  filter, countryFilter, myFilter, counts, myFrames, spotlight, label: litLabel,
-  applyTag: applyFilter, applyCountry, applyMine, clear: clearLit,
+  filter, countryFilter, communityFilter, myFilter, counts, myFrames, spotlight, label: litLabel,
+  applyTag: applyFilter, applyCountry, applyCommunity, applyMine, clear: clearLit,
 } = lit
 const { showZones, effects, sound, soundMuted, toggleZones, toggleEffects, toggleSound } = useWallSettings()
 const { goToNumber, pickLive, openToast, openHead, flyToCommunity } = useWallFlights(wall, view, panels, addMine)
-const { shapes: communityShapes } = useCommunities()
+const { shapes: communityShapes, top: communityTop } = useCommunities()
+// The communities the visitor heads (one of their frames is the head): from
+// the owner key, and from the top (a head frame of theirs), biggest first.
+const yourCommunities = computed(() => {
+  const own = new Set(mine.value)
+  const rows = communityTop.value?.communities ?? []
+  const ids = new Set([...myHeads.value, ...rows.filter((c) => own.has(c.head.id)).map((c) => c.id)])
+  const size = (id: number) => rows.find((c) => c.id === id)?.members ?? 0
+  return [...ids].sort((a, b) => size(b) - size(a))
+})
 useUnwrapped(selected)
 
 // While the wall moves (drag, zoom, a flight) the floating UI fades back; it
@@ -130,6 +139,7 @@ watch([status, wall], ([s, w]) => {
           :ghost="emptyGhost"
           :communities="communityShapes"
           :community-id="litCommunity"
+          :spot-community="communityFilter"
           @community="openCommunity($event)"
           @select="onSelect"
           @empty="onEmpty"
@@ -189,7 +199,7 @@ watch([status, wall], ([s, w]) => {
       <WallPanel v-model:tab="panel" :mobile="mobile" class="panel-host">
         <template #live><RecentFeed embedded @pick="pickLive" @arrived="onArrived" @latest="onLatest" /></template>
         <template #countries><WallCountries embedded only="countries" :active="countryFilter" @filter="applyCountry" /></template>
-        <template #communities><WallCommunities :active="litCommunity" @pick="flyToCommunity" /></template>
+        <template #communities><WallCommunities :active="communityFilter" :yours="yourCommunities" @filter="applyCommunity" /></template>
         <template #prices><WallStats @highlight="highlightZone = $event" @fit="fitZone" /></template>
       </WallPanel>
 

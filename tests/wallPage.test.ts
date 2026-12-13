@@ -26,7 +26,7 @@ test('a tour keeps whole positive numbers, at most 50', () => {
   assert.equal(tourNumbers(Array.from({ length: 60 }, (_, i) => i + 1).join(',')).length, 50)
 })
 
-const off: Lit = { tag: null, country: null, mine: false }
+const off: Lit = { tag: null, country: null, community: null, mine: false }
 const near = { id: 1, number: 777, x: 486, y: 500, size: 1, country: 'KZ' }
 const far = { id: 2, number: 4812, x: 400, y: 400, size: 1, country: 'DE' }
 
@@ -43,7 +43,10 @@ test('the lit pill and Esc on the filter', () => {
   assert.deepEqual(litLabel({ ...off, mine: true }, 2), { icon: '●', flag: null, label: 'My frames', count: 2 })
   assert.equal(litLabel({ ...off, tag: 'founder' }, 1)?.label, 'Founders')
   assert.equal(litLabel({ ...off, country: 'DE' }, 1)?.flag, 'DE')
-  assert.deepEqual(escapeLit({ tag: 'founder', country: 'DE', mine: true }), { tag: null, country: 'DE', mine: true })
+  assert.deepEqual(escapeLit({ tag: 'founder', country: 'DE', community: null, mine: true }), { tag: null, country: 'DE', community: null, mine: true })
+  assert.deepEqual(litFrames([near, far], { ...off, community: 7 }, [], NO_MILESTONES), [], 'a community lights its outline, not its frames')
+  assert.deepEqual(litLabel({ ...off, community: 7 }, 12, 'Book club'), { icon: undefined, flag: null, label: 'Book club', count: 12 })
+  assert.deepEqual(escapeLit({ ...off, community: 7, mine: true }), { ...off, mine: true })
   assert.deepEqual(escapeLit({ ...off, country: 'DE', mine: true }), { ...off, mine: true })
   assert.deepEqual(escapeLit({ ...off, mine: true }), off)
 })

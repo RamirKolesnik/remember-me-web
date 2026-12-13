@@ -75,7 +75,9 @@ const props = withDefaults(defineProps<{
   communities?: CommunityShape[]
   /** The community lit on the wall (a member's card or its plate is open): its whole edge glows. */
   communityId?: number | null
-}>(), { communities: () => [], communityId: null, fitHeart: false, effects: true, sound: false, ceremonySound: true, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, initialCellPx: 32, showZones: false, closed: () => [] })
+  /** The community picked in the Communities panel: its whole edge in the spotlight yellow. */
+  spotCommunity?: number | null
+}>(), { communities: () => [], communityId: null, spotCommunity: null, fitHeart: false, effects: true, sound: false, ceremonySound: true, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, initialCellPx: 32, showZones: false, closed: () => [] })
 
 const emit = defineEmits<{
   select: [frame: WallFrame | null]
@@ -269,7 +271,7 @@ function draw() {
   lap('hints')
 
   // Communities: faint far out, the lit one glows (canvas/layers/communities.ts).
-  drawCommunities(ctx, sc, props.communities, props.communityId)
+  drawCommunities(ctx, sc, props.communities, props.communityId, props.spotCommunity)
   lap('communities')
 
   drawFresh(ctx, sc, lit)
@@ -741,7 +743,7 @@ watch(() => props.effects, (on) => {
 
 watch(
   () => [props.selectedId, props.placing, props.mine, props.heartActive, props.highlightZone, props.frames, props.showZones, props.closed, props.spotlight, props.suggest,
-    props.communities, props.communityId,
+    props.communities, props.communityId, props.spotCommunity,
     props.ghost?.x, props.ghost?.y, props.ghost?.size, props.ghost?.valid],
   requestDraw,
 )
