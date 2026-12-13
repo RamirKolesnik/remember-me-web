@@ -296,12 +296,12 @@ const stack = computed(() => items.value.slice(0, 3))
 .feed__zone { overflow: hidden; text-overflow: ellipsis; }
 .feed__now {
   display: flex; align-items: center; gap: 8px; margin: 0 6px 4px; padding: 10px 4px;
-  color: var(--accent-ink);
+  color: var(--accent);
   border-bottom: 2px solid var(--line); /* divider between the heart's pace and the rows */
 }
-.feed__bpm { flex: none; font-family: var(--font-pixel); font-weight: 800; font-size: 18px; line-height: 1; letter-spacing: 0.02em; white-space: nowrap; }
+.feed__bpm { flex: none; font-family: var(--font-pixel); font-weight: 900; font-size: 18px; line-height: 1; letter-spacing: 0.02em; white-space: nowrap; }
 .feed__bpm-note { min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.feed__beat { color: var(--heart); flex: none; }
+.feed__beat { color: var(--accent); flex: none; }
 .feed__beat--on { animation: beat 1.2s ease-in-out infinite; }
 @keyframes beat { 0%, 60%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1.05); } 45% { transform: scale(1.2); } }
 .feed__time { align-self: flex-start; padding-top: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }

@@ -44,12 +44,44 @@ export const PIXEL_ICONS = {
   'sound-on': 'M13 22h-2v-2H9v-2h2V6H9V4h2V2h2v20Zm-4-4H7v-2h2v2Zm10 0h-4v-2h4v2ZM7 10H5v4h2v2H3V8h4v2Zm14 6h-2V8h2v8Zm-4-2h-2v-4h2v4ZM9 8H7V6h2v2Zm10 0h-4V6h4v2Z',
   // volume — sound off
   'sound-off': 'M17 22h-2v-2h-2v-2h2V6h-2V4h2V2h2v20Zm-4-4h-2v-2h2v2ZM11 8v2H9v4h2v2H7V8h4Zm2 0h-2V6h2v2Z',
+  // eye — show on the wall (drawn here, 2× the 12 px bitmap)
+  eye: 'M8 4h8v2h-8zM4 6h4v2h-4zM16 6h4v2h-4zM2 8h2v2h-2zM10 8h4v2h-4zM20 8h2v2h-2zM0 10h2v2h-2zM8 10h8v2h-8zM22 10h2v2h-2zM0 12h2v2h-2zM8 12h8v2h-8zM22 12h2v2h-2zM2 14h2v2h-2zM10 14h4v2h-4zM20 14h2v2h-2zM4 16h4v2h-4zM16 16h4v2h-4zM8 18h8v2h-8z',
+  // eye, crossed out — hide from the wall
+  'eye-off': 'M2 2h2v2h-2zM4 4h2v2h-2zM8 4h8v2h-8zM4 6h4v2h-4zM16 6h4v2h-4zM2 8h2v2h-2zM8 8h2v2h-2zM20 8h2v2h-2zM0 10h2v2h-2zM10 10h2v2h-2zM22 10h2v2h-2zM0 12h2v2h-2zM12 12h2v2h-2zM22 12h2v2h-2zM2 14h2v2h-2zM14 14h2v2h-2zM20 14h2v2h-2zM4 16h4v2h-4zM16 16h4v2h-4zM8 18h8v2h-8zM18 18h2v2h-2zM20 20h2v2h-2z',
 } as const satisfies Record<string, string>
 
 export type IconName = keyof typeof PIXEL_ICONS
 
 /** Hand-checked 12×12 versions for icons shown at 12 px. */
 export const SMALL_ICONS: Partial<Record<IconName, readonly string[]>> = {
+  eye: [
+    '............',
+    '............',
+    '....####....',
+    '..##....##..',
+    '.#...##...#.',
+    '#...####...#',
+    '#...####...#',
+    '.#...##...#.',
+    '..##....##..',
+    '....####....',
+    '............',
+    '............',
+  ],
+  'eye-off': [
+    '............',
+    '.#..........',
+    '..#.####....',
+    '..##....##..',
+    '.#..#.....#.',
+    '#....#.....#',
+    '#.....#....#',
+    '.#.....#..#.',
+    '..##....##..',
+    '....####.#..',
+    '..........#.',
+    '............',
+  ],
   search: [
     '............',
     '...####.....',

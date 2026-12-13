@@ -5,6 +5,7 @@ const state = {
   mine: shallowRef<string | null>(null),
   mineAsked: false,
 }
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1'])
 
 /**
  * Frames per country. Live: from the shared poll (useLive, once a minute
@@ -18,6 +19,12 @@ export function useCountries() {
   async function findMine() {
     if (state.mineAsked) return
     state.mineAsked = true
+    // On localhost the visitor is always in the US: the plaque then shows a
+    // country that is on the wall, whatever the developer's own language.
+    if (LOCAL_HOSTS.has(location.hostname)) {
+      state.mine.value = 'US'
+      return
+    }
     const guess = countryFromLocale(navigator.languages?.find((l) => countryFromLocale(l)) ?? navigator.language)
     state.mine.value = guess
     if (!api.live) return
