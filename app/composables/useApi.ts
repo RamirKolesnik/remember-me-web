@@ -1,5 +1,5 @@
 import type {
-  ApiErrorBody, ApiFrame, ApiFrameCard, ApiProfile, CellsAnswer, CommunityAnswer, CommunityRequest, CountryAnswer, FrameProfile,
+  ApiErrorBody, ApiFrame, ApiFrameCard, ApiProfile, CellsAnswer, CommunityAnswer, CommunityRequest, CommunityTop, CountryAnswer, FrameProfile,
   HandleAnswer, HoldsAnswer, LiveAnswer, MyFramesAnswer, MyProfileAnswer, PhotoAnswer, ProfileRequest,
   ReserveAnswer, ReserveRequest, UnwrapRequest,
 } from '~/shared/api'
@@ -106,5 +106,7 @@ export function useApi() {
       handle: (handle: string) => get<HandleAnswer>(`/handles/${handle}`, ownerIfAny()),
     },
     community: (id: number) => get<CommunityAnswer>(`/communities/${id}`),
+    /** Communities whose name has the text in it, wherever they stand. */
+    searchCommunities: (q: string, limit = 5) => get<CommunityTop>(`/communities?q=${encodeURIComponent(q)}&limit=${limit}`),
   }
 }

@@ -1,6 +1,8 @@
 import { fromApi, type WallFrame } from '~/composables/useWall'
 import type { CommunityAnswer, CommunityTop, CommunityTopRow } from '~/shared/api'
+import { demoCommunityInfo, demoCommunityTop } from '~/shared/demo'
 import { outlineOf, type Outline } from '~/shared/perimeter'
+import { searchCommunities } from '~/shared/community'
 
 export type { CommunityTop, CommunityTopRow }
 
@@ -20,16 +22,18 @@ const state = {
  * Communities: the top (from the shared poll, useLive, once a minute while
  * the tab is visible), a community's plate (GET /communities/:id, kept half a
  * minute) and the outlines of those on the loaded wall, from their frames.
- * The demo wall has none.
+ * Demo: the crowded wall (`?demo=N`) has communities in its first zone; the
+ * top and the plates are worked out from its frames (shared/demo.ts).
  */
 export function useCommunities() {
   const api = useApi()
   const { frames } = useWall()
-  const { communities: top } = useLive()
+  const { communities: liveTop } = useLive()
+  const top = computed<CommunityTop | null>(() => (api.live ? liveTop.value : demoCommunityTop(frames.value)))
 
   /** A community's plate; `fresh` skips the half-minute cache (after renaming it). */
   function info(id: number, fresh = false): Promise<CommunityInfo | null> {
-    if (!api.live) return Promise.resolve(null)
+    if (!api.live) return Promise.resolve(demoCommunityInfo(frames.value, id))
     const hit = state.info.get(id)
     if (hit && !fresh && Date.now() - hit.at < INFO_TTL_MS) return hit.p
     const p = api.community(id)
@@ -56,8 +60,14 @@ export function useCommunities() {
     return out
   })
 
+  /** Communities by name, wherever they stand (GET /communities?q); demo: from its top. Null if the API failed. */
+  function search(q: string, limit = 5): Promise<CommunityTopRow[] | null> {
+    if (!api.live) return Promise.resolve(searchCommunities(top.value?.communities ?? [], q, limit))
+    return api.searchCommunities(q, limit).then((r) => r.communities).catch(() => null)
+  }
+
   /** The frames of a community on the loaded wall. */
   const membersOf = (id: number) => frames.value.filter((f) => f.community === id)
 
-  return { top, info, shapes, membersOf }
+  return { top, info, search, shapes, membersOf }
 }

@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildDemoFrames, demoCount } from '../app/shared/demo.ts'
+import { buildDemoFrames, demoCommunities, demoCommunityInfo, demoCommunityTop, demoCount } from '../app/shared/demo.ts'
+import { COMMUNITY_THRESHOLD } from '../app/shared/community.ts'
 import { GIFT_NAME } from '../app/shared/gifts.ts'
-import { isHeartArea, WALL_SIZE } from '../app/shared/wall.ts'
+import { isHeartArea, WALL_SIZE, ZONES } from '../app/shared/wall.ts'
 
 test('demoCount reads ?demo=N', () => {
   assert.equal(demoCount(''), null)
@@ -62,4 +63,45 @@ test('asking for more than the wall holds fills every free cell', () => {
   let free = 0
   for (let y = 0; y < WALL_SIZE; y++) for (let x = 0; x < WALL_SIZE; x++) if (!isHeartArea(x, y)) free++
   assert.equal(frames.length, free)
+})
+
+test('a crowded demo wall fills its first zone whole, cut into communities', () => {
+  const frames = buildDemoFrames(200_000)
+  const zone = ZONES[0]!
+  const inZone = (f: { x: number; y: number }) => f.x >= zone.min && f.x <= zone.max && f.y >= zone.min && f.y <= zone.max
+  const first = frames.filter(inZone)
+  assert.equal(first.length, zone.capacity, 'every free cell of the first zone is taken')
+  assert.ok(first.every((f) => f.community && !f.gift), 'all in a community, no gifts')
+  assert.ok(frames.filter((f) => !inZone(f)).every((f) => f.community === null))
+  // Each community is one piece (across sides) and big enough to be named.
+  const { list } = demoCommunities()
+  assert.ok(list.length >= 25, `${list.length} communities`)
+  const at = new Map(first.map((f) => [f.y * WALL_SIZE + f.x, f.community!]))
+  for (const c of list) {
+    const start = c.head.y * WALL_SIZE + c.head.x
+    assert.equal(at.get(start), c.id, `the head of ${c.name} is in it`)
+    const seen = new Set([start])
+    const todo = [start]
+    while (todo.length) {
+      const k = todo.pop()!
+      for (const n of [k + 1, k - 1, k + WALL_SIZE, k - WALL_SIZE]) {
+        if (!seen.has(n) && at.get(n) === c.id) { seen.add(n); todo.push(n) }
+      }
+    }
+    const size = first.filter((f) => f.community === c.id).length
+    assert.equal(seen.size, size, `${c.name} is one piece`)
+    assert.ok(size > COMMUNITY_THRESHOLD + 1, `${c.name} can be named`)
+  }
+  const top = demoCommunityTop(frames)
+  assert.equal(top.total, list.length)
+  assert.equal(top.communities.reduce((s, r) => s + r.members, 0), zone.capacity)
+  assert.equal(top.communities[0]!.place, 1)
+  const plate = demoCommunityInfo(frames, top.communities[0]!.id)!
+  assert.equal(plate.members, top.communities[0]!.members)
+  assert.equal(plate.head.community, plate.id)
+})
+
+test('the default demo wall has no communities', () => {
+  assert.ok(buildDemoFrames().every((f) => f.community === null))
+  assert.equal(demoCommunityTop(buildDemoFrames()).total, 0)
 })

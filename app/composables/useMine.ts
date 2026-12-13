@@ -4,11 +4,13 @@ import { readMine } from '~/shared/mine'
  * The frames this visitor bought (the wall marks them "You"): remembered in
  * the browser (shared/mine.ts), plus the frames of their owner key from any
  * device that used the key. A frame bought in another tab of this browser
- * becomes "You" here too.
+ * becomes "You" here too. `heads`: the communities their frames head (from
+ * the owner key).
  */
 export function useMine() {
   const api = useApi()
   const mine = ref<number[]>([])
+  const heads = ref<number[]>([])
   const { remember: rememberGroups } = useMyGroups()
 
   function add(ids: readonly number[]) {
@@ -22,6 +24,7 @@ export function useMine() {
       const res = await api.me.frames()
       rememberGroups(res.frames)
       add(res.frames.map((f) => f.id))
+      heads.value = (res.communities ?? []).map((c) => c.id)
     } catch { /* the browser's own list still works */ }
   }
 
@@ -36,5 +39,5 @@ export function useMine() {
   })
   onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
 
-  return { mine, add }
+  return { mine, heads, add }
 }
