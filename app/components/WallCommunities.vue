@@ -40,11 +40,22 @@ const SHORT = 5
 const LONG = 10
 const all = ref(false)
 const rows = computed(() => (top.value?.communities ?? []).slice(0, all.value ? LONG : SHORT))
+// Under the list, like the countries' "+N more": the communities not shown and
+// their people (from the frames on the loaded wall, as the top doesn't carry them).
+const { frames } = useWall()
+const rest = computed(() => {
+  const more = (top.value?.total ?? 0) - rows.value.length
+  if (more <= 0) return null
+  const shownIds = new Set(rows.value.map((c) => c.id))
+  let people = 0
+  for (const f of frames.value) if (f.community && !shownIds.has(f.community)) people++
+  return { communities: more, people }
+})
 const fmt = (n: number) => n.toLocaleString('en-US')
 // The bar is relative to the leader, so the top row is always full.
-const barOf = (members: number) => {
+const shareOf = (members: number) => {
   const lead = top.value?.communities[0]?.members ?? 0
-  return lead > 0 ? `max(3px, ${(members / lead) * 100}%)` : '0'
+  return lead > 0 ? members / lead : 0
 }
 const initials = (name: string) => name.trim().split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase() || '?'
 
@@ -146,7 +157,7 @@ function onKey(e: KeyboardEvent) {
               {{ ordinal(c.place) }}
               <b class="cm__n">{{ fmt(c.members) }}</b>
             </span>
-            <span class="cm__bar cm__bar--hit" aria-hidden="true"><i :style="{ width: barOf(c.members) }" /></span>
+            <PixelBar :segments="1" class="cm__bar cm__bar--hit" :share="shareOf(c.members)" aria-hidden="true" />
           </li>
         </ul>
         <p v-else-if="searching" class="cm__empty">Searching…</p>
@@ -202,12 +213,16 @@ function onKey(e: KeyboardEvent) {
             </span>
             <span class="cm__name">{{ c.name }}</span>
             <b class="cm__n">{{ fmt(c.members) }}</b>
-            <span class="cm__bar" aria-hidden="true"><i :style="{ width: barOf(c.members) }" :class="{ 'cm__bar--lead': i === 0 }" /></span>
+            <PixelBar :segments="1" class="cm__bar" :class="{ 'cm__bar--lead': i === 0 }" :share="shareOf(c.members)" aria-hidden="true" />
           </button>
         </li>
       </ol>
       <template v-if="top.communities.length > SHORT && !query">
-        <hr class="cm__rule">
+        <p v-if="rest" class="cm__rest">
+          <span>+{{ fmt(rest.communities) }} more {{ rest.communities === 1 ? 'community' : 'communities' }}</span>
+          <b>{{ fmt(rest.people) }} {{ rest.people === 1 ? 'person' : 'people' }}</b>
+        </p>
+        <hr v-else class="cm__rule">
         <button type="button" class="cm__more" :aria-expanded="all" @click="all = !all">
           {{ all ? 'Show less' : 'Show more' }}
         </button>
@@ -245,7 +260,7 @@ function onKey(e: KeyboardEvent) {
   transition: background 0.15s, box-shadow 0.15s;
   display: grid;
   grid-template-columns: 18px 18px 1fr auto;
-  grid-template-rows: auto 3px;
+  grid-template-rows: auto 6px;
   align-items: center;
   column-gap: 6px;
   row-gap: 4px;
@@ -255,7 +270,7 @@ function onKey(e: KeyboardEvent) {
 .cm__row--lit, .cm__row--lit:hover { background: var(--accent-soft); --ring: rgba(207, 49, 42, 0.28); }
 .cm__row--lit .cm__name { color: var(--ink); font-weight: 600; }
 .cm__row--lit .cm__rank { color: var(--accent-ink); }
-.cm__row--lit .cm__bar i { background: var(--accent-ink); opacity: 1; }
+.cm__row--lit .cm__bar { --bar-fill: var(--accent-ink); }
 .cm__rank { grid-row: 1 / 3; line-height: 1; font-family: var(--font-pixel); font-weight: 800; font-size: 15px; color: var(--muted); text-align: left; font-variant-numeric: tabular-nums; }
 /* The head frame's photo, in the flag's place. */
 .cm__pic {
@@ -276,9 +291,9 @@ function onKey(e: KeyboardEvent) {
 .cm__pic img { width: 100%; height: 100%; object-fit: cover; }
 .cm__name { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cm__n { font-family: var(--font-pixel); font-size: 15px; font-weight: 800; letter-spacing: 0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
-.cm__bar { grid-row: 2; grid-column: 3 / 5; height: 3px; border-radius: 0; background: var(--line-soft); overflow: hidden; }
-.cm__bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent-ink); opacity: 0.7; }
-.cm__bar i.cm__bar--lead { background: var(--heart); opacity: 1; box-shadow: 0 0 6px var(--heart); }
+/* PixelBar, like the zones' in Prices (13.12.2026): the fill colour via --bar-fill. */
+.cm__bar { grid-row: 2; grid-column: 3 / 5; --bar-fill: rgba(238, 106, 85, 0.7); }
+.cm__bar.cm__bar--lead { --bar-fill: var(--heart); }
 .cm__row--me .cm__name { color: var(--ink); font-weight: 600; }
 .cm__row--me .cm__rank { color: var(--accent-ink); }
 /* The lit (or own) community: where it stands, even outside the top. */
@@ -371,7 +386,7 @@ function onKey(e: KeyboardEvent) {
 .cm__hit {
   display: grid;
   grid-template-columns: 18px 1fr auto;
-  grid-template-rows: auto 3px;
+  grid-template-rows: auto 6px;
   align-items: center;
   column-gap: 6px;
   row-gap: 4px;
@@ -383,7 +398,20 @@ function onKey(e: KeyboardEvent) {
 .cm__bar.cm__bar--hit { grid-column: 2 / 4; }
 .cm__hit--active { background: var(--line-soft); }
 .cm__hitmeta { display: inline-flex; align-items: baseline; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
-.cm__rule { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line-soft); }
+/* "+27 more communities · 1,204 people": like the countries' .cty__rest. */
+.cm__rest {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cm__rest b { color: var(--ink-2); font-weight: 600; }
+.cm__rule {width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line-soft); }
 .cm__more {
   align-self: flex-start;
   padding: 0;

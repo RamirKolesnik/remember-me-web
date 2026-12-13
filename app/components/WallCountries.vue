@@ -39,9 +39,9 @@ const table = computed(() => (stats.value ? countryTable(stats.value, TOP) : nul
 const fmt = (n: number) => n.toLocaleString('en-US')
 const pct = (share: number, known: number) => formatShare(Math.round(share * known), known)
 // The bar is relative to the leader, so the top row is always full.
-const barOf = (count: number) => {
+const shareOf = (count: number) => {
   const lead = table.value?.top[0]?.count ?? 0
-  return lead > 0 ? `max(3px, ${(count / lead) * 100}%)` : '0'
+  return lead > 0 ? count / lead : 0
 }
 
 // Search: type a country, pick it, see where it stands even outside the top.
@@ -180,7 +180,7 @@ const open = computed(() => props.embedded || !collapsed.value)
                 <b class="cty__pct">{{ pct(placeOf(code)!.share, table.known) }}</b>
               </span>
               <span v-else class="cty__hitmeta cty__hitmeta--none">No one yet</span>
-              <span class="cty__bar cty__bar--hit" aria-hidden="true"><i :style="{ width: barOf(placeOf(code)?.count ?? 0) }" /></span>
+              <PixelBar :segments="1" class="cty__bar cty__bar--hit" :share="shareOf(placeOf(code)?.count ?? 0)" aria-hidden="true" />
             </li>
           </ul>
           <p v-else class="cty__empty">No country called “{{ query.trim() }}”.</p>
@@ -227,7 +227,7 @@ const open = computed(() => props.embedded || !collapsed.value)
               <span class="fi cty__flag" :class="`fi-${r.code.toLowerCase()}`" aria-hidden="true" />
               <span class="cty__name">{{ r.name }}</span>
               <b class="cty__pct">{{ pct(r.share, table.known) }}</b>
-              <span class="cty__bar" aria-hidden="true"><i :style="{ width: barOf(r.count) }" :class="{ 'cty__bar--lead': i === 0 }" /></span>
+              <PixelBar :segments="1" class="cty__bar" :class="{ 'cty__bar--lead': i === 0 }" :share="shareOf(r.count)" aria-hidden="true" />
             </button>
           </li>
         </ol>
@@ -322,7 +322,7 @@ const open = computed(() => props.embedded || !collapsed.value)
   transition: background 0.15s, box-shadow 0.15s;
   display: grid;
   grid-template-columns: 18px 18px 1fr auto;
-  grid-template-rows: auto 3px;
+  grid-template-rows: auto 6px;
   align-items: center;
   column-gap: 6px;
   row-gap: 4px;
@@ -342,9 +342,9 @@ const open = computed(() => props.embedded || !collapsed.value)
 .cty__pct { font-family: var(--font-pixel); font-size: 15px; font-weight: 800; letter-spacing: 0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
 /* Rank and flag sit in the middle of the whole row, bar included. */
 .cty__row .cty__flag { grid-row: 1 / 3; }
-.cty__bar { grid-row: 2; grid-column: 3 / 5; height: 3px; border-radius: 0; background: var(--line-soft); overflow: hidden; }
-.cty__bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent-ink); opacity: 0.7; }
-.cty__bar i.cty__bar--lead { background: var(--heart); opacity: 1; box-shadow: 0 0 6px var(--heart); }
+/* PixelBar, like the zones' in Prices (13.12.2026): the fill colour via --bar-fill. */
+.cty__bar { grid-row: 2; grid-column: 3 / 5; --bar-fill: rgba(238, 106, 85, 0.7); }
+.cty__bar.cty__bar--lead { --bar-fill: var(--heart); }
 .cty__rest {
   margin: 0;
   display: flex;
@@ -419,7 +419,7 @@ const open = computed(() => props.embedded || !collapsed.value)
 .cty__hit {
   display: grid;
   grid-template-columns: 18px 1fr auto;
-  grid-template-rows: auto 3px;
+  grid-template-rows: auto 6px;
   align-items: center;
   column-gap: 6px;
   row-gap: 4px;
@@ -461,7 +461,7 @@ const open = computed(() => props.embedded || !collapsed.value)
 .cty__row--lit, .cty__row--lit:hover { background: var(--accent-soft); --ring: rgba(207, 49, 42, 0.28); }
 .cty__row--lit .cty__name { color: var(--ink); font-weight: 600; }
 .cty__row--lit .cty__rank { color: var(--accent-ink); }
-.cty__row--lit .cty__bar i { background: var(--accent-ink); opacity: 1; }
+.cty__row--lit .cty__bar { --bar-fill: var(--accent-ink); }
 .cty__me--lit { background: var(--accent-soft); --ring: rgba(207, 49, 42, 0.28); }
 /* Show on the wall: the same button as the frame card's actions (.act). */
 .cty__show {

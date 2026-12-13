@@ -15,15 +15,10 @@ const fill = computed(() => wallFill(frames.value))
 const fmt = (n: number) => n.toLocaleString('en-US')
 // A started bar never looks empty: anything taken gets at least a sliver.
 const width = (taken: number, total: number) => (taken > 0 ? `max(3px, ${(taken / total) * 100}%)` : '0')
-/** How full step i is: steps before the current one are full, later ones empty. */
-function stepFill(sold: number, capacity: number, i: number, steps: number) {
-  const per = capacity / steps
-  const done = Math.min(Math.max(sold - i * per, 0), per)
-  if (done <= 0) return '0'
-  return `max(2px, ${(done / per) * 100}%)`
-}
 /** Under a tenth of a step left at this price: say it louder. */
 const isHot = (left: number, capacity: number) => left > 0 && left <= capacity / 50
+/** Every cell of the zone is taken: a grey veil and a SOLD OUT stamp. */
+const isSoldOut = (sold: number, capacity: number) => sold >= capacity
 </script>
 
 <template>
@@ -55,9 +50,9 @@ const isHot = (left: number, capacity: number) => left > 0 && left <= capacity /
         v-for="z in pricing.zones"
         :key="z.zone.id"
         class="stats__item"
-        :class="{ 'stats__closed': !z.open }"
+        :class="{ 'stats__closed': !z.open, 'stats__item--sold': isSoldOut(z.sold, z.zone.capacity) }"
         tabindex="0"
-        :aria-label="`${tierOf(z.zone.id).name}: show on the wall`"
+        :aria-label="`${tierOf(z.zone.id).name}${isSoldOut(z.sold, z.zone.capacity) ? ', sold out' : ''}: show on the wall`"
         @mouseenter="emit('highlight', z.zone.id)"
         @mouseleave="emit('highlight', null)"
         @focus="emit('highlight', z.zone.id)"
@@ -74,30 +69,28 @@ const isHot = (left: number, capacity: number) => left > 0 && left <= capacity /
           </span>
         </div>
         <!-- Five price steps; the filled part is how much of the zone is sold. -->
-        <div
+        <PixelBar
           v-if="z.open"
-          class="stats__steps"
+          :share="z.sold / z.zone.capacity"
+          :segments="z.zone.stepsCents.length"
+          :now="z.step"
+          :color="tierOf(z.zone.id).accent"
           role="progressbar"
           :aria-label="`${tierOf(z.zone.id).name} sold`"
           :aria-valuenow="z.sold"
           aria-valuemin="0"
           :aria-valuemax="z.zone.capacity"
           :aria-valuetext="`${formatShare(z.sold, z.zone.capacity)} sold, price step ${z.step + 1} of ${z.zone.stepsCents.length}`"
-        >
-          <span
-            v-for="(_, i) in z.zone.stepsCents"
-            :key="i"
-            class="stats__step"
-            :class="{ 'stats__step--now': i === z.step }"
-          >
-            <i :style="{ width: stepFill(z.sold, z.zone.capacity, i, z.zone.stepsCents.length), background: tierOf(z.zone.id).accent }" />
-          </span>
-        </div>
+        />
         <span class="stats__next" :class="{ 'stats__next--hot': z.open && isHot(z.leftAtPrice, z.zone.capacity) }">
           {{ z.open ? nextStepText(z) : unlockText(pricing, z.zone.wave) }}
         </span>
+        <span v-if="isSoldOut(z.sold, z.zone.capacity)" class="stats__stamp" aria-hidden="true">Sold out</span>
       </li>
     </ul>
+
+    <hr class="stats__rule">
+    <NuxtLink to="/immortalize" class="btn stats__cta">Immortalize yourself</NuxtLink>
   </section>
 </template>
 
@@ -131,31 +124,54 @@ const isHot = (left: number, capacity: number) => left > 0 && left <= capacity /
 .stats__bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .stats__bar--total { height: 8px; }
 .stats__bar--total i { background: var(--heart); box-shadow: 0 0 8px var(--heart); }
+/* Like the Countries / Communities rows: 2px out to the panel's edge, 7px 8px inside. */
 .stats__zones {
-  margin: 0;
+  margin: 0 -2px;
   padding: 12px 0 0;
   border-top: 1px solid var(--line-soft);
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
 }
-.stats__zones li { display: flex; flex-direction: column; gap: 4px; }
-.stats__item { margin: 0 -6px; padding: 4px 6px; border-radius: 0; clip-path: var(--px-soft); cursor: pointer; transition: background 0.15s; }
+.stats__zones li { display: flex; flex-direction: column; gap: 5px; }
+.stats__item { position: relative; padding: 7px 8px; border-radius: 0; clip-path: var(--px-soft); cursor: pointer; transition: background 0.15s; }
 .stats__item:hover, .stats__item:focus-visible { background: var(--line-soft); outline: none; }
 .stats__price { font-family: var(--font-pixel); font-size: 16px; font-weight: 800; letter-spacing: 0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
-.stats__lock { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; color: var(--muted); }
-.stats__steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
-.stats__step { height: 4px; border-radius: 0; background: var(--line-soft); overflow: hidden; }
-.stats__step--now { outline: 1px solid rgba(255, 255, 255, 0.35); outline-offset: 0; }
-.stats__step i { display: block; height: 100%; }
-.stats__next { font-size: 10px; line-height: 1.35; color: var(--muted); }
+.stats__lock { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.stats__next { font-size: 12px; line-height: 1.4; color: var(--muted); }
 .stats__next--hot { color: var(--heart); font-weight: 600; }
 .stats__closed .stats__zone { opacity: 0.6; }
-.stats__zone { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-2); }
+.stats__zone { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); }
 .stats__zone i { width: 8px; height: 8px; border-radius: 0; border: 0; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.12); }
 .stats__pct { font-size: 11px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* Sold out: a grey veil over the row and a SOLD OUT stamp across it. */
+.stats__item--sold > :not(.stats__stamp) { filter: grayscale(1); opacity: 0.45; }
+.stats__item--sold::after { content: ''; position: absolute; inset: 0; background: rgba(120, 110, 115, 0.18); pointer-events: none; }
+.stats__stamp {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  transform: translate(-50%, -50%) rotate(-8deg);
+  padding: 3px 8px 2px;
+  border: 2px solid var(--accent-ink);
+  clip-path: var(--px-round-in);
+  font-family: var(--font-pixel);
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--accent-ink);
+  background: rgba(22, 13, 17, 0.55);
+  pointer-events: none;
+}
+.stats__rule { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line-soft); }
+.stats__cta { width: 100%; }
 @media (max-width: 720px) {
   .stats { width: auto; }
+  .stats__item { padding: 10px 8px; }
 }
 </style>
