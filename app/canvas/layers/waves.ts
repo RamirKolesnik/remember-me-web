@@ -5,10 +5,13 @@
  * collectRings only reads; the component drops spent waves and pulses first
  * (waveSpent, pulseSpent with prune from scene.ts). Covered by tests/layers.test.ts.
  */
+import { clamp } from '../motion.ts'
 import { clipOpen, type Ring, type Scene } from './scene.ts'
 
 /** How long one beat shows (shape and the ring it sends out), in seconds. */
 export const BEAT_SHOW = 1.4
+/** How far the beat's ring runs close up, in screen px (farther far out, see collectRings). */
+export const BEAT_PX = 420
 /** How far past the barrier a wave keeps breaking, in screen px. */
 export const SPLASH_PX = 140
 /** A new frame's pulse: how long it runs and how fast (screen px per second). */
@@ -52,7 +55,9 @@ export function collectRings(sc: Scene, input: RingsInput): Ring[] {
   const near = hcx > -500 && hcy > -500 && hcx < width + 500 && hcy < height + 500
   if (near && dt >= 0 && dt < BEAT_SHOW) {
     const ph = dt / BEAT_SHOW
-    rings.push({ x: hcx, y: hcy, r: ph * 420, a: 0.16 * (1 - ph), rgb: '255, 80, 105', w: 26 })
+    // Far out the beat runs on to the fence of the open part, to break on it.
+    const max = BEAT_PX + sc.far * Math.max(0, sc.ow * 0.6 - BEAT_PX)
+    rings.push({ x: hcx, y: hcy, r: ph * max, a: 0.16 * (1 - ph), rgb: '255, 80, 105', w: 26 })
   }
   // The visitor's waves: a tap sends one, the explosion four shock waves.
   for (let i = waves.length - 1; i >= 0; i--) {
@@ -83,6 +88,33 @@ export function drawRings(ctx: CanvasRenderingContext2D, sc: Scene, rings: reado
     ctx.lineWidth = ring.w
     ctx.strokeStyle = `rgba(${ring.rgb}, ${ring.a})`
     ctx.stroke()
+  }
+  ctx.restore()
+}
+
+/**
+ * Far out the rings would run unseen under the frames (owner, 13.12.2026), and
+ * the frames are too small to light their rims: each ring is drawn again over
+ * the frames as a broad band of light that brightens the cells it passes,
+ * fading in with sc.far. Close up the frames' rims show the rings instead.
+ */
+export function drawRingLight(ctx: CanvasRenderingContext2D, sc: Scene, rings: readonly Ring[]) {
+  if (sc.far <= 0 || !rings.length) return
+  ctx.save()
+  clipOpen(ctx, sc)
+  ctx.globalCompositeOperation = 'lighter'
+  for (const ring of rings) {
+    const a = Math.min(0.5, ring.a * 2.5) * sc.far
+    if (a < 0.01 || ring.r <= 0) continue
+    // Half the band's width: broad for the beat, narrower for a new frame's pulse.
+    const half = clamp(ring.w * 1.6, 10, 44)
+    const inner = Math.max(0, ring.r - half), outer = ring.r + half
+    const g = ctx.createRadialGradient(ring.x, ring.y, inner, ring.x, ring.y, outer)
+    g.addColorStop(0, `rgba(${ring.rgb}, 0)`)
+    g.addColorStop((ring.r - inner) / (outer - inner), `rgba(${ring.rgb}, ${a})`)
+    g.addColorStop(1, `rgba(${ring.rgb}, 0)`)
+    ctx.fillStyle = g
+    ctx.fillRect(ring.x - outer, ring.y - outer, outer * 2, outer * 2)
   }
   ctx.restore()
 }

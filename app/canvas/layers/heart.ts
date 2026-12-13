@@ -218,11 +218,15 @@ export function bloodSpent(sc: Scene, bl: Blood, now: number) {
  * Blood from the heart: a drop runs down every vessel and on to the end of its
  * path, even after the pointer has left the heart. It is blood, not light:
  * a gradient from dark burgundy at the tail to bright scarlet at the head
- * (owner, 09.12.2026: no white), drawn in steps along the dash.
+ * (owner, 09.12.2026: no white), drawn in steps along the dash. Far out it
+ * runs over the frames (draw() calls it after them), a little thinner there
+ * (owner, 13.12.2026: fat drops far out).
  */
 export function drawBlood(ctx: CanvasRenderingContext2D, sc: Scene, bloods: readonly Blood[], now: number) {
   const { s, sx, sy } = sc
   const vw = vesselPx(s)
+  const minW = 2.5 - 0.7 * sc.far
+  const thin = 1 - 0.3 * sc.far
   ctx.save()
   clipOpen(ctx, sc)
   ctx.lineJoin = 'round'
@@ -248,7 +252,7 @@ export function drawBlood(ctx: CanvasRenderingContext2D, sc: Scene, bloods: read
         ctx.setLineDash([seg, 1e7])
         ctx.lineDashOffset = -(at - seg)
         // Wider than the vessel, so the drop reads as blood pushing through it.
-        ctx.lineWidth = Math.max(2.5, vw * v.width * (1.7 + 0.9 * (1 - share)))
+        ctx.lineWidth = Math.max(minW, vw * v.width * (1.7 + 0.9 * (1 - share)) * thin)
         ctx.strokeStyle = `rgba(${rgb}, ${a * fade})`
         ctx.stroke()
       }

@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boxOf, LOCKET, makeScene, onScreen } from '../app/canvas/layers/scene.ts'
-import { openArea, VESSEL_REACH, VESSELS } from '../app/canvas/layers/grid.ts'
+import { boxOf, FAR_FROM, FAR_TO, farOf, LOCKET, makeScene, onScreen } from '../app/canvas/layers/scene.ts'
+import { drawVesselsOver, openArea, VESSEL_REACH, VESSELS, VESSEL_OVER_PX } from '../app/canvas/layers/grid.ts'
 import { drawFrames, drawFresh, FRESH_MS, type FramesInput } from '../app/canvas/layers/frames.ts'
 import { drawHints, drawMarks, ringPointNear } from '../app/canvas/layers/overlays.ts'
-import { BEAT_SHOW, collectRings, drawRings, drawSplashes, PULSE_MS, PULSE_SPEED, pulseSpent, waveSpent, type Wave } from '../app/canvas/layers/waves.ts'
+import { BEAT_PX, BEAT_SHOW, collectRings, drawRingLight, drawRings, drawSplashes, PULSE_MS, PULSE_SPEED, pulseSpent, waveSpent, type Wave } from '../app/canvas/layers/waves.ts'
 import { bloodSpent, drawBlood, drawDrops, drawFall, drawHeart, drawLocket, dropSpent, heartOnScreen } from '../app/canvas/layers/heart.ts'
 import { COMMUNITY_PICK_PX, drawCommunities } from '../app/canvas/layers/communities.ts'
 import { drawCeremony } from '../app/canvas/layers/ceremony.ts'
@@ -334,4 +334,45 @@ test('ceremony: a gold rim and rings round the frame just bought', () => {
   assert.deepEqual(run({ still: true }), [0, 1], 'nothing moves: the rim stays')
   assert.deepEqual(run({ spot: { ids: new Set() } }), [0, 0], 'a filter\'s rims are the only ones')
   assert.deepEqual(run({ ceremony: null }), [0, 0])
+})
+
+test('far out: the scene says how far, 0 close up and 1 from 4 px cells down', () => {
+  assert.equal(farOf(12), 0)
+  assert.equal(farOf(FAR_FROM), 0)
+  assert.equal(farOf(6), 0.5)
+  assert.equal(farOf(FAR_TO), 1)
+  assert.equal(farOf(1), 1)
+  assert.equal(atHeart(2).far, 1)
+  assert.equal(atHeart(10).far, 0)
+})
+
+test('far out the vessels go over the frames, thicker; close up they do not', () => {
+  const near = recorder()
+  drawVesselsOver(near.ctx, atHeart(10))
+  assert.equal(near.calls.length, 0)
+  const far = recorder()
+  drawVesselsOver(far.ctx, atHeart(2))
+  assert.ok(far.count('stroke') > 0)
+  assert.ok(far.sets.some((x) => x.name === 'globalCompositeOperation' && x.value === 'lighter'), 'a glow with the effects on')
+  const widths = far.sets.filter((x) => x.name === 'lineWidth').map((x) => x.value as number)
+  assert.ok(Math.max(...widths) >= VESSEL_OVER_PX, 'main vessels VESSEL_OVER_PX thick')
+  const calm = recorder()
+  drawVesselsOver(calm.ctx, makeScene(cam({ cx: HEART.cx, cy: HEART.cy, s: 2 }), WHOLE, 0, true))
+  assert.ok(!calm.sets.some((x) => x.name === 'globalCompositeOperation' && x.value === 'lighter'), 'no glow with the effects off')
+  assert.ok(calm.count('stroke') > 0)
+})
+
+test('far out the beat runs to the fence and lights the frames as a band', () => {
+  const open = { min: 351, max: 650 }
+  const sceneAt = (s: number) => makeScene(cam({ cx: HEART.cx, cy: HEART.cy, s, width: 1600, height: 1200 }), open, 0, false)
+  const ringAt = (s: number) => collectRings(sceneAt(s), { dt: BEAT_SHOW * 0.5, waves: [], pulses: [], now: 0 })[0]!
+  assert.equal(ringAt(10).r, BEAT_PX * 0.5, 'close up as before')
+  const far = sceneAt(4)
+  assert.equal(ringAt(4).r, far.ow * 0.6 * 0.5, 'far out: on to the fence')
+  const none = recorder()
+  drawRingLight(none.ctx, sceneAt(10), [ringAt(10)])
+  assert.equal(none.calls.length, 0, 'close up the rims show the rings')
+  const r = recorder()
+  drawRingLight(r.ctx, far, [ringAt(4), { ...ringAt(4), a: 0 }])
+  assert.equal(r.count('fillRect'), 1, 'one band; a spent ring draws nothing')
 })
