@@ -16,7 +16,7 @@ import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, 
 import { makeScene, prune, type Ring } from '~/canvas/layers/scene'
 import { drawClosed, drawEdge, drawFence, drawGround, drawVessels, drawVesselsOver, openArea } from '~/canvas/layers/grid'
 import { drawFrames, drawFresh, FRESH_MS } from '~/canvas/layers/frames'
-import { drawHints, drawMarks } from '~/canvas/layers/overlays'
+import { drawHints, drawMarks, drawZones } from '~/canvas/layers/overlays'
 import { bloodSpent, drawBlood, drawBoomFlash, drawDrops, drawFall, drawHeart, drawHoldEdge, drawLocket, dropSpent, heartOnScreen } from '~/canvas/layers/heart'
 import { BEAT_SHOW, collectRings, drawRingLight, drawRings, drawSplashes, pulseSpent, waveSpent, type Pulse } from '~/canvas/layers/waves'
 import { COMMUNITY_PICK_PX, drawCommunities } from '~/canvas/layers/communities'
@@ -197,8 +197,8 @@ function draw() {
   ctx.fillStyle = COLORS.outside
   ctx.fillRect(0, 0, width, height)
   if (hf.shake > 0.05) ctx.translate((Math.random() * 2 - 1) * hf.shake, (Math.random() * 2 - 1) * hf.shake)
-  // The wall, the warmth round the heart, zones and seams (canvas/layers/grid.ts).
-  drawGround(ctx, sc, props.showZones)
+  // The wall, the warmth round the heart and seams (canvas/layers/grid.ts).
+  drawGround(ctx, sc)
   lap('ground')
 
   // Rings: red from the heart on every beat, the visitor's waves, light pink
@@ -222,7 +222,7 @@ function draw() {
 
   if (hasClosed) drawFence(ctx, sc)
   if (!sc.far) drawSplashes(ctx, sc, rings)
-  drawEdge(ctx, sc, props.highlightZone)
+  drawEdge(ctx, sc)
   lap('vessels')
 
   // Frames (canvas/layers/frames.ts); the new ones among them get lit further up.
@@ -260,6 +260,10 @@ function draw() {
   }
   lap('over')
 
+  // The zones over the frames: the switch, the zone lit from Prices (canvas/layers/overlays.ts).
+  drawZones(ctx, sc, { show: props.showZones, highlight: props.highlightZone })
+  lap('zones')
+
   // Suggested free cells and the filter's rims (canvas/layers/overlays.ts).
   drawHints(ctx, sc, { frames: spot ? [...spot.ids].flatMap((id) => idx.byId.get(id) ?? []) : [], suggest: props.suggest, spot })
   lap('hints')
@@ -289,7 +293,7 @@ function draw() {
   drawCeremony(ctx, sc, { frames: props.frames, ceremony, spot, still: still(), now })
   lap('ceremony')
 
-  // The lit zone's outline, closed-ring labels (only on demand) and the ghost
+  // Closed-ring labels (only on demand) and the ghost
   // of the frame being placed (canvas/layers/overlays.ts).
   if (zoneTip && now > zoneTip.until) zoneTip = null
   drawMarks(ctx, sc, { highlightZone: props.highlightZone, closed: props.closed, tip: zoneTip, cx: cam.cx, cy: cam.cy, ghost: props.ghost })

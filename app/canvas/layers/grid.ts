@@ -1,11 +1,10 @@
 /**
  * The wall itself, under the frames: its dark body, the warmth round the heart,
- * the zones, the seams between the cells, the rings not on sale yet (hatched,
+ * the seams between the cells, the rings not on sale yet (hatched,
  * fenced off) and the vessels running out from the heart. draw() calls these
  * in order, with the heart's rings and blood in between.
  */
 import { WALL_SIZE, ZONES } from '../../shared/wall.ts'
-import { tierOf } from '../../shared/tiers.ts'
 import { makeVessels } from '../../shared/vessels.ts'
 import { COLORS } from '../art.ts'
 import { clamp } from '../motion.ts'
@@ -118,9 +117,9 @@ function hatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   return pattern
 }
 
-/** The wall's body, the warmth round the heart, the zones (when asked for) and the seams. */
-export function drawGround(ctx: CanvasRenderingContext2D, sc: Scene, showZones: boolean) {
-  const { s, sx, sy, W, ox, oy, ow, hcx, hcy, reach, seam, beat: b } = sc
+/** The wall's body, the warmth round the heart and the seams. The zones go over the frames (overlays.ts, drawZones). */
+export function drawGround(ctx: CanvasRenderingContext2D, sc: Scene) {
+  const { sx, sy, W, ox, oy, ow, hcx, hcy, reach, seam, beat: b } = sc
   ctx.fillStyle = COLORS.wall
   ctx.fillRect(sx(0), sy(0), W, W)
 
@@ -134,24 +133,6 @@ export function drawGround(ctx: CanvasRenderingContext2D, sc: Scene, showZones: 
     warm.addColorStop(1, 'rgba(120, 20, 40, 0.04)')
     ctx.fillStyle = warm
     ctx.fillRect(ox, oy, ow, ow)
-    ctx.restore()
-  }
-
-  // Zones, when asked for: a light tint and a dashed border in the tier colour.
-  if (showZones) {
-    ctx.save()
-    for (const z of [...ZONES].reverse()) {
-      if (z.id === 4) continue
-      const zx = sx(z.min), zy = sy(z.min), zw = (z.max - z.min + 1) * s
-      ctx.globalAlpha = 0.07
-      ctx.fillStyle = tierOf(z.id).accent
-      ctx.fillRect(zx, zy, zw, zw)
-      ctx.globalAlpha = 0.7
-      ctx.setLineDash([6, 6])
-      ctx.lineWidth = 1.5
-      ctx.strokeStyle = tierOf(z.id).accent
-      ctx.strokeRect(zx, zy, zw, zw)
-    }
     ctx.restore()
   }
 
@@ -286,25 +267,10 @@ export function drawFence(ctx: CanvasRenderingContext2D, sc: Scene) {
   ctx.restore()
 }
 
-/** The wall's edge, and the zone lit from the stats panel: its ring glows in its colour. */
-export function drawEdge(ctx: CanvasRenderingContext2D, sc: Scene, highlightZone: number | null) {
-  const { s, sx, sy, W } = sc
+/** The wall's edge. The zone lit from the stats panel goes over the frames (overlays.ts, drawZones). */
+export function drawEdge(ctx: CanvasRenderingContext2D, sc: Scene) {
+  const { sx, sy, W } = sc
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'
   ctx.lineWidth = 1
   ctx.strokeRect(sx(0), sy(0), W, W)
-
-  if (highlightZone) {
-    const i = ZONES.findIndex((z) => z.id === highlightZone)
-    if (i >= 0) {
-      const z = ZONES[i]!, inner = ZONES[i - 1]
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(sx(z.min), sy(z.min), (z.max - z.min + 1) * s, (z.max - z.min + 1) * s)
-      if (inner) ctx.rect(sx(inner.min), sy(inner.min), (inner.max - inner.min + 1) * s, (inner.max - inner.min + 1) * s)
-      ctx.globalAlpha = 0.2
-      ctx.fillStyle = tierOf(z.id).accent
-      ctx.fill('evenodd')
-      ctx.restore()
-    }
-  }
 }
