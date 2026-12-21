@@ -3,9 +3,7 @@
 // wave, first in zone, last spot, lucky number, heart neighbour.
 // clickable: tags the filter bar has (not the zone, not First wave) filter the wall.
 // compact: tags shrink to their icon (feed and search rows).
-import { isHeart, tagsOf, zoneOfFrame } from '~/shared/wall'
-import { tierOf } from '~/shared/tiers'
-import { isFilterTag, TAG_STYLE } from '~/shared/tags'
+import { framePills, type FramePill } from '~/shared/tags'
 import type { TagId } from '~/shared/wall'
 
 const props = withDefaults(defineProps<{
@@ -17,32 +15,15 @@ const emit = defineEmits<{ filter: [tag: TagId] }>()
 
 const { milestones } = usePricing()
 
-interface Pill { key: string; label: string; icon: string; color: string; title: string; filter: TagId | null }
+const pills = computed(() => framePills(props.frame, milestones.value))
 
-const pills = computed<Pill[]>(() => {
-  const f = props.frame
-  const list: Pill[] = []
-  if (isHeart(f.x, f.y, f.size)) {
-    list.push({ key: 'heart', label: 'Heart', icon: '♥', color: 'var(--heart)', title: 'The heart of the wall · one of one', filter: null })
-  } else {
-    const z = zoneOfFrame(f.x, f.y, f.size)
-    const t = tierOf(z.id)
-    list.push({ key: 'zone', label: t.name, icon: '●', color: t.accent, title: `In the ${t.name}`, filter: null })
-  }
-  for (const tag of tagsOf(f, milestones.value)) {
-    const st = TAG_STYLE[tag.id]
-    list.push({ key: tag.id, label: tag.label, icon: st.icon, color: st.color, title: tag.title, filter: isFilterTag(tag.id) ? tag.id : null })
-  }
-  return list
-})
-
-function onClick(e: MouseEvent, p: Pill) {
+function onClick(e: MouseEvent, p: FramePill) {
   if (!props.clickable || !p.filter) return
   e.stopPropagation()
   emit('filter', p.filter)
 }
 
-const hint = (p: Pill) => props.clickable && p.filter ? `${p.title} · show all on the wall` : p.title
+const hint = (p: FramePill) => props.clickable && p.filter ? `${p.title} · show all on the wall` : p.title
 </script>
 
 <template>

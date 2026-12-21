@@ -3,6 +3,7 @@
 // ways to buy it — for yourself or as a gift.
 import { formatUsd, zoneOfCell, zonePrice } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
+import { buyLink } from '~/shared/buy'
 import { nextStepText, unlockText } from '~/shared/news'
 
 const props = defineProps<{ cell: { x: number; y: number } }>()
@@ -17,7 +18,7 @@ const now = computed(() => (pricing.value ? zonePrice(pricing.value, zone.value.
 const open = computed(() => now.value?.open ?? zone.value.wave === 1)
 // Free on the wall, but someone may be paying for it right now.
 const held = computed(() => !isFree(props.cell.x, props.cell.y, 1))
-const at = computed(() => `${props.cell.x},${props.cell.y}`)
+const at = computed(() => ({ x: props.cell.x, y: props.cell.y }))
 </script>
 
 <template>
@@ -46,8 +47,8 @@ const at = computed(() => `${props.cell.x},${props.cell.y}`)
         <span>{{ nextStepText(now) }}</span>
       </div>
       <div class="spot__actions">
-        <NuxtLink :to="{ path: '/immortalize', query: { at } }" class="btn">Claim this spot</NuxtLink>
-        <NuxtLink :to="{ path: '/immortalize', query: { at, gift: '1' } }" class="btn btn--ghost">
+        <NuxtLink :to="buyLink({ at })" class="btn">Claim this spot</NuxtLink>
+        <NuxtLink :to="buyLink({ at, gift: true })" class="btn btn--ghost">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2" /><path d="M12 8v13M3 12h18M12 8c-1.5-3-5-4-5-1.5S10 8 12 8zm0 0c1.5-3 5-4 5-1.5S14 8 12 8z" /></svg>
           Gift this spot
         </NuxtLink>

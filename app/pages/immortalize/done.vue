@@ -5,6 +5,7 @@ import { ApiError } from '~/composables/useApi'
 import { rememberMine } from '~/shared/mine'
 import { giftLink, readGifts } from '~/shared/gifts'
 import { emptyDraft } from '~/shared/draft'
+import { buyLink } from '~/shared/buy'
 
 useHead({ title: 'You are on the wall — The Living Wall' })
 
@@ -104,12 +105,12 @@ async function openFrame(id: number, status: unknown) {
 
 <template>
   <div class="page">
-    <SiteHeader :step="3" />
+    <SiteHeader />
     <main :class="['main', { 'main--wide': state === 'ok' }]">
       <template v-if="!paid">
         <h1>Your hold ran out</h1>
         <p class="muted">The payment came after the 15-minute hold ended, so the spot was released. In the test environment no money moved.</p>
-        <NuxtLink to="/immortalize/spot" class="btn btn--lg">Pick a spot again</NuxtLink>
+        <NuxtLink :to="{ path: '/', query: { buy: '1' } }" class="btn btn--lg">Pick a spot again</NuxtLink>
       </template>
       <template v-else-if="state === 'loading'">
         <h1>Putting you on the wall…</h1>
@@ -147,7 +148,7 @@ async function openFrame(id: number, status: unknown) {
         <ShareStory :frame="frame" :story-url="storyUrl" />
         <div class="actions">
           <NuxtLink :to="frame.number ? `/?n=${frame.number}&mine=1` : `/?frame=${frame.id}&mine=1`" class="btn btn--ghost btn--lg">See it on the wall</NuxtLink>
-          <NuxtLink to="/immortalize" class="btn btn--ghost btn--lg">Add another frame</NuxtLink>
+          <NuxtLink :to="buyLink()" class="btn btn--ghost btn--lg">Add another frame</NuxtLink>
           <NuxtLink to="/me" class="btn btn--ghost btn--lg">My frames</NuxtLink>
         </div>
         <SaveKey />

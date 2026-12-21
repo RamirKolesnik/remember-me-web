@@ -6,12 +6,14 @@ import { unlockText } from '~/shared/news'
 import { tierOf } from '~/shared/tiers'
 import { runBench, watchLongTasks } from '~/canvas/bench'
 import { openedQuery } from '~/shared/demo'
+import type { Cell } from '~/shared/nearby'
 
 // The wall page: the wall, and over it the header, Find, the panels, the
 // controls and one card. The state lives in composables: usePanels (what is
 // open, one at a time), useWallFilter (the yellow light), useMine (the
 // visitor's frames), useWallSettings (the switches), useWallFlights (flights
-// and the page's query), useUnwrapped (gifts opened while the wall is open).
+// and the page's query), useUnwrapped (gifts opened while the wall is open),
+// usePurchase (the purchase book, /?buy=…, over all of it).
 const { frames, frameAt, status, load, byNumber } = useWall()
 const wall = ref<WallHandle | null>(null)
 const view = ref<WallView | null>(null)
@@ -19,9 +21,9 @@ const view = ref<WallView | null>(null)
 const panels = usePanels()
 const {
   mobile, panel, selected, heartOpen, emptyCell, emptyGhost, litCommunity, communityOpen,
-  reported, notice, celebrate, liveUnseen, toast, findOpen,
+  reported, notice, celebrate, liveUnseen, toast, findOpen, settingsOpen,
   select: onSelect, openEmpty: onEmpty, openHeart, openCommunity, closeCommunity,
-  onArrived, togglePanel, onLatest, report: onReport,
+  onArrived, setPanel, onLatest, report: onReport,
 } = panels
 const { mine, heads: myHeads, add: addMine } = useMine()
 const { pricing, milestones } = usePricing()
@@ -43,6 +45,21 @@ const yourCommunities = computed(() => {
   return [...ids].sort((a, b) => size(b) - size(a))
 })
 useUnwrapped(selected)
+
+// The purchase book. While it is open nothing else is: no panel, card or
+// Find; folded away, it leaves the wall to pick the cell.
+const buy = usePurchase(wall)
+const { open: buyOpen, placing, ghost: buyGhost, suggestions: buySuggest, hover: buyHover, nearFrame: buyNear, communityId: buyCommunity } = buy
+const NO_CELLS: Cell[] = []
+watch(buyOpen, (o) => {
+  if (!o) return
+  onSelect(null)
+  emptyCell.value = null
+  panel.value = null
+  settingsOpen.value = false
+  communityOpen.value = false
+  findOpen.value = false
+}, { immediate: true })
 
 // While the wall moves (drag, zoom, a flight) the floating UI fades back; it
 // comes back a moment after it stops.
@@ -117,7 +134,7 @@ watch([status, wall], ([s, w]) => {
 </script>
 
 <template>
-  <div class="page" :class="{ 'page--moving': moving }">
+  <div class="page" :class="{ 'page--moving': moving, 'page--buying': buyOpen }">
     <main class="stage">
       <ClientOnly>
         <WallCanvas
@@ -125,8 +142,10 @@ watch([status, wall], ([s, w]) => {
           fit-heart
           :frames="frames"
           :frame-at="frameAt"
-          :selected-id="selected?.id ?? null"
-          :show-zones="showZones"
+          :selected-id="placing ? (buyNear?.id ?? null) : (selected?.id ?? null)"
+          :show-zones="showZones || placing"
+          :placing="placing"
+          :suggest="placing ? buySuggest : NO_CELLS"
           :effects="effects"
           :sound="sound"
           :ceremony-sound="sound || !soundMuted"
@@ -136,24 +155,24 @@ watch([status, wall], ([s, w]) => {
           :heart-active="heartActive"
           :highlight-zone="highlightZone"
           :spotlight="spotlight"
-          :ghost="emptyGhost"
+          :ghost="placing ? buyGhost : emptyGhost"
           :communities="communityShapes"
-          :community-id="litCommunity"
+          :community-id="placing ? buyCommunity : litCommunity"
           :spot-community="communityFilter"
           @community="openCommunity($event)"
           @select="onSelect"
           @empty="onEmpty"
           @heart="openHeart"
           @view="view = $event"
+          @pick="buy.choose"
+          @hover="buyHover = $event"
+          @nudge="buy.nudge"
         />
       </ClientOnly>
 
       <SiteHeader wall class="ui" @heart="wall?.centerOnHeart()">
         <template #center>
-          <button type="button" class="find-pill px-box" aria-haspopup="dialog" @click="findOpen = true">
-            <UiIcon icon="search" :size="12" />
-            <span class="find-pill__text">Find a heartbeat, country, tag…</span>
-          </button>
+          <FindStrap :away="findOpen" @open="findOpen = true" />
         </template>
       </SiteHeader>
 
@@ -179,24 +198,17 @@ watch([status, wall], ([s, w]) => {
       <FilterPill
         v-if="litLabel"
         class="lit ui"
-        :icon="litLabel.icon"
+        :glyph="litLabel.glyph"
         :flag="litLabel.flag"
         :label="litLabel.label"
         :count="litLabel.count"
         @clear="clearLit"
       />
 
-      <!-- Wide screens: the panel buttons on a rail by the right edge. -->
-      <nav v-if="!mobile" class="rail surface toolbar toolbar--col ui" aria-label="Wall panels">
-        <button type="button" class="icon-btn" aria-label="Live: just immortalized" title="Live" :aria-pressed="panel === 'live'" @click="togglePanel('live')">
-          <UiIcon icon="feed" /><span v-if="liveUnseen" class="icon-btn__dot" aria-hidden="true" />
-        </button>
-        <button type="button" class="icon-btn" aria-label="Countries" title="Countries" :aria-pressed="panel === 'countries'" @click="togglePanel('countries')"><UiIcon icon="globe" /></button>
-        <button type="button" class="icon-btn" aria-label="Communities" title="Communities" :aria-pressed="panel === 'communities'" @click="togglePanel('communities')"><UiIcon icon="people" /></button>
-        <button type="button" class="icon-btn" aria-label="Prices" title="Prices" :aria-pressed="panel === 'prices'" @click="togglePanel('prices')"><UiIcon icon="prices" /></button>
-      </nav>
-
-      <WallPanel v-model:tab="panel" :mobile="mobile" class="panel-host">
+      <!-- The panels: a leather folio by the right edge with its bookmarks
+           sticking out (a phone: a sheet from the bottom, with the gift and
+           the way in by the bookmarks). -->
+      <WallPanel :tab="panel" :mobile="mobile" :unseen="liveUnseen > 0" class="ui" :class="{ 'ui--keep': panel }" @update:tab="setPanel">
         <template #live><RecentFeed embedded @pick="pickLive" @arrived="onArrived" @latest="onLatest" /></template>
         <template #countries><WallCountries embedded only="countries" :active="countryFilter" @filter="applyCountry" /></template>
         <template #communities><WallCommunities :active="communityFilter" :yours="yourCommunities" @filter="applyCommunity" /></template>
@@ -204,6 +216,7 @@ watch([status, wall], ([s, w]) => {
       </WallPanel>
 
       <WallControls
+        v-model:open="settingsOpen"
         class="controls ui"
         :mobile="mobile"
         :zones="showZones"
@@ -217,17 +230,6 @@ watch([status, wall], ([s, w]) => {
       <Transition name="toast">
         <WallToast v-if="toast && !selected" :key="toast.id" class="toast ui" :frame="toast" @open="openToast" @close="toast = null" />
       </Transition>
-
-      <!-- Phones: everything at thumb reach, in one bar at the bottom. -->
-      <nav v-if="mobile" class="dock surface ui" aria-label="The wall">
-        <button type="button" class="icon-btn" aria-label="Live: just immortalized" :aria-pressed="panel === 'live'" @click="togglePanel('live')">
-          <UiIcon icon="feed" /><span v-if="liveUnseen" class="icon-btn__dot" aria-hidden="true" />
-        </button>
-        <button type="button" class="icon-btn" aria-label="Countries and communities" :aria-pressed="panel === 'countries' || panel === 'communities'" @click="togglePanel('countries')"><UiIcon icon="globe" /></button>
-        <button type="button" class="icon-btn" aria-label="Prices" :aria-pressed="panel === 'prices'" @click="togglePanel('prices')"><UiIcon icon="prices" /></button>
-        <NuxtLink :to="{ path: '/immortalize', query: { gift: '1' } }" class="icon-btn dock__gift" aria-label="Gift a spot"><UiIcon icon="gift" /></NuxtLink>
-        <NuxtLink to="/immortalize" class="btn dock__cta">Immortalize</NuxtLink>
-      </nav>
 
       <div v-if="communityOpen && litCommunity" class="selected">
         <CommunityCard :id="litCommunity" @close="closeCommunity" @head="openHead" />
@@ -246,13 +248,17 @@ watch([status, wall], ([s, w]) => {
         <p v-if="reported" class="selected__toast" role="status">{{ reported }}</p>
         <p v-else-if="notice" class="selected__toast selected__toast--mine" role="status">{{ notice }}</p>
       </div>
+
+      <Transition name="bk" :duration="{ enter: 320, leave: 240 }">
+        <PurchaseBook v-if="buyOpen" :buy="buy" />
+      </Transition>
     </main>
   </div>
 </template>
 
 <style scoped>
 .page { height: 100dvh; display: flex; flex-direction: column; }
-/* Clipped: nothing spills sideways. --rail: the width of the rail plus a gap. */
+/* Clipped: nothing spills sideways. --rail: the room by the right edge the panel's bookmarks keep. */
 .stage {
   position: relative;
   flex: 1;
@@ -265,28 +271,12 @@ watch([status, wall], ([s, w]) => {
 /* While the wall moves, the floating UI steps back. */
 .ui { transition: opacity 0.3s var(--ease); }
 .page--moving .ui { opacity: 0.12; }
-.page--moving .ui:hover, .page--moving .ui:focus-within { opacity: 1; }
+.page--moving .ui:hover, .page--moving .ui:focus-within, .page--moving .ui--keep { opacity: 1; }
+/* The purchase book is open (or folded while the wall picks): the floating UI steps out of the way. */
+.page--buying .ui { opacity: 0 !important; visibility: hidden; pointer-events: none; transition: opacity 0.2s var(--ease), visibility 0s linear 0.2s; }
 
 .stage :deep(.status) { top: calc(var(--top) + 52px); }
 
-.rail {
-  position: absolute;
-  right: var(--gap-edge);
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: var(--z-ui);
-}
-/* WallPanel has two roots, so the scoped attribute does not reach it: :deep.
-   Wide screens only: on phones it is a sheet from the bottom (WallPanel). */
-@media (min-width: 721px) {
-  .stage :deep(.panel-host) {
-    position: absolute;
-    right: calc(var(--gap-edge) + var(--rail));
-    top: var(--top);
-    max-height: calc(100% - var(--top) - var(--gap-edge));
-    z-index: var(--z-ui);
-  }
-}
 .controls {
   position: absolute;
   right: var(--gap-edge);
@@ -299,23 +289,6 @@ watch([status, wall], ([s, w]) => {
   bottom: var(--gap-edge);
   z-index: var(--z-ui);
 }
-/* The search in the header: a pixel box that opens Find. */
-.find-pill {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  width: 100%;
-  height: var(--tap);
-  padding: 0 var(--s-3) 0 var(--s-4);
-  color: var(--muted);
-  font-size: var(--fs-base);
-  text-align: left;
-  cursor: pointer;
-  filter: var(--px-shadow);
-}
-.find-pill:hover { --px-line: var(--line-strong); color: var(--ink-2); }
-.find-pill:focus-visible { outline: none; --px-line: var(--accent); }
-.find-pill__text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* What is lit up: under the header, in the middle. */
 .lit {
   position: absolute;
@@ -355,22 +328,14 @@ watch([status, wall], ([s, w]) => {
 }
 
 @media (max-width: 720px) {
-  .stage { --top: 76px; --dock: 72px; }
-  .dock {
-    position: absolute;
-    left: var(--gap-edge);
-    right: var(--gap-edge);
-    bottom: max(var(--gap-edge), env(safe-area-inset-bottom));
-    z-index: var(--z-ui);
-    display: flex;
-    align-items: center;
-    gap: var(--s-1);
-    padding: 6px;
+  .stage { --top: 76px; }
+  /* The belt above the bookmarks, the gift and the way in (WallPanel), by
+     the right edge; --p is its art pixel (WallControls). */
+  .controls {
+    right: calc(2 * var(--p, 3px));
+    bottom: calc(23 * var(--p, 3px) + env(safe-area-inset-bottom, 0px));
   }
-  .dock__gift { margin-left: auto; }
-  .dock__cta { min-height: 48px; padding: 0 var(--s-4); font-size: 15px; font-weight: 600; }
-  .controls { bottom: calc(var(--dock) + 2 * var(--gap-edge)); }
-  .toast { right: calc(var(--gap-edge) + var(--rail)); bottom: calc(var(--dock) + 2 * var(--gap-edge)); }
+  .toast { right: var(--gap-edge); bottom: calc(120px + env(safe-area-inset-bottom, 0px)); }
   .toast :deep(.toast__go) { display: none; }
   .selected {
     top: auto;

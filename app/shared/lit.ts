@@ -4,6 +4,7 @@
 import { countryName } from './countries.ts'
 import { hasTag, TAG_STYLE } from './tags.ts'
 import type { Milestones, TagId } from './wall.ts'
+import type { GlyphId } from './glyphs.ts'
 
 export type Lit = { tag: TagId | null; country: string | null; community: number | null; mine: boolean }
 
@@ -16,12 +17,15 @@ export function litFrames<F extends LitFrame>(frames: readonly F[], lit: Lit, mi
   return lit.country ? frames.filter((f) => f.country === lit.country) : []
 }
 
-/** The pill under the header: what is lit up right now, or null. `name` is the lit community's. */
-export function litLabel(lit: Lit, count: number, name?: string | null): { icon: string | undefined; flag: string | null; label: string; count: number } | null {
-  if (lit.mine) return { icon: '●', flag: null, label: 'My frames', count }
-  if (lit.tag) return { icon: TAG_STYLE[lit.tag].icon, flag: null, label: TAG_STYLE[lit.tag].plural, count }
-  if (lit.country) return { icon: undefined, flag: lit.country, label: countryName(lit.country), count }
-  if (lit.community) return { icon: undefined, flag: null, label: name || 'Community', count }
+/** What the ribbon under the header shows by its words: a tag's pixel glyph, a flag or the community icon. */
+export type LitGlyph = GlyphId | 'community'
+
+/** The ribbon under the header: what is lit up right now, or null. `name` is the lit community's. */
+export function litLabel(lit: Lit, count: number, name?: string | null): { glyph: LitGlyph | null; flag: string | null; label: string; count: number } | null {
+  if (lit.mine) return { glyph: 'mine', flag: null, label: 'My frames', count }
+  if (lit.tag) return { glyph: lit.tag, flag: null, label: TAG_STYLE[lit.tag].plural, count }
+  if (lit.country) return { glyph: null, flag: lit.country, label: countryName(lit.country), count }
+  if (lit.community) return { glyph: 'community', flag: null, label: name || 'Community', count }
   return null
 }
 

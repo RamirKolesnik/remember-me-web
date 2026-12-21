@@ -8,6 +8,7 @@ import { communityLink } from '~/shared/share'
 import { copyText } from '~/shared/clipboard'
 import { profileRoute } from '~/shared/pulse'
 import { ordinal } from '~/shared/countries'
+import { buyLink } from '~/shared/buy'
 
 const props = defineProps<{ id: number }>()
 const emit = defineEmits<{ close: []; head: [frame: WallFrame] }>()
@@ -79,7 +80,7 @@ async function share() {
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13" /></svg>
           Share
         </button>
-        <NuxtLink :to="{ path: '/immortalize', query: { join: String(c.id) } }" class="act act--main">
+        <NuxtLink :to="buyLink({ join: c.id })" class="act act--main">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           Join this community
         </NuxtLink>

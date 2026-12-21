@@ -5,6 +5,7 @@ import { copyText } from '~/shared/clipboard'
 import { fromApi, type WallFrame } from '~/composables/useWall'
 import { readOwnerKey, setOwnerKey } from '~/shared/owner'
 import { giftLink } from '~/shared/gifts'
+import { buyLink } from '~/shared/buy'
 import { tierOf } from '~/shared/tiers'
 import { zoneOfCell } from '~/shared/wall'
 import type { OwnCommunity } from '~/components/CommunityEditor.vue'
@@ -135,7 +136,7 @@ const wallLink = (f: WallFrame) => f.number ? `/?n=${f.number}` : `/?frame=${f.i
         <section class="list" aria-labelledby="given">
           <h2 id="given">Gifts waiting to be opened</h2>
           <p v-if="!gifts.length" class="muted">
-            None right now. <NuxtLink :to="{ path: '/immortalize', query: { gift: '1' } }">Gift a spot</NuxtLink> — it waits on the wall, wrapped, until they open it.
+            None right now. <NuxtLink :to="buyLink({ gift: true })">Gift a spot</NuxtLink> — it waits on the wall, wrapped, until they open it.
             Once opened, a gift is theirs and leaves this list.
           </p>
           <ul v-else>

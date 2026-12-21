@@ -1,15 +1,16 @@
 <script setup lang="ts">
+import { buyLink } from '~/shared/buy'
+
+// The purchase steps it used to show went with the purchase pages: the
+// purchase is a book over the wall since 21.12.2026 (PurchaseBook.vue).
 withDefaults(defineProps<{
-  step?: 1 | 2 | 3
-  /** The purchase steps in order: a spot picked on the wall first comes first. */
-  steps?: readonly string[]
   /**
    * The wall's own header: it floats over the wall, holds the search (slot
    * `center`). On phones the gift and the main button move to the dock at
    * the bottom. (The price chip was removed on 09.12.2026.)
    */
   wall?: boolean
-}>(), { steps: () => ['Details', 'Spot', 'Pay'], wall: false })
+}>(), { wall: false })
 // On the wall the logo takes you back to the heart (there is no separate
 // button for it since 09.12.2026); elsewhere it is a link home.
 const emit = defineEmits<{ heart: [] }>()
@@ -27,19 +28,16 @@ const emit = defineEmits<{ heart: [] }>()
       <span class="head__name">The <b>Living</b> Wall</span>
     </NuxtLink>
     <div v-if="$slots.center" class="head__center"><slot name="center" /></div>
-    <ol v-if="step" class="head__steps" aria-label="Purchase steps">
-      <li v-for="(label, i) in steps" :key="label" :class="step > i + 1 ? 'done' : step === i + 1 ? 'now' : ''" :aria-current="step === i + 1 ? 'step' : undefined">{{ i + 1 }}<span class="head__step"> · {{ label }}</span></li>
-    </ol>
-    <div v-else class="head__right">
+    <div class="head__right">
       <NuxtLink to="/me" class="head__link" aria-label="My frames">
         <UiIcon icon="user" />
         <span>My frames</span>
       </NuxtLink>
-      <NuxtLink :to="{ path: '/immortalize', query: { gift: '1' } }" class="btn btn--ghost head__gift" aria-label="Gift a spot">
+      <NuxtLink :to="buyLink({ gift: true })" class="btn btn--ghost head__gift" aria-label="Gift a spot">
         <UiIcon icon="gift" />
         <span>Gift a spot</span>
       </NuxtLink>
-      <NuxtLink to="/immortalize" class="btn head__cta">Immortalize<span class="head__more">&nbsp;yourself</span></NuxtLink>
+      <NuxtLink :to="buyLink()" class="btn head__cta">Immortalize<span class="head__more">&nbsp;yourself</span></NuxtLink>
     </div>
   </header>
 </template>
@@ -82,10 +80,6 @@ const emit = defineEmits<{ heart: [] }>()
 .head__link { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-2); text-decoration: none; padding: 0 6px; }
 .head__link:hover { color: var(--ink); }
 .head__gift { gap: 6px; color: #FFD27A; }
-.head__steps { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
-.head__steps li { padding: 6px 12px; border-radius: 0; clip-path: var(--px-round); background: var(--line-soft); color: var(--muted); }
-.head__steps li.now { background: var(--accent); color: #fff; font-weight: 500; }
-.head__steps li.done { background: var(--ok-soft); color: var(--ok); font-weight: 500; }
 
 /* Over the wall: no bar, a fade from the ground so the wall shows through.
    Only the controls take clicks; the rest lets the wall be dragged. */
@@ -134,13 +128,8 @@ const emit = defineEmits<{ heart: [] }>()
   .head__name { font-size: 16px; white-space: nowrap; }
   .head__right .btn { min-height: 38px; padding: 0 14px; font-size: 14px; }
   .head__more { display: none; }
-  /* Phones: only the current step keeps its name. */
-  .head__steps li:not(.now) .head__step { display: none; }
-  .head__steps { gap: 6px; }
-  .head__steps li { padding: 6px 10px; }
   .head__right { gap: 6px; }
   .head__gift { padding: 0 10px; }
   .head__gift span, .head__link span { display: none; }
-  .head__steps { font-size: 12px; }
 }
 </style>

@@ -14,8 +14,9 @@ test('a share out of range or not a number is clamped', () => {
   assert.equal(segmentFill(NaN, 0), 0)
 })
 
-test('a started segment is never invisible', () => {
-  assert.equal(segmentWidth(0.001, 0), 'max(2px, 0.5%)')
+test('a started segment is never invisible; the ribbon keeps inside the groove', () => {
+  assert.equal(segmentWidth(0.001, 0), 'max(2px, 0.5% - 4px)')
   assert.equal(segmentWidth(0.001, 1), '0')
-  assert.equal(segmentWidth(0.375, 1, 4), 'max(2px, 50%)')
+  assert.equal(segmentWidth(0.375, 1, 4), 'max(2px, 50% - 4px)')
+  assert.equal(segmentWidth(1, 0, 1), 'max(2px, 100% - 4px)')
 })

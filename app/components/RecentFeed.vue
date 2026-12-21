@@ -3,7 +3,9 @@ import { fromApi, type WallFrame } from '~/composables/useWall'
 import { newcomers, newestNumber, timeAgo } from '~/shared/recent'
 import { isHeart, zoneOfFrame } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
-import { heartbeatLabel, purchasesLastHour } from '~/shared/heartbeat'
+import { beatStep, bpm, heartbeatLabel, purchasesLastHour } from '~/shared/heartbeat'
+import { buyLink } from '~/shared/buy'
+import { HEART_SMALL, spritePaths } from '~/canvas/folio'
 
 // embedded: inside a phone sheet, which does the folding; no header of its own.
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
@@ -28,11 +30,15 @@ let ticker: ReturnType<typeof setInterval> | null = null
 let mobile = false
 
 const fmt = (n: number) => n.toLocaleString('en-US')
-/** The heart's pace over the last hour ("6 bpm · …"), at the top of the Live tab. */
+/** The heart's pace over the last hour ("6 bpm · …"), at the top of the Live tab: a little heart beats at it. */
 const pulse = computed(() => {
-  const [rate = '', ...rest] = heartbeatLabel(purchasesLastHour(wallFrames.value, now.value)).split(' · ')
-  return { rate, note: rest.join(' · ') }
+  const n = purchasesLastHour(wallFrames.value, now.value)
+  const every = beatStep(n).every
+  // A pop of about a quarter of a second, whatever the pace.
+  const kind = every >= 6 ? 'slow' : every >= 2.5 ? 'mid' : 'fast'
+  return { bpm: bpm(n), note: heartbeatLabel(n).split(' · ').slice(1).join(' · '), beat: { animation: `feed-beat-${kind} ${every}s steps(1, end) infinite` } }
 })
+const HEART = spritePaths(HEART_SMALL, { '#': '#E5453A', h: '#FF8A7A', s: '#A8231C' })
 
 /** Where the frame is, as plain text in the zone's colour (no tag chips in the feed). */
 function placeOf(f: WallFrame): { name: string; color: string } {
@@ -145,21 +151,25 @@ const stack = computed(() => items.value.slice(0, 3))
 
     <div v-show="!collapsed" id="feed-list" class="feed__body">
       <p v-if="embedded" class="feed__now">
-        <UiIcon icon="heart" :size="24" class="feed__beat" :class="{ 'feed__beat--on': !isDemo }" />
-        <span class="feed__bpm">{{ pulse.rate }}</span>
+        <svg class="feed__beat" :style="pulse.beat" width="21" height="21" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+          <path v-for="p in HEART" :key="p.fill" :d="p.d" :fill="p.fill" />
+        </svg>
+        <b class="feed__bpm">{{ pulse.bpm }}</b><span class="feed__unit">bpm</span>
         <span v-if="pulse.note" class="feed__bpm-note">{{ pulse.note }}</span>
       </p>
       <p v-if="!items.length" class="feed__empty">
-        Nobody yet. <NuxtLink to="/immortalize">Be the first.</NuxtLink>
+        Nobody yet. <NuxtLink :to="buyLink()">Be the first.</NuxtLink>
       </p>
       <TransitionGroup v-else tag="ol" name="feed" class="feed__list" aria-live="polite">
         <li v-for="f in items" :key="f.id">
           <button type="button" class="feed__item" :class="{ 'feed__item--fresh': fresh.has(f.id) }" @click="pick(f)">
-            <span class="feed__avatar" :style="{ background: f.color, color: f.ink }">
-              <GiftBox v-if="f.gift === 'wrapped'" class="giftpic" />
-              <img v-else-if="f.photoUrl" :src="f.photoUrl" alt="" loading="lazy">
-              <template v-else>{{ f.initials }}</template>
-            </span>
+            <span class="feed__slot"><span class="feed__bevel">
+              <span class="feed__avatar" :style="{ background: f.color, color: f.ink }">
+                <GiftBox v-if="f.gift === 'wrapped'" class="giftpic" />
+                <img v-else-if="f.photoUrl" :src="f.photoUrl" alt="" loading="lazy">
+                <template v-else>{{ f.initials }}</template>
+              </span>
+            </span></span>
             <span class="feed__who">
               <span class="feed__name">
                 <span v-if="f.country" class="fi feed__flag" :class="`fi-${f.country.toLowerCase()}`" aria-hidden="true" />
@@ -199,6 +209,7 @@ const stack = computed(() => items.value.slice(0, 3))
 .feed--collapsed { width: auto; align-self: flex-start; }
 .feed--embedded {
   width: 100%;
+  overflow: visible;
   background: transparent;
   border: 0;
   clip-path: none;
@@ -257,78 +268,87 @@ const stack = computed(() => items.value.slice(0, 3))
   border-top: 1px solid var(--line-soft);
   overscroll-behavior: contain;
 }
-.feed__empty { margin: 0; padding: 12px; font-size: 13px; color: var(--muted); }
-.feed__list { margin: 0; padding: 4px; list-style: none; position: relative; }
+/* The rows, on the panel's page (WallPanel.vue, 21.12.2026): the folio's words
+   in Pixelify Sans, names and numbers in Inter, pictures in bevelled frames. */
+.feed--embedded .feed__body { display: flex; flex-direction: column; gap: 14px; overflow: visible; }
+.feed__empty { margin: 0; font-size: 15px; color: #B3A3A7; }
+.feed__empty a { color: #EE6A55; }
+.feed__list { margin: 0; padding: 0; list-style: none; position: relative; display: flex; flex-direction: column; gap: 2px; }
 .feed__item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 6px;
-  border: 0;
-  border-radius: 0; clip-path: var(--px-soft);
+  gap: 12px;
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 3px 8px;
+  border: 2px solid transparent;
+  font: inherit;
+  color: #EDE3E5;
   background: transparent;
   text-align: left;
   cursor: pointer;
 }
-.feed__item:hover, .feed__item:focus-visible { background: var(--paper-2); outline: none; }
+.feed__item:hover { background: #2C1D24; border-color: #CF312A; }
+.feed__item:focus-visible { outline: 2px solid #EE6A55; outline-offset: 0; }
 .feed__item--fresh { animation: fresh 6s ease-out; }
+/* A picture in a frame: black, then a pewter bevel lit from the top left. */
+.feed__slot { flex: none; display: flex; padding: 2px; background: #07050A; }
+.feed__bevel { display: flex; padding: 2px; background: #3A2830; box-shadow: inset 2px 2px 0 #5E424B, inset -2px -2px 0 #22161B; }
 .feed__avatar {
   width: 36px;
   height: 36px;
-  flex-shrink: 0;
-  border-radius: 0; clip-path: var(--px-small); /* the faintest pixel corner: one 2-px step */
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 13px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #07050A;
+  font: 600 13px var(--font);
+  letter-spacing: 0.02em;
 }
 .feed__avatar img { width: 100%; height: 100%; object-fit: cover; }
-.feed__who { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.feed__name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }
+.feed__who { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.feed__name { display: flex; align-items: center; gap: 7px; min-width: 0; font: 600 15px var(--font); }
 .feed__nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.feed__flag { width: 16px; height: 12px; flex: none; line-height: 1; border-radius: 0; background-size: cover; }
-.feed__meta { display: flex; align-items: baseline; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; min-width: 0; overflow: hidden; }
-.feed__num { font-size: 15px; line-height: 1; } /* Doto, like "Heartbeat #N" on the card */
+.feed__flag { width: 16px; height: 12px; flex: none; line-height: 1; background-size: cover; box-shadow: 0 0 0 1px #07050A; }
+.feed__meta { display: flex; align-items: baseline; gap: 7px; font-size: 13px; color: #B3A3A7; white-space: nowrap; min-width: 0; overflow: hidden; }
+.feed__num { font: 600 13px var(--font); }
 .feed__zone { overflow: hidden; text-overflow: ellipsis; }
-.feed__now {
-  display: flex; align-items: center; gap: 8px; margin: 0 6px 4px; padding: 10px 4px;
-  color: var(--accent);
-  border-bottom: 2px solid var(--line); /* divider between the heart's pace and the rows */
-}
-.feed__bpm { flex: none; font-family: var(--font-pixel); font-weight: 900; font-size: 18px; line-height: 1; letter-spacing: 0.02em; white-space: nowrap; }
-.feed__bpm-note { min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.feed__beat { color: var(--accent); flex: none; }
-.feed__beat--on { animation: beat 1.2s ease-in-out infinite; }
-@keyframes beat { 0%, 60%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1.05); } 45% { transform: scale(1.2); } }
-.feed__time { align-self: flex-start; padding-top: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The heart's pace: a pixel heart beating at it, the number in Inter. */
+.feed__now { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: #EE6A55; }
+.feed__beat { flex: none; display: block; filter: drop-shadow(0 3px 0 #07050A); }
+.feed__bpm { flex: none; font: 600 18px var(--font); }
+.feed__unit { flex: none; }
+.feed__bpm-note { min-width: 0; margin-left: 4px; font-size: 13px; color: #B3A3A7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@keyframes feed-beat-slow { 0% { transform: scale(1.25); } 3% { transform: none; } }
+@keyframes feed-beat-mid { 0% { transform: scale(1.25); } 8% { transform: none; } }
+@keyframes feed-beat-fast { 0% { transform: scale(1.25); } 20% { transform: none; } }
+.feed__time { flex: none; align-self: flex-start; margin-top: 5px; font-size: 12px; color: #B3A3A7; white-space: nowrap; }
 
 .feed-enter-active { transition: opacity 0.4s, transform 0.4s; }
 .feed-enter-from { opacity: 0; transform: translateY(-8px); }
-.feed-leave-active { transition: opacity 0.2s; position: absolute; left: 4px; right: 4px; }
+.feed-leave-active { transition: opacity 0.2s; position: absolute; left: 0; right: 0; }
 .feed-leave-to { opacity: 0; }
 .feed-move { transition: transform 0.4s; }
 
 @keyframes fresh {
-  0%, 30% { background: var(--accent-soft); }
+  0%, 30% { background: rgba(207, 49, 42, 0.28); }
   100% { background: transparent; }
 }
+:global(.rm-calm) .feed__beat { animation: none !important; }
 @keyframes live {
   0% { box-shadow: 0 0 0 0 rgba(229, 69, 58, 0.5); }
   70% { box-shadow: 0 0 0 6px rgba(229, 69, 58, 0); }
   100% { box-shadow: 0 0 0 0 rgba(229, 69, 58, 0); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .feed__live--on, .feed__item--fresh, .feed__beat--on { animation: none; }
-  .feed__item--fresh { background: var(--accent-soft); }
+  .feed__live--on, .feed__item--fresh { animation: none; }
+  .feed__beat { animation: none !important; }
+  .feed__item--fresh { background: rgba(207, 49, 42, 0.28); }
   .feed-enter-active, .feed-leave-active, .feed-move { transition: none; }
 }
 @media (max-width: 720px) {
   .feed { width: min(300px, calc(100vw - 24px)); }
   .feed--collapsed { width: auto; }
+  .feed--embedded { width: 100%; }
   .feed__item { min-height: 48px; }
 }
 .giftpic { width: 100%; height: 100%; display: block; }

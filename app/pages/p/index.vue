@@ -11,6 +11,7 @@ import { countryName } from '~/shared/countries'
 import { frameAccent } from '~/shared/tags'
 import { isFounder, luckyKind } from '~/shared/wall'
 import { readOwnerKey } from '~/shared/owner'
+import { buyLink } from '~/shared/buy'
 import { copyText } from '~/shared/clipboard'
 
 const route = useRoute()
@@ -89,7 +90,7 @@ const country = computed(() => [...frames.value].reverse().find((f) => f.country
 const accent = computed(() => newest.value ? frameAccent(newest.value) : 'var(--heart)')
 const founder = computed(() => frames.value.some((f) => isFounder(f.number)))
 const initials = computed(() => (profile.value?.name ?? '').trim().split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase() || '?')
-const nearby = computed(() => newest.value ? { path: '/immortalize', query: { near: `${newest.value.x},${newest.value.y}` } } : '/immortalize')
+const nearby = computed(() => buyLink({ near: newest.value ? { x: newest.value.x, y: newest.value.y } : null }))
 
 const toast = ref('')
 async function share() {

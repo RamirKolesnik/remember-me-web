@@ -12,8 +12,11 @@ export function segmentFill(share: number, i: number, segments = BAR_SEGMENTS): 
   return Math.min(Math.max(s * segments - i, 0), 1)
 }
 
-/** The CSS width of segment i's fill: anything started shows at least a 2px sliver. */
+/**
+ * The CSS width of the ribbon in segment i's groove, which has 2px walls on
+ * both sides (21.12.2026): anything started shows at least a 2px sliver.
+ */
 export function segmentWidth(share: number, i: number, segments = BAR_SEGMENTS): string {
   const f = segmentFill(share, i, segments)
-  return f > 0 ? `max(2px, ${f * 100}%)` : '0'
+  return f > 0 ? `max(2px, ${f * 100}% - 4px)` : '0'
 }
