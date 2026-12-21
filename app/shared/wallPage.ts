@@ -2,14 +2,16 @@
 // the page's query asks for (a flight to a frame, a tour).
 
 /** What is open over the wall, as far as Esc cares. */
-export type OpenState = { panel: boolean; community: boolean; card: boolean; spot: boolean }
+export type OpenState = { settings?: boolean; panel: boolean; community: boolean; card: boolean; spot: boolean }
 
 /**
- * What Esc closes, in this order: the panel, a community's plate, the card of
- * a free cell. With a frame's card open Esc is the card's ('card': nothing
- * else happens). Null: nothing is open, Esc clears the filter.
+ * What Esc closes, in this order: the settings over the corner's belt, the
+ * panel, a community's plate, the card of a free cell. With a frame's card
+ * open Esc is the card's ('card': nothing else happens). Null: nothing is
+ * open, Esc clears the filter.
  */
-export function escapeStep(s: OpenState): 'panel' | 'community' | 'card' | 'spot' | null {
+export function escapeStep(s: OpenState): 'settings' | 'panel' | 'community' | 'card' | 'spot' | null {
+  if (s.settings) return 'settings'
   if (s.panel) return 'panel'
   if (s.community) return 'community'
   if (s.card) return 'card'

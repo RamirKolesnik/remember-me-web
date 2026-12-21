@@ -9,6 +9,7 @@ import { profileRoute } from '~/shared/pulse'
 import type { FrameProfile } from '~/composables/useProfile'
 import type { CommunityInfo } from '~/composables/useCommunities'
 import { canFound, COMMUNITY_THRESHOLD, membersToGo } from '~/shared/community'
+import { buyLink } from '~/shared/buy'
 
 const props = withDefaults(defineProps<{
   frame: WallFrame
@@ -102,7 +103,7 @@ watch(() => props.frame.id, async (id) => {
   if (props.frame.id === id) profile.value = p
 }, { immediate: true })
 
-const nearby = () => navigateTo({ path: '/immortalize', query: { near: `${props.frame.x},${props.frame.y}` } })
+const nearby = () => navigateTo(buyLink({ near: { x: props.frame.x, y: props.frame.y } }))
 
 // The community this frame is in (as a member or its head): a line that opens its plate.
 const { info } = useCommunities()

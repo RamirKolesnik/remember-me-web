@@ -4,8 +4,9 @@ import { escapeStep } from '~/shared/wallPage'
 
 /**
  * What is open over the wall page, one thing at a time on each side:
- * - a panel (Live · Countries · Communities · Prices: a side panel on wide
- *   screens, a sheet on phones), closed by default;
+ * - a panel (Live · Countries · Communities · Prices: a leather folio by the
+ *   right edge on wide screens, a sheet on phones), closed by default; it and
+ *   the settings over the corner's belt take turns;
  * - a card: a frame's, a gift's, the heart's, a free cell's or a community's plate;
  * - Find (⌘K or the search in the header) and the toast of a new frame.
  * The panel and a card share the side of the screen: opening one closes the other.
@@ -80,20 +81,29 @@ export function usePanels() {
     if (!selected.value) litCommunity.value = null
   }
 
-  /** New frames since the Live tab was last looked at: a dot on its button. */
+  /** New frames since the Live tab was last looked at: a bead on its bookmark. */
   const liveUnseen = ref(0)
   watch(panel, (t) => { if (t === 'live') liveUnseen.value = 0 })
   function onArrived(n: number) {
     if (panel.value !== 'live') liveUnseen.value += n
   }
-  function togglePanel(t: PanelTab) {
-    panel.value = panel.value === t ? null : t
-    if (panel.value) {
+  /** Opens a panel (null closes it): the cards make way. */
+  function setPanel(t: PanelTab | null) {
+    panel.value = t
+    if (t) {
       select(null)
       communityOpen.value = false
       litCommunity.value = null
     }
   }
+  function togglePanel(t: PanelTab) {
+    setPanel(panel.value === t ? null : t)
+  }
+
+  // The wall's settings (zones, effects) over the belt in the corner.
+  const settingsOpen = ref(false)
+  watch(settingsOpen, (o) => { if (o) panel.value = null })
+  watch(panel, (t) => { if (t) settingsOpen.value = false })
 
   // A new frame on the wall: a toast for a few seconds ("Aziz just became
   // Heartbeat #1,051"), unless the Live tab is open and shows it anyway.
@@ -119,8 +129,9 @@ export function usePanels() {
 
   /** Esc: closes what is open (shared/wallPage.ts); false when nothing was. */
   function escape(): boolean {
-    const step = escapeStep({ panel: !!panel.value, community: communityOpen.value, card: !!selected.value, spot: !!emptyCell.value })
-    if (step === 'panel') panel.value = null
+    const step = escapeStep({ settings: settingsOpen.value, panel: !!panel.value, community: communityOpen.value, card: !!selected.value, spot: !!emptyCell.value })
+    if (step === 'settings') settingsOpen.value = false
+    else if (step === 'panel') panel.value = null
     else if (step === 'community') closeCommunity()
     else if (step === 'spot') emptyCell.value = null
     return step !== null
@@ -140,9 +151,9 @@ export function usePanels() {
 
   return {
     mobile, panel, selected, heartOpen, emptyCell, emptyGhost, litCommunity, communityOpen,
-    reported, notice, celebrate, liveUnseen, toast, findOpen,
+    reported, notice, celebrate, liveUnseen, toast, findOpen, settingsOpen,
     select, clearForFlight, closeSheet, openEmpty, openHeart, openCommunity, closeCommunity,
-    onArrived, togglePanel, onLatest, takeToast, escape, report,
+    onArrived, setPanel, togglePanel, onLatest, takeToast, escape, report,
   }
 }
 

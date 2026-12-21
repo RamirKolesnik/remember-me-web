@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { BAR_SEGMENTS, segmentWidth } from '~/shared/pixelBar'
 
-// A progress bar in segments with pixel corners at both ends (13.12.2026):
-// the zones' price steps in Prices, the leaders in Countries and Communities.
-// The fill colour comes from the parent: --bar-fill (default --accent-ink).
+// A progress bar as a ribbon in a groove cut into the page (21.12.2026, the
+// panel's leather folio): the zones' price steps in Prices, a groove a step,
+// the current one framed; the leaders in Countries and Communities, one
+// groove. The ribbon's colour comes from the parent, --bar-fill or `color`
+// (red by default); its lit top and shaded bottom are mixed from it.
 withDefaults(defineProps<{
   /** How full, 0..1. */
   share: number
@@ -24,14 +26,24 @@ withDefaults(defineProps<{
 </template>
 
 <style scoped>
-.pbar { display: grid; gap: 2px; }
-/* 6px tall so the outer ends can take a 2px pixel corner (a 4px bar can't). */
-.pbar__seg { position: relative; height: 6px; background: var(--line-soft); overflow: hidden; }
-.pbar__seg:first-child { clip-path: polygon(0 2px, 2px 2px, 2px 0, 100% 0, 100% 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px)); }
-.pbar__seg:last-child { clip-path: polygon(0 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 0 100%); }
-/* One segment, no dividers (Countries, Communities): both ends rounded. */
-.pbar__seg:only-child { clip-path: var(--px-round-in); }
-/* The current step: a 1px frame drawn inside (an outline would be cut off by the ends' clip-path). */
-.pbar__seg--now::after { content: ''; position: absolute; inset: 0; border: 1px solid rgba(255, 255, 255, 0.35); pointer-events: none; }
-.pbar__seg i { display: block; height: 100%; background: var(--bar-fill, var(--accent-ink)); }
+.pbar { display: grid; gap: 4px; --rc: var(--bar-fill, #CF312A); }
+/* The groove: dark, its top wall in shadow, its bottom edge catching the light. */
+.pbar__seg {
+  position: relative;
+  display: block;
+  height: 10px;
+  background: #140C10;
+  box-shadow: inset 0 2px 0 #07050A, inset 0 -2px 0 #3A2930, inset 2px 0 0 #07050A, inset -2px 0 0 #07050A;
+}
+/* The current price step. */
+.pbar__seg--now { outline: 2px solid #EE6A55; outline-offset: 2px; }
+/* The ribbon, its end cut in a notch. */
+.pbar__seg i {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  height: 6px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 75%, #FFFFFF) 0 2px, var(--rc) 2px 4px, color-mix(in srgb, var(--rc) 65%, #000000) 4px);
+  clip-path: polygon(0 0, 100% 0, calc(100% - min(4px, 50%)) 50%, 100% 100%, 0 100%);
+}
 </style>

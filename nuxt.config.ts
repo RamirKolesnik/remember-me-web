@@ -21,7 +21,8 @@ export default defineNuxtConfig({
         { rel: 'icon', type: 'image/svg+xml', href: `${baseURL}favicon.svg` },
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
-        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=Doto:wght@700;800;900&display=swap' },
+        // Jacquard 12 and Pixelify Sans: the purchase book's headings and words (21.12.2026).
+        { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=Doto:wght@700;800;900&family=Jacquard+12&family=Pixelify+Sans:wght@400;500;600&display=swap' },
       ],
     },
   },

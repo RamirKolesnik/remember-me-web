@@ -42,3 +42,31 @@ export function tagCounts(frames: readonly Framed[], m: Milestones | null): Reco
 }
 
 export const hasTag = (f: Framed, id: TagId, m: Milestones | null): boolean => tagsOf(f, m).some((t) => t.id === id)
+
+/** What a frame wears: its zone (or the heart), then its tags. */
+export interface FramePill {
+  key: string
+  label: string
+  icon: string
+  color: string
+  title: string
+  /** The tag, for its pixel glyph; null for the zone and the heart. */
+  tag: TagId | null
+  /** Tags the wall's filter has: clicking one lights them all up. */
+  filter: TagId | null
+}
+
+export function framePills(f: Framed, m: Milestones | null): FramePill[] {
+  const list: FramePill[] = []
+  if (isHeart(f.x, f.y, f.size)) {
+    list.push({ key: 'heart', label: 'Heart', icon: '♥', color: 'var(--heart)', title: 'The heart of the wall · one of one', tag: null, filter: null })
+  } else {
+    const t = tierOf(zoneOfFrame(f.x, f.y, f.size).id)
+    list.push({ key: 'zone', label: t.name, icon: '●', color: t.accent, title: `In the ${t.name}`, tag: null, filter: null })
+  }
+  for (const tag of tagsOf(f, m)) {
+    const st = TAG_STYLE[tag.id]
+    list.push({ key: tag.id, label: tag.label, icon: st.icon, color: st.color, title: tag.title, tag: tag.id, filter: isFilterTag(tag.id) ? tag.id : null })
+  }
+  return list
+}

@@ -1,5 +1,5 @@
-// Pure rules of the purchase pages (pages/immortalize/*): the draft's
-// fields, the photo file, and whether a picked spot can be bought.
+// Pure rules of the purchase (the book over the wall, composables/usePurchase.ts):
+// the draft's fields, the photo file, and whether a picked spot can be bought.
 
 import { containsLink, isOpenCell, placementError, type Pricing } from './wall.ts'
 

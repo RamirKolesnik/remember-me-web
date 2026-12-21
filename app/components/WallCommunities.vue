@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The top communities, most members first: the Communities tab of the wall
-// panel. Laid out like the Countries tab (a pixel total over a divider, then
-// the top 5 rows). Picking one lights its whole outline on the wall in
+// panel. Laid out like the Countries tab (the total, the search, the plaque,
+// then the top 5 rows; since 21.12.2026 on the leather folio's page, the
+// ribbons in the communities' cyan). Picking one lights its whole outline on the wall in
 // yellow, like a country; picking it again (or Hide) turns it off. `active`
 // is the one lit now, `yours` the ones the visitor heads, biggest first.
 // The plaque shows the lit community, else the biggest one the visitor
@@ -9,11 +10,13 @@
 import { COMMUNITY_THRESHOLD, searchCommunities } from '~/shared/community'
 import { ordinal } from '~/shared/countries'
 import type { CommunityTopRow } from '~/composables/useCommunities'
+import { MAGNIFIER, spritePaths } from '~/canvas/folio'
 
 const props = withDefaults(defineProps<{ active?: number | null; yours?: number[] }>(), { active: null, yours: () => [] })
 const emit = defineEmits<{ filter: [id: number | null] }>()
 
 const { top, info, search } = useCommunities()
+const MAG = spritePaths(MAGNIFIER, { a: '#A08A96', d: '#56434C', b: '#2C1D24', g: '#E8DCE0', h: '#86707B' })
 /** A row of the top or the plaque: on, or off when already lit. */
 const toggle = (id: number) => emit('filter', props.active === id ? null : id)
 
@@ -115,7 +118,7 @@ function onKey(e: KeyboardEvent) {
       </p>
 
       <div class="cm__search" role="combobox" :aria-expanded="!!query && hits.length > 0" aria-haspopup="listbox" aria-owns="communities-hits">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+        <svg class="cm__mag" width="21" height="21" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path v-for="p in MAG" :key="p.fill" :d="p.d" :fill="p.fill" /></svg>
         <input
           ref="input"
           v-model="query"
@@ -131,7 +134,7 @@ function onKey(e: KeyboardEvent) {
           @keydown="onKey"
         >
         <button v-if="query" type="button" class="cm__x" aria-label="Clear search" @click="query = ''; input?.focus()">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          <UiIcon icon="close" :size="12" />
         </button>
       </div>
 
@@ -165,14 +168,14 @@ function onKey(e: KeyboardEvent) {
       </template>
 
       <div v-else-if="plaque" class="cm__me" :class="{ 'cm__me--lit': active === plaque.id }" role="status">
-        <span class="cm__pic cm__pic--big">
+        <span class="cm__slot"><span class="cm__bevel"><span class="cm__pic">
           <img v-if="plaque.photoUrl" :src="plaque.photoUrl" alt="">
           <template v-else>{{ initials(plaque.headName) }}</template>
-        </span>
+        </span></span></span>
         <span class="cm__me-text">
           <span class="cm__me-label">{{ isYours ? 'Your community' : plaque.name }}</span>
           <b class="cm__me-main">{{ isYours ? `${plaque.name} is ${ordinal(plaque.place)}` : `${ordinal(plaque.place)} of ${fmt(plaque.of)}` }}</b>
-          <span class="cm__me-sub">{{ fmt(plaque.members) }} {{ plaque.members === 1 ? 'member' : 'members' }}</span>
+          <span class="cm__me-sub"><b class="cm__n cm__n--sm">{{ fmt(plaque.members) }}</b> {{ plaque.members === 1 ? 'member' : 'members' }}</span>
         </span>
         <button
           type="button"
@@ -187,7 +190,7 @@ function onKey(e: KeyboardEvent) {
         </button>
       </div>
       <div v-else-if="!shown" class="cm__me cm__me--none" role="status">
-        <span class="cm__pic cm__pic--big cm__pic--none"><UiIcon icon="people" :size="12" /></span>
+        <span class="cm__slot"><span class="cm__bevel"><span class="cm__pic cm__pic--none"><UiIcon icon="people" :size="24" /></span></span></span>
         <span class="cm__me-text">
           <span class="cm__me-label">Your community</span>
           <b class="cm__me-main">You don't head a community yet</b>
@@ -220,7 +223,7 @@ function onKey(e: KeyboardEvent) {
       <template v-if="top.communities.length > SHORT && !query">
         <p v-if="rest" class="cm__rest">
           <span>+{{ fmt(rest.communities) }} more {{ rest.communities === 1 ? 'community' : 'communities' }}</span>
-          <b>{{ fmt(rest.people) }} {{ rest.people === 1 ? 'person' : 'people' }}</b>
+          <span><b class="cm__n cm__n--sm">{{ fmt(rest.people) }}</b> {{ rest.people === 1 ? 'person' : 'people' }}</span>
         </p>
         <hr v-else class="cm__rule">
         <button type="button" class="cm__more" :aria-expanded="all" @click="all = !all">
@@ -232,221 +235,120 @@ function onKey(e: KeyboardEvent) {
 </template>
 
 <style scoped>
-/* Mirrors the Countries tab (WallCountries.vue: .cty__sum, .cty__row). */
-.cm { display: flex; flex-direction: column; gap: 8px; }
-.cm__empty { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.45; }
-/* "12 communities on the wall": a pixel number in red and a divider under it,
-   like the heart's pace on Live and the total on Countries. */
-.cm__sum {
-  display: flex; align-items: center; gap: 8px; margin: 0 6px 4px; padding: 10px 4px;
-  border-bottom: 2px solid var(--line);
-  font-size: 12px; color: var(--muted); line-height: 1.2;
-}
-.cm__sum-icon { flex: none; color: var(--accent); }
-.cm__sum-n { font-family: var(--font-pixel); font-weight: 900; font-size: 18px; line-height: 1; letter-spacing: 0.02em; color: var(--accent); font-variant-numeric: tabular-nums; }
-/* Only as wide as the panel lets it: its body is 2px padded and clips the
-   sides, so a wider row would lose its pixel corners. */
-.cm__list { margin: 0 -2px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
-.cm__row {
-  width: 100%;
-  padding: 7px 8px;
-  border: 0;
-  border-radius: 0; clip-path: var(--px-soft);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.15s, box-shadow 0.15s;
-  display: grid;
-  grid-template-columns: 18px 18px 1fr auto;
-  grid-template-rows: auto 6px;
-  align-items: center;
-  column-gap: 6px;
-  row-gap: 4px;
-}
-.cm__row:hover, .cm__row:focus-visible { background: var(--line-soft); outline: none; }
-/* Lit on the wall: red, the site's "on" state, like a lit country. */
-.cm__row--lit, .cm__row--lit:hover { background: var(--accent-soft); --ring: rgba(207, 49, 42, 0.28); }
-.cm__row--lit .cm__name { color: var(--ink); font-weight: 600; }
-.cm__row--lit .cm__rank { color: var(--accent-ink); }
-.cm__row--lit .cm__bar { --bar-fill: var(--accent-ink); }
-.cm__rank { grid-row: 1 / 3; line-height: 1; font-family: var(--font-pixel); font-weight: 800; font-size: 15px; color: var(--muted); text-align: left; font-variant-numeric: tabular-nums; }
-/* The head frame's photo, in the flag's place. */
+/* Mirrors the Countries tab (WallCountries.vue) on the panel's page
+   (WallPanel.vue, 21.12.2026): the folio's words in Pixelify Sans, names and
+   numbers in Inter, the members as cyan ribbons in grooves (PixelBar). */
+.cm { display: flex; flex-direction: column; gap: 14px; }
+.cm__empty { margin: 0; font-size: 15px; line-height: 1.45; color: #B3A3A7; }
+/* "12 communities on the wall". */
+.cm__sum { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; color: #B3A3A7; }
+.cm__sum-icon { flex: none; color: #6FE0F0; }
+.cm__sum-n { font: 600 15px var(--font); color: #EE6A55; }
+.cm__n { font: 600 14px var(--font); color: #EDE3E5; }
+.cm__n--sm { font-size: 13px; }
+/* The search: ink on the page over a dashed line, solid while typing. */
+.cm__search { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 2px 2px; border-bottom: 2px dashed rgba(238, 106, 85, 0.45); }
+.cm__search:focus-within { border-bottom: 2px solid #EE6A55; }
+.cm__mag { flex: none; display: block; }
+.cm__input { flex: 1; min-width: 0; height: 34px; padding: 0; border: 0; outline: none; background: transparent; color: #EDE3E5; font: 500 15px var(--font); }
+.cm__input::placeholder { color: #9C8A91; font-family: 'Pixelify Sans', var(--font); font-weight: 400; }
+.cm__input::-webkit-search-cancel-button { display: none; }
+.cm__x { flex: none; width: 28px; height: 28px; padding: 0; border: 0; display: grid; place-items: center; color: #B3A3A7; background: transparent; cursor: pointer; }
+.cm__x:hover { color: #EDE3E5; }
+.cm__x:focus-visible { outline: 2px solid #EE6A55; }
+/* The head's photo or initials on a cyan tile, in a black frame. */
 .cm__pic {
-  grid-row: 1 / 3;
-  width: 18px;
-  height: 18px;
-  border-radius: 0;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--line-soft);
-  color: var(--ink-2);
-  font-size: 8px;
-  font-weight: 700;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+  border: 2px solid #07050A;
+  font: 600 12px var(--font);
+  color: #BFF3FA;
+  background: #183238;
+  box-shadow: inset 2px 2px 0 #2B5158, inset -2px -2px 0 #0E1F23;
 }
 .cm__pic img { width: 100%; height: 100%; object-fit: cover; }
-.cm__name { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cm__n { font-family: var(--font-pixel); font-size: 15px; font-weight: 800; letter-spacing: 0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
-/* PixelBar, like the zones' in Prices (13.12.2026): the fill colour via --bar-fill. */
-.cm__bar { grid-row: 2; grid-column: 3 / 5; --bar-fill: rgba(238, 106, 85, 0.7); }
-.cm__bar.cm__bar--lead { --bar-fill: var(--heart); }
-.cm__row--me .cm__name { color: var(--ink); font-weight: 600; }
-.cm__row--me .cm__rank { color: var(--accent-ink); }
-/* The lit (or own) community: where it stands, even outside the top. */
+.cm__pic--none { color: #6FE0F0; }
+/* The plaque: the lit community, the visitor's own, or how to start one. */
 .cm__me {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 8px 8px 10px;
-  border-radius: 0; clip-path: var(--px-soft);
-  background: var(--line-soft);
-  border: 0;
+  gap: 12px;
+  padding: 10px 10px 10px 12px;
+  border: 2px solid #07050A;
+  background: #170E12;
+  box-shadow: inset 2px 2px 0 #0B0608, inset -2px -2px 0 #33232A;
 }
-.cm__me--lit { background: var(--accent-soft); --ring: rgba(207, 49, 42, 0.28); }
-.cm__pic.cm__pic--big { grid-row: auto; width: 26px; height: 26px; flex: none; font-size: 10px; }
-.cm__pic--none { color: var(--muted); }
-.cm__me-text { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; }
-.cm__me-label { max-width: 100%; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cm__me-main { font-size: 12px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-.cm__me-sub { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.cm__me-cta { padding: 0; border: 0; background: transparent; font: inherit; font-size: 11px; font-weight: 600; color: var(--accent-ink); cursor: pointer; }
-.cm__me-cta:hover { text-decoration: underline; }
-/* Show on the wall: the same button as the Countries plaque (.cty__show). */
+.cm__me--lit { border-color: #CF312A; }
+.cm__slot { flex: none; display: flex; padding: 2px; background: #07050A; }
+.cm__bevel { display: flex; padding: 2px; background: #3A2830; box-shadow: inset 2px 2px 0 #5E424B, inset -2px -2px 0 #22161B; }
+.cm__me-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cm__me-label { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #B3A3A7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm__me-main { font-size: 15px; font-weight: 600; color: #EDE3E5; overflow-wrap: anywhere; }
+.cm__me-sub { font-size: 13px; color: #B3A3A7; }
+.cm__me-cta { align-self: flex-start; padding: 0; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: #EE6A55; cursor: pointer; }
+.cm__me-cta:hover { color: #FF8A75; }
+/* Show on the wall: a chip of the book's, red while lit. */
 .cm__show {
   flex: none;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 38px;
-  padding: 0 12px;
-  border: 0;
-  clip-path: var(--px-soft);
-  --ring: var(--px-edge);
-  background: transparent;
-  color: var(--ink);
+  height: 38px;
+  padding: 0 10px 0 8px;
+  border: 2px solid #07050A;
   font: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 14px;
+  color: #EDE3E5;
+  background: linear-gradient(180deg, #4A333B 0 2px, #2C1D24 2px calc(100% - 4px), #170E12 calc(100% - 4px));
   cursor: pointer;
 }
-.cm__show:hover { background: var(--line); color: var(--ink); }
-.cm__show:focus-visible { outline: none; --ring: var(--accent); }
-.cm__show--on, .cm__show--on:hover { background: rgba(207, 49, 42, 0.22); color: var(--accent-ink); --ring: rgba(207, 49, 42, 0.5); }
-/* Community search: the same field and found rows as the countries' search. */
-.cm__search {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 6px 0 9px;
-  border-radius: 0; clip-path: var(--px-soft);
-  border: 0; --ring: var(--line);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--muted);
-  transition: color 0.15s;
-}
-.cm__search:focus-within { --ring: var(--accent); color: var(--ink-2); }
-.cm__input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: 12px;
-}
-.cm__input::placeholder { color: var(--muted); }
-.cm__input::-webkit-search-cancel-button { display: none; }
-.cm__x {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 0; clip-path: var(--px-soft);
-  background: transparent;
-  color: var(--muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-.cm__x:hover { background: var(--line-soft); color: var(--ink); }
-.cm__hits { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
-/* A found community: the same size and spacing as a row of the top, with the
-   place in words instead of the rank column. */
-.cm__hit {
+.cm__show:hover { filter: brightness(1.22); }
+.cm__show:active { transform: translateY(1px); }
+.cm__show:focus-visible { outline: 2px solid #EE6A55; outline-offset: 2px; }
+.cm__show--on { color: #FFFFFF; text-shadow: 0 2px 0 #8E1F1A; background: linear-gradient(180deg, #E8564A 0 2px, #CF312A 2px calc(100% - 4px), #8E1F1A calc(100% - 4px)); }
+/* The top and the communities found: place, picture, name, members, a ribbon under them. */
+.cm__list, .cm__hits { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.cm__row, .cm__hit {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 5px 8px;
+  border: 2px solid transparent;
   display: grid;
-  grid-template-columns: 18px 1fr auto;
-  grid-template-rows: auto 6px;
+  grid-template-columns: 16px 36px 1fr auto;
+  grid-template-rows: auto 10px;
   align-items: center;
-  column-gap: 6px;
-  row-gap: 4px;
-  margin: 0 -2px;
-  padding: 7px 8px;
-  border-radius: 0; clip-path: var(--px-soft);
-  cursor: pointer;
-}
-.cm__bar.cm__bar--hit { grid-column: 2 / 4; }
-.cm__hit--active { background: var(--line-soft); }
-.cm__hitmeta { display: inline-flex; align-items: baseline; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
-/* "+27 more communities · 1,204 people": like the countries' .cty__rest. */
-.cm__rest {
-  margin: 0;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line-soft);
-  font-size: 11px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.cm__rest b { color: var(--ink-2); font-weight: 600; }
-.cm__rule {width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line-soft); }
-.cm__more {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent-ink);
+  column-gap: 10px;
+  row-gap: 5px;
   font: inherit;
-  font-size: 11px;
-  font-weight: 600;
+  color: #EDE3E5;
+  text-align: left;
+  background: transparent;
   cursor: pointer;
 }
-.cm__more:hover { text-decoration: underline; }
+.cm__hit { grid-template-columns: 36px 1fr auto; }
+.cm__row:hover, .cm__hit--active { background: #2C1D24; border-color: #CF312A; }
+.cm__row:focus-visible { outline: 2px solid #EE6A55; outline-offset: 0; }
+.cm__rank { grid-row: 1 / 3; font: 600 13px var(--font); color: #8F7D84; text-align: right; }
+.cm__row .cm__pic, .cm__hit .cm__pic { grid-row: 1 / 3; }
+.cm__name { min-width: 0; font: 500 14px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm__bar { grid-row: 2; grid-column: 3 / 5; --bar-fill: #3FC6D6; }
+.cm__bar.cm__bar--hit { grid-column: 2 / 4; }
+.cm__row--me .cm__name { font-weight: 600; }
+.cm__row--me .cm__rank, .cm__row--lit .cm__rank { color: #EE6A55; }
+/* Lit on the wall: the row stays framed in red. */
+.cm__row--lit, .cm__row--lit:hover { border-color: #CF312A; background: rgba(207, 49, 42, 0.16); }
+.cm__hitmeta { display: inline-flex; align-items: baseline; gap: 6px; font-size: 13px; color: #B3A3A7; white-space: nowrap; }
+.cm__hitmeta .cm__n { font-size: 13px; }
+.cm__rest { margin: 0; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: #B3A3A7; }
+.cm__rule { width: 100%; margin: 0; border: 0; border-top: 2px solid #4E1D23; }
+.cm__more { align-self: flex-start; padding: 0; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: #EE6A55; cursor: pointer; }
+.cm__more:hover { color: #FF8A75; }
+.cm__more:focus-visible, .cm__me-cta:focus-visible { outline: 2px solid #EE6A55; outline-offset: 2px; }
 @media (max-width: 720px) {
-  .cm__row { padding: 10px 8px; }
-  .cm__show { min-height: 40px; }
   .cm__input { font-size: 16px; } /* no zoom-in on focus on iOS */
-  .cm__search { height: 40px; }
-  .cm__hit { padding: 10px 8px; }
+  .cm__row, .cm__hit { padding: 8px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .cm__row, .cm__search { transition: none; }
-}
-
-/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
-   that follows the stepped corner (an inset box-shadow is cut off there). */
-:where(.cm__row) { position: relative; }
-.cm__row { isolation: isolate; }
-.cm__row::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
-:where(.cm__search) { position: relative; }
-.cm__search { isolation: isolate; }
-.cm__search::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
-:where(.cm__me) { position: relative; }
-.cm__me { isolation: isolate; }
-.cm__me::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
-:where(.cm__show) { position: relative; }
-.cm__show { isolation: isolate; }
-.cm__show::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>

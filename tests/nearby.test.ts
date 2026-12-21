@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nearestFree, parseCell } from '../app/shared/nearby.ts'
+import { nearestFree, parseCell, parseId, ringPick } from '../app/shared/nearby.ts'
+import { placementError, ZONES, zoneOfCell } from '../app/shared/wall.ts'
 
 test('nearest free cells, closest first', () => {
   const all = () => true
@@ -27,16 +28,37 @@ test('parse a cell from the address', () => {
   for (const s of ['300', 'a,b', '1,2,3', '-1,2', undefined, 5]) assert.equal(parseCell(s), null)
 })
 
-test('the spot step keeps near, at and gift from the details step', async () => {
-  const { spotQuery } = await import('../app/shared/nearby.ts')
-  assert.deepEqual(spotQuery({ near: '10,12', at: '400,401', gift: '1', x: 'y' }), { near: '10,12', at: '400,401', gift: '1' })
-  assert.deepEqual(spotQuery({ at: 'nope', gift: '0' }), {})
+test('parse a community id from the address', () => {
+  for (const s of ['x', '-3', '1.5', '', '0', undefined, 4]) assert.equal(parseId(s), null)
+  assert.equal(parseId(' 12 '), 12)
 })
 
-test('the spot step keeps the community to join', async () => {
-  const { spotQuery, parseId } = await import('../app/shared/nearby.ts')
-  assert.deepEqual(spotQuery({ join: '7', gift: '1' }), { join: '7', gift: '1' })
-  assert.deepEqual(spotQuery({ join: '0' }), {})
-  for (const s of ['x', '-3', '1.5', '', undefined, 4]) assert.equal(parseId(s), null)
-  assert.equal(parseId(' 12 '), 12)
+// Square ring of a cell round the wall's centre: 0 for the four middle cells.
+const ringOf = (c: { x: number; y: number }) => Math.max(Math.abs(c.x - 500.5), Math.abs(c.y - 500.5)) - 0.5
+
+test('a ring pick takes a free cell of that zone, as close to the heart as it goes', () => {
+  const ok = (x: number, y: number) => placementError(x, y) === null
+  const got = ringPick(1, ok, () => 0.5)!
+  assert.equal(zoneOfCell(got.x, got.y).id, 1)
+  assert.ok(ok(got.x, got.y))
+  // Nothing free in the zone is closer to the centre.
+  const z = ZONES[0]!
+  for (let x = z.min; x <= z.max; x++) {
+    for (let y = z.min; y <= z.max; y++) if (ok(x, y)) assert.ok(ringOf({ x, y }) >= ringOf(got))
+  }
+  for (const id of [2, 3, 4] as const) {
+    const c = ringPick(id, () => true, () => 0.5)!
+    assert.equal(zoneOfCell(c.x, c.y).id, id)
+    assert.equal(ringOf(c), ZONES[id - 2]!.max - 500)
+  }
+})
+
+test('a ring pick looks further out past taken cells, and chooses at random', () => {
+  // The first ten rings of the Arteries are full.
+  const ok = (x: number, y: number) => ringOf({ x, y }) >= 60
+  const c = ringPick(2, ok, () => 0)!
+  assert.equal(ringOf(c), 60)
+  const a = ringPick(2, () => true, () => 0)!, b = ringPick(2, () => true, () => 0.999)!
+  assert.notDeepEqual(a, b)
+  assert.equal(ringPick(3, () => false), null)
 })

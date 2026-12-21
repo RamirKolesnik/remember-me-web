@@ -6,6 +6,7 @@ import type { WallFrame } from '~/composables/useWall'
 import { tierOf } from '~/shared/tiers'
 import { zoneOfCell } from '~/shared/wall'
 import { giftLink, readGifts } from '~/shared/gifts'
+import { buyLink } from '~/shared/buy'
 
 const props = defineProps<{ frame: WallFrame }>()
 const emit = defineEmits<{ close: [] }>()
@@ -24,7 +25,7 @@ async function copy() {
   copied.value = (await copyText(url.value)) ? 'yes' : 'no'
   setTimeout(() => { copied.value = null }, 3000)
 }
-const near = computed(() => `${props.frame.x},${props.frame.y}`)
+const near = computed(() => ({ x: props.frame.x, y: props.frame.y }))
 </script>
 
 <template>
@@ -45,7 +46,7 @@ const near = computed(() => `${props.frame.x},${props.frame.y}`)
     </p>
     <div class="gift__actions">
       <button v-if="token" type="button" class="btn" @click="copy">{{ copied === 'yes' ? 'Link copied' : 'Copy the gift link' }}</button>
-      <NuxtLink :to="{ path: '/immortalize', query: { near, gift: '1' } }" class="btn btn--ghost">Gift a spot nearby</NuxtLink>
+      <NuxtLink :to="buyLink({ near, gift: true })" class="btn btn--ghost">Gift a spot nearby</NuxtLink>
     </div>
     <template v-if="token">
       <input class="input gift__link" :value="url" readonly aria-label="Gift link" @focus="($event.target as HTMLInputElement).select()">

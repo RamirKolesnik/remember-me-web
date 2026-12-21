@@ -6,7 +6,9 @@ import { NO_MILESTONES } from '../app/shared/wall.ts'
 
 const none = { panel: false, community: false, card: false, spot: false }
 
-test('Esc closes the panel, then a plate, then a free cell; a frame card keeps it', () => {
+test('Esc closes the settings, the panel, then a plate, then a free cell; a frame card keeps it', () => {
+  assert.equal(escapeStep({ ...none, settings: true, panel: true, community: true, card: true, spot: true }), 'settings')
+  assert.equal(escapeStep({ ...none, settings: true, card: true }), 'settings')
   assert.equal(escapeStep({ ...none, panel: true, community: true, card: true, spot: true }), 'panel')
   assert.equal(escapeStep({ ...none, community: true, card: true }), 'community')
   assert.equal(escapeStep({ ...none, card: true, spot: true }), 'card')
@@ -40,12 +42,13 @@ test('lit frames: a tag, a country, mine, or none', () => {
 
 test('the lit pill and Esc on the filter', () => {
   assert.equal(litLabel(off, 0), null)
-  assert.deepEqual(litLabel({ ...off, mine: true }, 2), { icon: '●', flag: null, label: 'My frames', count: 2 })
+  assert.deepEqual(litLabel({ ...off, mine: true }, 2), { glyph: 'mine', flag: null, label: 'My frames', count: 2 })
   assert.equal(litLabel({ ...off, tag: 'founder' }, 1)?.label, 'Founders')
+  assert.equal(litLabel({ ...off, tag: 'founder' }, 1)?.glyph, 'founder')
   assert.equal(litLabel({ ...off, country: 'DE' }, 1)?.flag, 'DE')
   assert.deepEqual(escapeLit({ tag: 'founder', country: 'DE', community: null, mine: true }), { tag: null, country: 'DE', community: null, mine: true })
   assert.deepEqual(litFrames([near, far], { ...off, community: 7 }, [], NO_MILESTONES), [], 'a community lights its outline, not its frames')
-  assert.deepEqual(litLabel({ ...off, community: 7 }, 12, 'Book club'), { icon: undefined, flag: null, label: 'Book club', count: 12 })
+  assert.deepEqual(litLabel({ ...off, community: 7 }, 12, 'Book club'), { glyph: 'community', flag: null, label: 'Book club', count: 12 })
   assert.deepEqual(escapeLit({ ...off, community: 7, mine: true }), { ...off, mine: true })
   assert.deepEqual(escapeLit({ ...off, country: 'DE', mine: true }), { ...off, mine: true })
   assert.deepEqual(escapeLit({ ...off, mine: true }), off)
