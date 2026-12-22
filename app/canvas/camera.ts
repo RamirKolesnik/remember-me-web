@@ -37,6 +37,17 @@ export function toCell(cam: Camera, px: number, py: number) {
 export const screenX = (cam: Camera, x: number) => (x - cam.cx) * cam.s + cam.width / 2
 export const screenY = (cam: Camera, y: number) => (y - cam.cy) * cam.s + cam.height / 2
 
+/**
+ * A phone's card covers the bottom of the screen: the view's center row (in
+ * cells) that brings a frame (rows y to y + size) into the middle of the room
+ * left between `top` and `bottom` (px); null when it shows there already.
+ */
+export function revealAbove(cam: Camera, y: number, size: number, top: number, bottom: number): number | null {
+  const margin = 8
+  if (screenY(cam, y) >= top + margin && screenY(cam, y + size) <= bottom - margin) return null
+  return y + size / 2 - ((top + bottom) / 2 - cam.height / 2) / cam.s
+}
+
 /** Keeps the center on the wall, give or take a margin. */
 export function clampCenter(cam: Camera) {
   cam.cx = clamp(cam.cx, -EDGE, WALL_SIZE + EDGE)

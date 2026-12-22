@@ -6,9 +6,8 @@ export type OpenState = { settings?: boolean; panel: boolean; community: boolean
 
 /**
  * What Esc closes, in this order: the settings over the corner's belt, the
- * panel, a community's plate, the card of a free cell. With a frame's card
- * open Esc is the card's ('card': nothing else happens). Null: nothing is
- * open, Esc clears the filter.
+ * panel, a community's plate, a frame's card, the card of a free cell. Null:
+ * nothing is open, Esc clears the filter.
  */
 export function escapeStep(s: OpenState): 'settings' | 'panel' | 'community' | 'card' | 'spot' | null {
   if (s.settings) return 'settings'

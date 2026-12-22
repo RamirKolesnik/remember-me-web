@@ -7,7 +7,7 @@ import { tierOf } from './tiers.ts'
 /** The heart's own red (--heart). */
 export const HEART_COLOR = '#FF3B52'
 
-/** The colour a frame wears when selected: its zone's, or the heart's red. */
+/** A frame's zone colour, or the heart's red: its row on a profile. */
 export function frameAccent(f: { x: number; y: number; size: number }): string {
   return isHeart(f.x, f.y, f.size) ? HEART_COLOR : tierOf(zoneOfFrame(f.x, f.y, f.size).id).accent
 }
@@ -54,6 +54,30 @@ export interface FramePill {
   tag: TagId | null
   /** Tags the wall's filter has: clicking one lights them all up. */
   filter: TagId | null
+}
+
+/** A wax seal on a frame's card (canvas/frameCard.ts): one of its tags, or the heart itself. */
+export interface CardSeal {
+  id: TagId | 'heart'
+  label: string
+  title: string
+  /** Tags the wall's filter has: clicking the seal lights them all up. */
+  filter: TagId | null
+}
+
+/**
+ * The seals on a frame's card (22.12.2026): its tags, most special first.
+ * "First wave" waits for the second wave to open (until then every frame has
+ * it); the heart's owner gets the heart's own seal.
+ */
+export function cardSeals(f: Framed, m: Milestones | null): CardSeal[] {
+  const list: CardSeal[] = []
+  if (isHeart(f.x, f.y, f.size)) list.push({ id: 'heart', label: 'The heart', title: 'One of one: the heart of the wall', filter: null })
+  for (const tag of tagsOf(f, m)) {
+    if (tag.id === 'first-wave' && m && m.firstWaveLast === null) continue
+    list.push({ id: tag.id, label: tag.label, title: tag.title, filter: isFilterTag(tag.id) ? tag.id : null })
+  }
+  return list
 }
 
 export function framePills(f: Framed, m: Milestones | null): FramePill[] {

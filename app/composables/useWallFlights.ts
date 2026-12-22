@@ -16,6 +16,8 @@ export type WallHandle = {
   fitBox: (x0: number, y0: number, x1: number, y1: number) => void
   /** The finale also takes the frame's face (a frame bought a moment ago may not be on the wall's list yet). */
   flyTo: (f: { id?: number | null; x: number; y: number; size: number } & Partial<Pick<WallFrame, 'number' | 'color' | 'ink' | 'initials' | 'photoUrl'>>, finale?: Finale) => Promise<boolean>
+  /** A phone's card covers the screen from `bottom` px down: the frame glides into the room above it (below `top`). */
+  reveal: (x: number, y: number, size: number, top: number, bottom: number) => void
   benchRender: (v: View | null) => number
   viewport: () => { w: number; h: number }
 }
@@ -42,7 +44,7 @@ export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView 
   function celebrateFrame(f: WallFrame) {
     panels.celebrate.value = f.id
     addMine([f.id])
-    panels.notice.value = 'This is you. The gold rings are your heartbeat; the red ones come from the heart of the wall.'
+    panels.notice.value = 'The gold rings are your heartbeat; the red ones come from the heart of the wall.'
   }
 
   /**

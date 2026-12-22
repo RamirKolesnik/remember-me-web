@@ -6,7 +6,7 @@ import { NO_MILESTONES } from '../app/shared/wall.ts'
 
 const none = { panel: false, community: false, card: false, spot: false }
 
-test('Esc closes the settings, the panel, then a plate, then a free cell; a frame card keeps it', () => {
+test('Esc closes the settings, the panel, then a plate, a frame card, then a free cell', () => {
   assert.equal(escapeStep({ ...none, settings: true, panel: true, community: true, card: true, spot: true }), 'settings')
   assert.equal(escapeStep({ ...none, settings: true, card: true }), 'settings')
   assert.equal(escapeStep({ ...none, panel: true, community: true, card: true, spot: true }), 'panel')

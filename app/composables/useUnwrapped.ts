@@ -2,7 +2,7 @@ import type { Ref } from 'vue'
 import { fromApi, type WallFrame } from '~/composables/useWall'
 
 /**
- * Gifts opened while the wall is open: the box turns into the recipient's
+ * Gifts opened while the wall is open: the chest turns into the recipient's
  * frame (and an open gift card into their frame card) without a reload. They
  * come with the shared poll (useLive); its first answer covers the last day,
  * so a gift opened while the wall was loading is caught once it is ready.

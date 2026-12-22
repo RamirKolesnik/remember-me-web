@@ -1,4 +1,4 @@
-// Gifts: the giver pays for a spot, the frame goes live wrapped (a gift box on
+// Gifts: the giver pays for a spot, the frame goes live wrapped (a sealed chest on
 // the wall) and whoever has the gift link names it once. The giver's browser
 // remembers each gift's link, by frame id, so the done page and "My gifts"
 // can show it again; the API gives it back to the giver's owner key too.

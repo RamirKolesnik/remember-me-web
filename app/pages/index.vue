@@ -91,6 +91,12 @@ function fitZone(id: number) {
     highlightTimer = setTimeout(() => { highlightZone.value = null }, 4000)
   }
 }
+// A phone's frame card covers the bottom of the screen: its frame glides up
+// into the room between the header and the sheet.
+function onSheet(top: number) {
+  const f = selected.value
+  if (f) wall.value?.reveal(f.x, f.y, f.size, 76, top)
+}
 const heartActive = computed(() => heartOpen.value || (!!selected.value && selected.value.x === HEART.x && selected.value.y === HEART.y))
 
 const closed = computed<ClosedZone[]>(() => {
@@ -109,8 +115,8 @@ const closed = computed<ClosedZone[]>(() => {
   }))
 })
 
-// Esc: the panel, a plate or a free cell's card first (a frame's card handles
-// its own), then the filter. Find handles its own keys.
+// Esc: the settings, the panel, a plate, a frame's card or a free cell's card
+// first (shared/wallPage.ts), then the filter. Find handles its own keys.
 function onKey(e: KeyboardEvent) {
   if (findOpen.value || e.defaultPrevented || e.key !== 'Escape') return
   if (!panels.escape()) lit.escape()
@@ -240,14 +246,32 @@ watch([status, wall], ([s, w]) => {
       <div v-else-if="emptyCell" class="selected">
         <SpotCard :cell="emptyCell" @close="emptyCell = null" />
       </div>
-      <div v-else-if="selected?.gift === 'wrapped'" class="selected">
-        <GiftCard :frame="selected" @close="onSelect(null)" />
-      </div>
-      <div v-else-if="selected" class="selected">
-        <FrameCard :frame="selected" :mine="mine.includes(selected.id)" @close="onSelect(null)" @report="onReport" @filter="applyFilter" @community="openCommunity($event, true)" />
-        <p v-if="reported" class="selected__toast" role="status">{{ reported }}</p>
-        <p v-else-if="notice" class="selected__toast selected__toast--mine" role="status">{{ notice }}</p>
-      </div>
+      <!-- A frame's card and a wrapped gift's: a leather folio of its own by the right edge (a phone: a sheet). -->
+      <GiftCard
+        v-else-if="selected?.gift === 'wrapped'"
+        :frame="selected"
+        :mobile="mobile"
+        :counts="counts"
+        :active-tag="filter"
+        @close="onSelect(null)"
+        @filter="applyFilter"
+        @sheet="onSheet"
+      />
+      <FrameCard
+        v-else-if="selected"
+        :frame="selected"
+        :mine="mine.includes(selected.id)"
+        :mobile="mobile"
+        :counts="counts"
+        :active-tag="filter"
+        :notice="notice"
+        :reported="reported"
+        @close="onSelect(null)"
+        @report="onReport"
+        @filter="applyFilter"
+        @community="openCommunity($event, true)"
+        @sheet="onSheet"
+      />
 
       <Transition name="bk" :duration="{ enter: 320, leave: 240 }">
         <PurchaseBook v-if="buyOpen" :buy="buy" />
@@ -307,17 +331,6 @@ watch([status, wall], ([s, w]) => {
   align-items: flex-end;
   z-index: var(--z-ui);
 }
-.selected__toast {
-  margin: 0;
-  padding: 8px 12px;
-  clip-path: var(--px-soft);
-  background: var(--px-glass);
-  --ring: var(--px-edge);
-  color: var(--ink);
-  font-size: var(--fs-md);
-  max-width: 320px;
-}
-.selected__toast--mine { background: #FFD27A; color: #3A2606; }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.3s var(--ease); }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
@@ -345,17 +358,10 @@ watch([status, wall], ([s, w]) => {
     align-items: stretch;
     z-index: var(--z-sheet);
   }
-  .selected :deep(.card), .selected :deep(.heart), .selected :deep(.spot), .selected :deep(.gift), .selected :deep(.comm) {
+  .selected :deep(.heart), .selected :deep(.spot), .selected :deep(.comm) {
     width: 100%;
     border-radius: var(--r-sheet) var(--r-sheet) 0 0;
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
-  .selected__toast { margin: 0 16px 8px; order: -1; }
 }
-
-/* Pixel rings (09.12.2026): the 2px border is a ::before clipped to a ring
-   that follows the stepped corner (an inset box-shadow is cut off there). */
-:where(.selected__toast) { position: relative; }
-.selected__toast { isolation: isolate; }
-.selected__toast::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--ring, transparent); clip-path: var(--px-soft-ring); }
 </style>
