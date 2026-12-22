@@ -1,7 +1,7 @@
 /**
  * The heart and what comes out of it: the pixel heart with its glow, its
- * owner's locket, the drop that falls onto it after a purchase, blood down the
- * vessels, the explosion's drops and flash, the red edge of a long hold.
+ * owner's locket, blood down the vessels, the explosion's drops and flash, the
+ * red edge of a long hold.
  * The layers only read; the component keeps the state (beats, blood, drops)
  * and drops what is spent (bloodSpent, dropSpent with prune from scene.ts).
  * Covered by tests/layers.test.ts.
@@ -9,7 +9,7 @@
 import { HEART, HEART_ART, HEART_COLORS, isHeartGlow } from '../../shared/wall.ts'
 import { frameAccent } from '../../shared/tags.ts'
 import type { WallFrame } from '../../composables/useWall.ts'
-import { BLOOD, DROP_PX, dropImage } from '../art.ts'
+import { BLOOD } from '../art.ts'
 import { clamp } from '../motion.ts'
 import { clipOpen, LOCKET, type Scene } from './scene.ts'
 import { VESSEL_REACH, VESSELS, vesselOnScreen, vesselPx } from './grid.ts'
@@ -135,68 +135,6 @@ export function drawLocket(ctx: CanvasRenderingContext2D, sc: Scene, owner: Wall
     ctx.strokeRect(x - 3, y - 3, size + 6, size + 6)
     ctx.restore()
   }
-}
-
-/** Where the drop lands: on the heart's upper body, a little above its middle. */
-export const IMPACT = { x: HEART.cx, y: HEART.y + 14 }
-/** Bits of the drop thrown up on impact: (sideways, upwards) speeds. */
-const SPLASH = [[-1.4, 1.6], [-0.7, 2.2], [0.6, 2.0], [1.3, 1.5], [0, 2.6]] as const
-
-/** A flight's timing, as far as the falling drop needs it (ms; phases from t0). */
-export interface FallTiming { fall: boolean; t0: number; aEnd: number; fallEnd: number; beatEnd: number }
-
-/**
- * A frame just bought or a gift just opened: a glowing drop falls onto the
- * heart, then an impulse of light runs through the heart from where it landed.
- * Drawn over the heart.
- */
-export function drawFall(ctx: CanvasRenderingContext2D, sc: Scene, f: FallTiming | null, now: number) {
-  if (!f || !f.fall) return
-  const t = now - f.t0
-  if (t < f.aEnd || t >= f.beatEnd) return
-  const { s, sx, sy } = sc
-  const ix = sx(IMPACT.x), iy = sy(IMPACT.y)
-  ctx.save()
-  ctx.imageSmoothingEnabled = false
-  if (t < f.fallEnd) {
-    const k = (t - f.aEnd) / (f.fallEnd - f.aEnd)
-    const drop = dropImage()
-    // Falling, it speeds up and stretches a little.
-    const stretch = 1 + 0.18 * k * k
-    const w = (drop.width * DROP_PX * s) / Math.sqrt(stretch), h = drop.height * DROP_PX * s * stretch
-    const from = -h - 10
-    const bottom = from + (iy - from) * k * k
-    // It glows, a little more as it nears the heart.
-    ctx.shadowColor = `rgba(255, 60, 90, ${0.55 + 0.35 * k})`
-    ctx.shadowBlur = clamp(s * (1 + k), 8, 32)
-    ctx.drawImage(drop, ix - w / 2, bottom - h, w, h)
-  } else {
-    const k = (t - f.fallEnd) / (f.beatEnd - f.fallEnd)
-    // The impulse: a band of light spreads through the drawing from the impact.
-    const { art } = heartImages()
-    const r = Math.hypot(HEART.w, HEART.h) * s * 0.85 * (1 - (1 - k) ** 2)
-    const band = Math.max(2.5 * s, 18)
-    ctx.save()
-    ctx.beginPath()
-    ctx.arc(ix, iy, r + band, 0, Math.PI * 2)
-    if (r > band) ctx.arc(ix, iy, r - band, 0, Math.PI * 2)
-    ctx.clip('evenodd')
-    ctx.globalCompositeOperation = 'lighter'
-    ctx.globalAlpha = 0.6 * (1 - k)
-    ctx.drawImage(art, sx(HEART.x), sy(HEART.y), HEART.w * s, HEART.h * s)
-    ctx.restore()
-    // A few bits of the drop splash up and fall back.
-    if (k < 0.6) {
-      const q = k / 0.6
-      const d = Math.max(s * DROP_PX, 3)
-      ctx.globalAlpha = 1 - q
-      ctx.fillStyle = HEART_COLORS[3]!
-      for (const [vx, vy] of SPLASH) {
-        ctx.fillRect(ix + vx * s * q * 3 - d / 2, iy - (vy * q - 1.6 * q * q) * s * 3 - d / 2, d, d)
-      }
-    }
-  }
-  ctx.restore()
 }
 
 /** Blood sent down the vessels; speed in cells per second, so zooming does not change the path. */

@@ -5,7 +5,7 @@ import { drawVesselsOver, openArea, VESSEL_REACH, VESSELS, VESSEL_OVER_PX } from
 import { drawFrames, drawFresh, FRESH_MS, type FramesInput } from '../app/canvas/layers/frames.ts'
 import { drawHints, drawMarks, drawZones, ringPointNear, ZONE_TINT_FAR, ZONE_TINT_NEAR, zoneTint } from '../app/canvas/layers/overlays.ts'
 import { BEAT_PX, BEAT_SHOW, collectRings, drawRingLight, drawRings, drawSplashes, PULSE_MS, PULSE_SPEED, pulseSpent, waveSpent, type Wave } from '../app/canvas/layers/waves.ts'
-import { bloodSpent, drawBlood, drawDrops, drawFall, drawHeart, drawLocket, dropSpent, heartOnScreen } from '../app/canvas/layers/heart.ts'
+import { bloodSpent, drawBlood, drawDrops, drawHeart, drawLocket, dropSpent, heartOnScreen } from '../app/canvas/layers/heart.ts'
 import { COMMUNITY_PICK_PX, drawCommunities } from '../app/canvas/layers/communities.ts'
 import { drawCeremony } from '../app/canvas/layers/ceremony.ts'
 import { prune } from '../app/canvas/layers/scene.ts'
@@ -261,22 +261,6 @@ test('the heart: on screen, glow by the effects switch, locket', () => {
   drawLocket(initials.ctx, atHeart(40), { ...owner, photoUrl: null }, false, () => null)
   assert.deepEqual(initials.calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]), ['A'])
   assert.equal(initials.count('strokeRect'), 0)
-})
-
-test('the drop falls only in its phase of a purchase flight', () => {
-  const f = { fall: true, t0: 0, aEnd: 1000, fallEnd: 2000, beatEnd: 3000 }
-  const count = (fl: typeof f | null, now: number) => {
-    const r = recorder()
-    drawFall(r.ctx, atHeart(), fl, now)
-    return [r.count('drawImage'), r.count('fillRect')]
-  }
-  assert.deepEqual(count(null, 1500), [0, 0])
-  assert.deepEqual(count({ ...f, fall: false }, 1500), [0, 0])
-  assert.deepEqual(count(f, 999), [0, 0])
-  assert.deepEqual(count(f, 1500), [1, 0], 'the drop')
-  assert.deepEqual(count(f, 2100), [1, 5], 'the impulse and the splash')
-  assert.deepEqual(count(f, 2900), [1, 0], 'the splash has fallen back')
-  assert.deepEqual(count(f, 3000), [0, 0])
 })
 
 test('blood runs down the vessels until it is spent', () => {

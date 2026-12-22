@@ -1,5 +1,7 @@
 import { ApiError } from '~/composables/useApi'
 import { rememberGift } from '~/shared/gifts'
+import { rememberMine } from '~/shared/mine'
+import { demoFrame, saveDemoBuy } from '~/shared/demoBuys'
 import type { SourceKind } from '~/shared/community'
 
 /** The frame that brought the buyer: "Claim a spot nearby" or "Join this community" on it. */
@@ -26,14 +28,14 @@ const RESERVE_ERRORS: Record<string, string> = {
 export function useReserve() {
   const api = useApi()
   const draft = useDraft()
-  const { load } = useWall()
+  const { load, frames, addFrames } = useWall()
   const busy = ref(false)
   const error = ref<string | null>(null)
   /** The code of the last error ('spot_taken', …), for pages that react to it. */
   const code = ref<string | null>(null)
   /** Checkout of a hold this visitor already has. */
   const heldCheckout = ref<string | null>(null)
-  /** Demo site: nothing to pay, the hold is only pretended. */
+  /** Demo site: the spot could not be placed (taken meanwhile). */
   const demoHeld = ref(false)
 
   async function reserve(cell: { x: number; y: number }, source?: ReserveSource | null) {
@@ -42,7 +44,16 @@ export function useReserve() {
     code.value = null
     heldCheckout.value = null
     if (!api.live) {
-      demoHeld.value = true
+      // Demo site: no checkout, the frame goes straight on the demo wall.
+      const d = draft.value
+      const frame = demoFrame({ x: cell.x, y: cell.y, name: d.name, note: d.note, photo: d.photo, gift: d.gift }, frames.value)
+      if (!addFrames([frame]).length) {
+        demoHeld.value = true
+        return
+      }
+      saveDemoBuy(frame)
+      if (!frame.gift) rememberMine(frame.id)
+      await navigateTo({ path: '/immortalize/done', query: { id: String(frame.id) } })
       return
     }
     busy.value = true

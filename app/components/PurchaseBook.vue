@@ -402,7 +402,7 @@ onBeforeUnmount(() => {
                 <button v-if="lostSpot" type="button" class="bk__link" @click="turnTo(at.mode, spotStep)">Pick another spot</button>
               </p>
               <a v-if="heldCheckout" :href="heldCheckout" class="bk__chip bk__chip--wide">Go to my held spot</a>
-              <p v-if="demoHeld" class="bk__small" role="status">Demo: payments aren't live, so nothing is held.</p>
+              <p v-if="demoHeld" class="bk__small" role="status">Demo: couldn't place the frame there. Pick another spot.</p>
               <p v-else class="bk__small">We hold the spot for <NumText text="15" /> minutes<template v-if="right.mode === 'gift'">, then you get a gift link to send</template>.</p>
             </template>
           </div>

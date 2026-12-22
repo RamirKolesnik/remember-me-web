@@ -19,13 +19,45 @@ export const FRESH_MS = 9000
 export const SQUARE_PX = 6
 
 /** A frame drawn as a plain square (smaller than SQUARE_PX), at the current globalAlpha. */
-export function drawSquare(ctx: CanvasRenderingContext2D, f: WallFrame, wrapped: boolean, px: number, py: number, size: number) {
+export function drawSquare(ctx: CanvasRenderingContext2D, f: Pick<WallFrame, 'color'>, wrapped: boolean, px: number, py: number, size: number) {
   ctx.fillStyle = wrapped ? GIFT_BOX : f.color
   ctx.fillRect(px, py, Math.max(size, 0.8), Math.max(size, 0.8))
 }
 
-/** What the purchase finale wants of a frame now (see finaleState in WallCanvas.vue). */
-export interface FinaleLook { hide?: boolean; box?: boolean; k?: number; kind?: string }
+/** What a frame's face is made of. */
+export type Face = Pick<WallFrame, 'color' | 'ink' | 'initials' | 'photoUrl'>
+
+/**
+ * A frame's face in its box (px, py: top left; size: side, all px), inset by
+ * `inset` all round: its colour, then its photo, its gift box or its initials.
+ */
+export function drawFace(ctx: CanvasRenderingContext2D, f: Face, wrapped: boolean, px: number, py: number, size: number, inset: number,
+  photo: (url: string) => CanvasImageSource | null) {
+  const fx = px + inset, fy = py + inset, fs = size - inset * 2
+  if (size >= SQUARE_PX) {
+    ctx.fillStyle = wrapped ? GIFT_BOX : f.color
+    // Square corners: a plain rect, much cheaper than a path per frame.
+    ctx.fillRect(fx, fy, fs, fs)
+  } else {
+    drawSquare(ctx, f, wrapped, px, py, size)
+  }
+  const img = !wrapped && f.photoUrl && size >= 8 ? photo(f.photoUrl) : null
+  if (wrapped) {
+    if (size >= 6) drawGiftBox(ctx, fx, fy, fs, 0)
+  } else if (img) {
+    // Square corners: the photo fills the frame exactly, no clip needed.
+    ctx.drawImage(img, fx, fy, fs, fs)
+  } else if (size >= 28) {
+    ctx.fillStyle = f.ink
+    ctx.font = `600 ${Math.round(Math.min(size * 0.36, 30))}px 'Space Grotesk', Inter, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(f.initials, px + size / 2, py + size / 2 + 1)
+  }
+}
+
+/** The purchase finale's word on a frame now: its frame waits, hidden, until it lands (canvas/monument.ts). */
+export interface FinaleLook { hide?: boolean }
 
 export interface FramesInput {
   /** The frames to draw (those off screen are skipped): all of them, or those near the screen (chunks.ts). */
@@ -36,7 +68,7 @@ export interface FramesInput {
   spot: { ids: ReadonlySet<number> } | null
   selectedId: number | null
   rings: readonly Ring[]
-  /** While a flight or its finale runs: how the frame it heads to looks. */
+  /** While the purchase finale plays: how its frame looks. */
   finale: ((id: number) => FinaleLook | null) | null
   /** The frame's photo once it has loaded, else null. */
   photo: (url: string) => CanvasImageSource | null
@@ -67,31 +99,9 @@ export function drawFrames(ctx: CanvasRenderingContext2D, sc: Scene, input: Fram
     const fx = px + inset, fy = py + inset, fs = size - inset * 2
     // Frames are square cells, like the wall's pixels: no rounded or stepped corners.
     const rr = 0
-    // The frame a flight is heading to may wait for its finale.
-    const fin = input.finale ? input.finale(f.id) : null
-    if (fin?.hide) continue
-    const wrapped = f.gift === 'wrapped' || !!fin?.box
-    if (fin?.kind === 'birth') ctx.globalAlpha = fin.k!
-    if (size >= SQUARE_PX) {
-      ctx.fillStyle = wrapped ? GIFT_BOX : f.color
-      // Square corners (rr = 0): a plain rect, much cheaper than a path per frame.
-      ctx.fillRect(fx, fy, fs, fs)
-    } else {
-      drawSquare(ctx, f, wrapped, px, py, size)
-    }
-    const img = !wrapped && f.photoUrl && size >= 8 ? input.photo(f.photoUrl) : null
-    if (wrapped) {
-      if (size >= 6) drawGiftBox(ctx, fx, fy, fs, rr)
-    } else if (img) {
-      // Square corners: the photo fills the frame exactly, no clip needed.
-      ctx.drawImage(img, fx, fy, fs, fs)
-    } else if (size >= 28) {
-      ctx.fillStyle = f.ink
-      ctx.font = `600 ${Math.round(Math.min(size * 0.36, 30))}px 'Space Grotesk', Inter, sans-serif`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(f.initials, px + size / 2, py + size / 2 + 1)
-    }
+    // The purchase finale's frame waits for its landing.
+    if (input.finale?.(f.id)?.hide) continue
+    drawFace(ctx, f, f.gift === 'wrapped', px, py, size, inset, input.photo)
     // Your frames do not react to other people's pulses.
     if (rings.length && size >= 6 && !mine?.has(f.id)) {
       let a = 0

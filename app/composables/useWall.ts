@@ -1,4 +1,5 @@
 import { buildDemoFrames, demoCount, openedQuery } from '~/shared/demo'
+import { readDemoBuys } from '~/shared/demoBuys'
 import type { ApiFrame } from '~/shared/api'
 import { GIFT_NAME, type GiftState } from '~/shared/gifts'
 import { fromApi, fromCells } from '~/shared/frames'
@@ -108,6 +109,15 @@ export function useWall() {
     try {
       if (!api.live) {
         const frames = buildDemoFrames(demoCount(openedQuery()))
+        // Frames "bought" in this tab (shared/demoBuys.ts), where they still fit.
+        const ids = new Set(frames.map((f) => f.id))
+        const taken = new Set(frames.map((f) => `${f.x},${f.y}`))
+        for (const f of readDemoBuys()) {
+          if (ids.has(f.id) || taken.has(`${f.x},${f.y}`)) continue
+          frames.push(f)
+          ids.add(f.id)
+          taken.add(`${f.x},${f.y}`)
+        }
         performance.mark('rm:wall:fetched')
         index(frames, [])
       } else {
