@@ -22,17 +22,15 @@
  */
 import { HEART, isHeart } from '../shared/wall.ts'
 import { smoothZoom } from '../shared/flight.ts'
-import { beatShape, clamp, cruise, easeOutBack, smooth } from './motion.ts'
+import { beatShape, clamp, cruise, easeOutBack, lerp, smooth, span } from './motion.ts'
 import { clampCenter, type Camera } from './camera.ts'
 import { boxOf } from './layers/scene.ts'
 import { endScale, keySkips, type FlightTarget } from './flight.ts'
+import { onPlane } from './stage.ts'
 import type { FinaleSound } from './heartFx.ts'
 import type { Blood, Drop } from './layers/heart.ts'
 import type { Wave } from './layers/waves.ts'
 
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k
-/** Where t is between a and b, 0..1. */
-const span = (t: number, a: number, b: number) => clamp((t - a) / (b - a), 0, 1)
 const easeIn = (t: number) => clamp(t, 0, 1) ** 2
 
 /** The timeline, ms from the start (the demo's, as the owner saw it). */
@@ -220,11 +218,10 @@ export function monumentAt(p: MonumentPlan, t: number): MonumentLook {
   const rise = p.kHeart === 0 ? 0 : t < T.up0 ? easeOutBack(span(t, T.rise0, T.rise1)) : 1 - smooth(span(t, T.up0, T.up0 + 650))
   let heart: StandingHeart | null = null
   if (rise > 0.01) {
-    const hx = (HEART.cx - cx) * s, hy = (HEART.cy - cy) * s
-    const cos = Math.cos(theta), sin = Math.sin(theta)
+    const at = onPlane(p, { cx, cy, s, theta }, HEART.cx, HEART.cy)
     heart = {
-      x: p.AX + hx * cos - hy * sin,
-      y: p.AY + hx * sin + hy * cos + HEART.h * s * HINGE,
+      x: at.x,
+      y: at.y + HEART.h * s * HINGE,
       w: HEART.w * s * p.kHeart, h: HEART.h * s * p.kHeart,
       rise, rot: -alpha,
       beat: t >= T.answer ? beatShape((t - T.answer) / 1000) * 1.5 : 0,

@@ -1,6 +1,8 @@
-// The flight from the heart to a frame: a drop of blood leaves the heart, runs
+// The way from the heart to a frame: a drop of blood leaves the heart, runs
 // along the vessels and, where the vessels end, grows a short capillary along
-// the seams to the frame's cell.
+// the seams to the frame's cell. (The flight to a frame followed it until
+// 22.12.2026; it now flies over the tilted wall, canvas/flight.ts.
+// smoothZoom is the purchase finale's.)
 //
 // Vessels are walks on the grid of cell corners (see vessels.ts). Here they
 // are cut into unit steps so branches that leave a vessel mid-segment and

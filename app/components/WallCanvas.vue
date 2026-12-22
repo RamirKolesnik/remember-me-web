@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { cellsOf, HEART, isHeart, isHeartArea, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
-import { routeTo } from '~/shared/flight'
 import { readMine } from '~/shared/mine'
 import type { WallFrame } from '~/composables/useWall'
 import type { CommunityShape } from '~/composables/useCommunities'
@@ -22,9 +21,10 @@ import { BEAT_SHOW, collectRings, drawRingLight, drawRings, drawSplashes, pulseS
 import { COMMUNITY_PICK_PX, drawCommunities } from '~/canvas/layers/communities'
 import { CEREMONY_MS, drawCeremony, drawJoy, JOY_MS } from '~/canvas/layers/ceremony'
 import { createFlights, type Finale, type FlightTarget } from '~/canvas/flight'
-import { drawFlight } from '~/canvas/layers/flight'
-import { createMonument, type MonumentLook, type MonumentPlan } from '~/canvas/monument'
+import { drawFlight, drawFlightGlow } from '~/canvas/layers/flight'
+import { createMonument } from '~/canvas/monument'
 import { drawMonument, drawMonumentHud, drawMonumentPlate, drawTileFace } from '~/canvas/layers/monument'
+import type { StageGeo, StageLook } from '~/canvas/stage'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
 export interface WallView { cx: number; cy: number; w: number; h: number }
@@ -191,10 +191,9 @@ function draw() {
   const dt = (now - fx.lastBeat) / 1000
   // The frame that falls in the purchase finale shows its photo once it has come.
   if (monument.active && !facePhoto && face?.photoUrl && photos.get(face.photoUrl)) paintTile()
-  // The purchase finale with the wall tilted: its 3D stage covers this canvas.
-  const look = monument.look
+  // The purchase finale or the flight with the wall tilted: the 3D stage covers this canvas.
   let heartVisible = true
-  if (!(look?.tilted && paintTilted(look, now, hf, dt))) {
+  if (!paintStage(now, hf, dt)) {
     stage.value?.hide()
     heartVisible = paintFlat(ctx, now, hf, dt)
   }
@@ -248,45 +247,63 @@ function paintFlat(ctx: CanvasRenderingContext2D, now: number, hf: HeartFrame, d
   return heartOnScreen(sc)
 }
 
+/** How dark the far wall gets, at 0, 0.3 and 0.62 of the way down to the anchor (clear from 0.85): the finale's, the flight's (lighter: the frame ahead shows). */
+const MONUMENT_FOG = [1, 0.9, 0.3] as const
+const FLIGHT_FOG = [0.85, 0.6, 0.18] as const
+
 /**
- * The purchase finale with the wall tilted (canvas/monument.ts): the wall is
- * drawn on the stage's plane (WallMonument.vue), turned round the cell so that
- * the heart lies straight ahead, fading into the dark far away; the stage tilts
- * it and stands the heart and the frame on it; the landing's flash goes over
- * it all. False when the stage is not there: the wall is then drawn flat.
+ * The wall on the 3D stage (WallMonument.vue), if the purchase finale or the
+ * flight has it tilted now; then the finale's flash and grit over it. False
+ * when the wall lies flat (or the stage is not there): it is drawn flat then.
  */
-function paintTilted(look: MonumentLook, now: number, hf: HeartFrame, dt: number): boolean {
-  const plan = monument.plan
-  const target = plan && stage.value?.place(look, { calm: calm(), still: still() })
-  if (!plan || !target) return false
+function paintStage(now: number, hf: HeartFrame, dt: number): boolean {
+  const mLook = monument.look, mPlan = monument.plan
+  if (mLook?.tilted && mPlan) {
+    if (!paintTilted(mPlan, mLook, MONUMENT_FOG, now, hf, dt)) return false
+    const hud = stage.value?.hudContext()
+    if (hud && !still()) drawMonumentHud(hud, mLook, mPlan.W, mPlan.H)
+    return true
+  }
+  const fLook = flights.look, fPlan = flights.plan
+  return !!(fLook?.tilted && fPlan && paintTilted(fPlan, fLook, FLIGHT_FOG, now, hf, dt))
+}
+
+/**
+ * The wall tilted (canvas/monument.ts, canvas/flight.ts): drawn on the stage's
+ * plane, turned round the anchor so that what matters lies straight ahead (the
+ * heart for the finale, the frame for the flight) and fading into the dark far
+ * away; the stage tilts it and stands on it what the moment has (the heart and
+ * the frame in the air, the pillar of light). False when the stage is not there.
+ */
+function paintTilted(geo: StageGeo, look: StageLook, fog: readonly number[], now: number, hf: HeartFrame, dt: number): boolean {
+  const target = stage.value?.place(look, { calm: calm(), still: still() })
+  if (!target) return false
   const { ctx, dpr: pdpr } = target
   ctx.setTransform(pdpr, 0, 0, pdpr, 0, 0)
   ctx.fillStyle = COLORS.outside
-  ctx.fillRect(0, 0, plan.PW, plan.PH)
-  ctx.translate(plan.AX, plan.AY)
+  ctx.fillRect(0, 0, geo.PW, geo.PH)
+  ctx.translate(geo.AX, geo.AY)
   ctx.rotate(look.theta)
-  ctx.translate(-plan.R, -plan.R)
+  ctx.translate(-geo.R, -geo.R)
   planeCam.cx = look.cx
   planeCam.cy = look.cy
   planeCam.s = look.s
-  planeCam.width = planeCam.height = 2 * plan.R
+  planeCam.width = planeCam.height = 2 * geo.R
   paintWall(ctx, planeCam, pdpr, now, hf, dt)
-  // Far away the wall fades into the dark (on the plane, so the standing heart stays bright).
+  // Far away the wall fades into the dark (on the plane, so what stands on it stays bright).
   if (look.fog > 0) {
     ctx.setTransform(pdpr, 0, 0, pdpr, 0, 0)
-    const g = ctx.createLinearGradient(0, 0, 0, plan.AY)
-    g.addColorStop(0, `rgba(7, 5, 10, ${look.fog})`)
-    g.addColorStop(0.3, `rgba(7, 5, 10, ${0.9 * look.fog})`)
-    g.addColorStop(0.62, `rgba(7, 5, 10, ${0.3 * look.fog})`)
+    const g = ctx.createLinearGradient(0, 0, 0, geo.AY)
+    g.addColorStop(0, `rgba(7, 5, 10, ${fog[0]! * look.fog})`)
+    g.addColorStop(0.3, `rgba(7, 5, 10, ${fog[1]! * look.fog})`)
+    g.addColorStop(0.62, `rgba(7, 5, 10, ${fog[2]! * look.fog})`)
     g.addColorStop(0.85, 'rgba(7, 5, 10, 0)')
     ctx.fillStyle = g
-    ctx.fillRect(0, 0, plan.PW, plan.AY)
+    ctx.fillRect(0, 0, geo.PW, geo.AY)
   }
-  const hud = stage.value?.hudContext()
-  if (hud && !still()) drawMonumentHud(hud, look, plan.W, plan.H)
   return true
 }
-/** The purchase finale's plane: its camera (the cell at the middle of a square round the anchor). */
+/** The tilted wall's camera: the cell at the middle of a square round the anchor. */
 const planeCam = createCamera(1)
 
 /**
@@ -295,7 +312,7 @@ const planeCam = createCamera(1)
  */
 function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, now: number, hf: HeartFrame, dt: number) {
   // The heart still beats once for a flight or the finale with the effects off.
-  const b = still() && !flights.flight && !monument.active ? 0 : beatShape(dt)
+  const b = still() && !flights.active && !monument.active ? 0 : beatShape(dt)
   const sc = makeScene(view, openArea(new Set(props.closed.map((c) => c.id))), b, calm())
   const hasClosed = props.closed.length > 0
 
@@ -334,9 +351,14 @@ function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, no
   const idx = frameIndex()
   const live = new Set(fresh.keys())
   if (props.selectedId !== null) live.add(props.selectedId)
-  if (flights.flight?.id != null) live.add(flights.flight.id)
-  if (flights.arrival?.id != null) live.add(flights.arrival.id)
+  const fPlan = flights.plan, fLook = flights.look
+  if (fPlan?.id != null) live.add(fPlan.id)
   if (monument.plan?.id != null) live.add(monument.plan.id)
+  // The flight's marks (canvas/layers/flight.ts): the light's foot round its frame goes under the frames.
+  const fInput = fPlan && fLook
+    ? { plan: fPlan, look: fLook, frame: fPlan.id != null ? idx.byId.get(fPlan.id) ?? null : null, near: (box: CellBox) => framesNear(idx, box), photo: (url: string) => photos.get(url), still: still() }
+    : null
+  if (fInput) drawFlightGlow(ctx, sc, fInput)
   const tiled = tiles.draw(ctx, sc, { index: idx, spot, live, dpr: pdpr })
   const lit = drawFrames(ctx, sc, {
     frames: tiled ? [...live].flatMap((id) => idx.byId.get(id) ?? []) : framesNear(idx, sc),
@@ -344,7 +366,7 @@ function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, no
     spot,
     selectedId: props.selectedId,
     rings,
-    finale: monument.active ? (id) => monument.frameLook(id, now) : null,
+    hidden: monument.active || flights.active ? (id) => !!monument.frameLook(id, now) || flights.hides(id) : null,
     photo: (url) => photos.get(url),
     fresh,
     now,
@@ -386,7 +408,8 @@ function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, no
 
   drawFresh(ctx, sc, lit)
 
-  drawFlight(ctx, sc, flights.flight, flights.arrival, now)
+  // The flight's frame: marked, then hopping, its neighbours jumping (canvas/layers/flight.ts).
+  if (fInput) drawFlight(ctx, sc, fInput)
   lap('fresh')
 
   // The heart: always beating. Its owner, once there is one, in the locket on it (canvas/layers/heart.ts).
@@ -430,16 +453,22 @@ function centerOn(x: number, y: number, cellPx?: number) {
 }
 
 /**
- * The flight to a frame and its arrival (app/canvas/flight.ts); the drawing is
- * canvas/layers/flight.ts. A frame just bought or a gift just opened has the
- * purchase finale instead (app/canvas/monument.ts): its 3D stage is
- * WallMonument.vue, the wall in it is drawn here (paintTilted).
+ * The flight to a frame over the tilted wall, and its landing
+ * (app/canvas/flight.ts); its marks on the wall are canvas/layers/flight.ts. A
+ * frame just bought or a gift just opened has the purchase finale instead
+ * (app/canvas/monument.ts). Both tilt the wall on the 3D stage
+ * WallMonument.vue; the wall on it is drawn here (paintTilted).
  */
 const flights = createFlights({
   cam,
   heart: fx,
-  redraw: () => requestDraw(),
+  still,
   reduced: () => prefersStill,
+  stage(plan) {
+    if (plan) stage.value?.prepare(plan, dpr)
+    else stage.value?.release()
+  },
+  redraw: () => requestDraw(),
   listen(on) {
     if (on) {
       window.addEventListener('keydown', flights.onKey, true)
@@ -453,9 +482,9 @@ const flights = createFlights({
 
 /** What WallMonument.vue exposes. */
 interface Stage {
-  prepare(plan: MonumentPlan, dpr: number): void
+  prepare(geo: StageGeo, dpr: number): void
   tileCanvas(): { ctx: CanvasRenderingContext2D; size: number } | null
-  place(look: MonumentLook, o: { calm: boolean; still: boolean }): { ctx: CanvasRenderingContext2D; dpr: number } | null
+  place(look: StageLook, o: { calm: boolean; still: boolean }): { ctx: CanvasRenderingContext2D; dpr: number } | null
   hudContext(): CanvasRenderingContext2D | null
   hide(): void
   release(): void
@@ -780,8 +809,6 @@ onMounted(() => {
   resize()
   // Webfonts arrive after the first paint; redraw so initials use them.
   document.fonts?.ready.then(() => requestDraw())
-  // Build the vessel network ahead of the first flight (a few dozen ms).
-  setTimeout(() => routeTo(0, 0), 1500)
 })
 
 onBeforeUnmount(() => {

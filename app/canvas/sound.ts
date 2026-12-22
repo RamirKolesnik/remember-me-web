@@ -118,7 +118,7 @@ function noiseSource(ac: AudioContext, secs: number) {
   return src
 }
 
-/** Air: a band of noise sweeping from one pitch to another (the wall tilting back, rising again). */
+/** Air: a band of noise sweeping from one pitch to another (the wall tilting back, rising again; the flight's view going up and coming down). */
 export function whoosh(ac: AudioContext, secs: number, from: number, to: number, g: number) {
   const t = ac.currentTime + 0.01
   const src = noiseSource(ac, secs + 0.1)
@@ -163,6 +163,14 @@ export function hum(ac: AudioContext, secs: number) {
 /** A falling whistle: the frame dropping towards its cell. */
 export function whistle(ac: AudioContext, secs: number) {
   tone(ac, ac.destination, ac.currentTime + 0.01, { f0: 1500, f1: 260, g: 0.05, att: 0.03, dec: secs, glide: secs })
+}
+
+/** A light frame settling in its cell (the flight's hop, canvas/flight.ts): a click and a short low knock. */
+export function knock(ac: AudioContext) {
+  const t = ac.currentTime + 0.01
+  const r = reverb(ac, ac.destination, 0.8, 0.18)
+  tone(ac, r, t, { f0: 900, f1: 260, g: 0.1, att: 0.003, dec: 0.08, glide: 0.06 })
+  tone(ac, lowpass(ac, r, 260), t, { f0: 110, f1: 55, g: 0.4, att: 0.004, dec: 0.2, glide: 0.15 })
 }
 
 /** A heavy landing: a deep thud, a crack of grit, a short room. */

@@ -21,11 +21,10 @@ export type WallHandle = {
 }
 
 /**
- * The flights over the wall page: from the heart to a frame (search, the Live
- * tab, the toast, /f/<n>), the purchase finale back from the payment
- * (/?n=…&mine=1), a profile's tour (/?tour=…) and a community's link
- * (/?community=<id>). The card opens when the drop arrives, or when the
- * finale is over.
+ * The flights over the wall page: to a frame (search, the Live tab, the toast,
+ * /f/<n>), the purchase finale back from the payment (/?n=…&mine=1), a
+ * profile's tour (/?tour=…) and a community's link (/?community=<id>). The
+ * card opens as the flight lands, or when the finale is over.
  */
 export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView | null>, panels: Panels, addMine: (ids: number[]) => void) {
   const { status, byId, byNumber } = useWall()
@@ -47,8 +46,8 @@ export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView 
   }
 
   /**
-   * The flight from the heart to a frame (search, /f/<n>, "See it on the wall"):
-   * its card opens when the drop arrives. A frame just bought or a gift just
+   * The flight to a frame (search, /f/<n>, "See it on the wall"): its card
+   * opens as it lands (canvas/flight.ts). A frame just bought or a gift just
    * opened has the purchase finale instead (canvas/monument.ts: it falls into
    * its cell before the heart); both then get the gold rings.
    */
@@ -79,7 +78,7 @@ export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView 
     return true
   }
 
-  /** A row of the Live tab: the same flight from the heart as the toast and search. */
+  /** A row of the Live tab: the same flight as the toast and search. */
   function pickLive(f: WallFrame) {
     panels.panel.value = null
     if (isHeart(f.x, f.y, f.size)) show(f)

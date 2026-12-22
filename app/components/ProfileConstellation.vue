@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A profile's frames on a map of the wall around the heart, joined in the
-// order they were bought, like a constellation. "Fly through all" plays the
-// flight from the heart to each of them in turn (/?tour=…).
+// order they were bought, like a constellation. "Fly through all" flies to
+// each of them in turn (/?tour=…).
 import type { WallFrame } from '~/composables/useWall'
 import { constellationOf } from '~/shared/pulse'
 import { tierOf } from '~/shared/tiers'

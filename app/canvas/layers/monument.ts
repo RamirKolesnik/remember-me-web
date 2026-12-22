@@ -7,16 +7,16 @@
  * "Heartbeat #N". And the face of the frame that falls, for the 3D stage.
  * Covered by tests/monument.test.ts.
  */
+import { isHeart } from '../../shared/wall.ts'
 import type { WallFrame } from '../../composables/useWall.ts'
 import type { CellBox } from '../chunks.ts'
 import { COLORS, drawCongrats } from '../art.ts'
+import { span } from '../motion.ts'
 import { MONUMENT_T as T, RIPPLE_MAX, liftOf, type MonumentLook, type MonumentPlan } from '../monument.ts'
 import { drawGoldFlash } from './ceremony.ts'
-import { drawFace, type Face } from './frames.ts'
+import { drawFace, drawLifted, type Face } from './frames.ts'
 import { MINE_COLOR } from './heart.ts'
 import type { Scene } from './scene.ts'
-
-const span = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)))
 
 export interface MonumentInput {
   plan: MonumentPlan
@@ -67,39 +67,13 @@ function drawRipple(ctx: CanvasRenderingContext2D, sc: Scene, plan: MonumentPlan
   const reach = (RIPPLE_MAX + 3 * Math.max(16, s * 1.8)) / s
   const lifted: [WallFrame, number][] = []
   for (const f of input.near({ x0: plan.c.x - reach, x1: plan.c.x + reach, y0: plan.c.y - reach, y1: plan.c.y + reach })) {
-    if (f.id === plan.id) continue
+    // The heart's owner shows in the locket: it does not jump.
+    if (f.id === plan.id || isHeart(f.x, f.y, f.size)) continue
     const L = liftOf(ripple, Math.hypot(sc.sx(f.x + f.size / 2) - ccx, sc.sy(f.y + f.size / 2) - ccy), s)
     if (L > 0.02) lifted.push([f, L])
   }
   lifted.sort((a, b) => a[1] - b[1])
   for (const [f, L] of lifted) drawLifted(ctx, sc, f, L, input.photo)
-}
-
-/** A frame lifted by the ripple (L 0..1): bigger, raised, lit, with its shadow on the wall. */
-function drawLifted(ctx: CanvasRenderingContext2D, sc: Scene, f: WallFrame, L: number, photo: MonumentInput['photo']) {
-  const { s } = sc
-  const cx = sc.sx(f.x + f.size / 2), cy = sc.sy(f.y + f.size / 2)
-  const wrapped = f.gift === 'wrapped'
-  if (s < 6) {
-    const size = s * (1 + 1.1 * L)
-    drawFace(ctx, f, wrapped, cx - size / 2, cy - size / 2, size, 0, photo)
-    ctx.fillStyle = `rgba(255, 230, 230, ${0.55 * L})`
-    ctx.fillRect(cx - size / 2, cy - size / 2, size, size)
-    return
-  }
-  const k = 1 + 0.55 * L
-  const size = s * f.size * k, up = s * 0.32 * L
-  ctx.fillStyle = `rgba(10, 2, 6, ${0.5 * L})`
-  ctx.fillRect(cx - (s * f.size) / 2 + up * 0.5, cy - (s * f.size) / 2 + up * 0.7, s * f.size, s * f.size)
-  const inset = (sc.seam / 2) * k
-  const x = cx - size / 2, y = cy - size / 2 - up
-  drawFace(ctx, f, wrapped, x, y, size, inset, photo)
-  const w = size - 2 * inset
-  ctx.fillStyle = `rgba(255, 236, 236, ${0.3 * L})`
-  ctx.fillRect(x + inset, y + inset, w, w)
-  ctx.strokeStyle = `rgba(255, 170, 182, ${0.95 * L})`
-  ctx.lineWidth = Math.max(1, Math.min(3, s * 0.08))
-  ctx.strokeRect(x + inset, y + inset, w, w)
 }
 
 /** The frame in its cell since `age` ms: its face (a gift unwrapped), a gold glow that fades, a gold rim that fades slower. */

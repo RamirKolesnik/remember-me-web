@@ -1,93 +1,88 @@
 /**
- * The flight's layer: the drop of blood on its way, the way it lit and the
- * ring of the arrival. State and timing: canvas/flight.ts.
+ * The flight's marks on the wall (canvas/flight.ts): under the frames, the
+ * light's foot round the flight's frame; over them, the neighbours the
+ * landing's ripple lifts, the frame hopping towards the viewer and the rim
+ * that marks it until its card's own rim takes over. The glow and the ripple
+ * go with the effects switch; the mark stays. The pillar of light itself
+ * stands on the 3D stage (components/WallMonument.vue).
  * Covered by tests/canvasFlight.test.ts.
  */
-import { pointAt, routeUpTo } from '../../shared/flight.ts'
-import { BLOOD, roundRectPath } from '../art.ts'
-import { clamp, cruise, wayAt } from '../motion.ts'
-import { ARRIVE_MS, type Arrival, type Flight } from '../flight.ts'
+import { isHeart } from '../../shared/wall.ts'
+import type { WallFrame } from '../../composables/useWall.ts'
+import type { CellBox } from '../chunks.ts'
+import { RIPPLE_MAX, rippleLift, type FlightLook, type FlightPlan } from '../flight.ts'
+import { drawLifted } from './frames.ts'
 import type { Scene } from './scene.ts'
 
-/** The drop, the way it lit and the ring of the arrival. */
-export function drawFlight(ctx: CanvasRenderingContext2D, sc: Scene, f: Flight | null, a: Arrival | null, now: number) {
-  if (!f && !a) return
-  const { s, sx, sy } = sc
-  const route = f ? f.route : a!.route
-  let l = 0, fade = 1, dropR = 0
-  if (f) {
-    const t = now - f.t0
-    if (t >= f.beatEnd) l = wayAt(f, cruise(Math.min(1, (t - f.beatEnd) / Math.max(1, f.bEnd - f.beatEnd)))) * route.length
-    // The drop swells out of the heart on its beat.
-    dropR = t < f.aEnd ? 0 : Math.min(1, (t - f.aEnd) / (f.beatEnd - f.aEnd))
-  } else {
-    l = route.length
-    fade = 1 - (now - a!.at) / ARRIVE_MS
-    if (fade <= 0) return
-  }
-  const w = clamp(s * 0.12, 3, 6)
-  ctx.save()
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-  if (l > 0) {
-    const way = routeUpTo(route, l)
-    ctx.beginPath()
-    ctx.moveTo(sx(way[0]!), sy(way[1]!))
-    for (let i = 2; i < way.length; i += 2) ctx.lineTo(sx(way[i]!), sy(way[i + 1]!))
-    // The way the blood has come: a deep red line, darker than the blood itself.
-    ctx.shadowColor = 'rgba(200, 30, 50, 0.6)'
-    ctx.shadowBlur = 8
-    ctx.strokeStyle = `rgba(185, 28, 44, ${0.85 * fade})`
-    ctx.lineWidth = w
-    ctx.stroke()
-    ctx.shadowBlur = 0
-  }
-  // The drop: the same blood that runs from the heart when it is tapped,
-  // burgundy at the tail to scarlet at the head (owner, 09.12.2026), swelling
-  // out of the heart on its beat.
-  if (f && dropR > 0) {
-    const len = Math.max(7 * s, 64) * (0.35 + 0.65 * dropR)
-    const bw = clamp(s * 0.2, 4, 10)
-    ctx.lineCap = 'butt'
-    for (const [share, rgb, al] of BLOOD) {
-      const piece = routeUpTo(route, l, Math.max(0, l - (len * share) / s))
-      if (piece.length < 4) continue
-      ctx.beginPath()
-      ctx.moveTo(sx(piece[0]!), sy(piece[1]!))
-      for (let i = 2; i < piece.length; i += 2) ctx.lineTo(sx(piece[i]!), sy(piece[i + 1]!))
-      ctx.strokeStyle = `rgba(${rgb}, ${al})`
-      ctx.lineWidth = bw * (1 + 0.6 * (1 - share))
-      ctx.stroke()
-    }
-    // At the very start it is still a bead at the heart's edge.
-    if (l < 0.5) {
-      const p = pointAt(route, 0)
-      ctx.fillStyle = 'rgb(245, 62, 62)'
-      const r = bw * 0.8 * dropR
-      ctx.fillRect(sx(p.x) - r, sy(p.y) - r, 2 * r, 2 * r)
-    }
-  }
-  ctx.restore()
+export interface FlightInput {
+  plan: FlightPlan
+  look: FlightLook
+  /** The flight's frame as the wall has it; null when it is not on the wall's list (then it does not hop). */
+  frame: WallFrame | null
+  /** The frames in a box of cells (the ripple's reach). */
+  near: (box: CellBox) => Iterable<WallFrame>
+  photo: (url: string) => CanvasImageSource | null
+  /** Effects off or reduced motion: no ripple. */
+  still: boolean
+}
 
-  if (!a) return
-  const age = (now - a.at) / 1000
-  const size = Math.max(a.size * s, 4)
-  const px = sx(a.x), py = sy(a.y), fcx = px + size / 2, fcy = py + size / 2
+/** Under the frames: the light's foot on the wall round the flight's frame (not with the effects off). */
+export function drawFlightGlow(ctx: CanvasRenderingContext2D, sc: Scene, input: FlightInput) {
+  const { plan, look } = input
+  const a = Math.max(look.beam?.a ?? 0, 0.6 * look.mark)
+  if (sc.calm || a <= 0.005) return
+  const x = sc.sx(plan.c.x), y = sc.sy(plan.c.y), R = Math.max(40, sc.s * 6)
   ctx.save()
-  // The ring of the arrival, and a bright rim that fades.
-  if (age < 1.2) {
-    const k = age / 1.2
-    ctx.beginPath()
-    ctx.arc(fcx, fcy, size / 2 + k * 160, 0, Math.PI * 2)
-    ctx.strokeStyle = `rgba(255, 120, 140, ${0.8 * (1 - k)})`
-    ctx.lineWidth = 3
-    ctx.stroke()
+  ctx.globalCompositeOperation = 'lighter'
+  const g = ctx.createRadialGradient(x, y, 0, x, y, R)
+  g.addColorStop(0, `rgba(255, 120, 130, ${0.75 * a})`)
+  g.addColorStop(0.25, `rgba(255, 120, 130, ${0.28 * a})`)
+  g.addColorStop(1, 'rgba(255, 120, 130, 0)')
+  ctx.fillStyle = g
+  ctx.fillRect(x - R, y - R, 2 * R, 2 * R)
+  ctx.restore()
+}
+
+/** Over the frames: the neighbours the ripple lifts, then the frame hopping or its mark in its cell. */
+export function drawFlight(ctx: CanvasRenderingContext2D, sc: Scene, input: FlightInput) {
+  const { plan, look, frame } = input
+  if (look.ripple !== null && !input.still && sc.s >= 3) drawRipple(ctx, sc, input, look.ripple)
+  if (look.hop > 0 && frame) {
+    drawLifted(ctx, sc, frame, look.hop, input.photo, 'rgba(255, 226, 220, A)', Math.max(0.95 * look.hop, look.mark))
+  } else {
+    drawMark(ctx, sc, plan.box, look.mark)
   }
-  ctx.shadowColor = 'rgba(255, 80, 105, 0.9)'
-  ctx.shadowBlur = 16
-  ctx.strokeStyle = `rgba(255, 226, 220, ${fade})`
+}
+
+/** The neighbours the ripple is passing under: lifted towards the viewer, lit, their shadow on the wall. */
+function drawRipple(ctx: CanvasRenderingContext2D, sc: Scene, input: FlightInput, ripple: number) {
+  const { plan } = input
+  const { s } = sc
+  const ccx = sc.sx(plan.c.x), ccy = sc.sy(plan.c.y)
+  const reach = (RIPPLE_MAX + 3 * Math.max(16, s * 1.6)) / s
+  const lifted: [WallFrame, number][] = []
+  for (const f of input.near({ x0: plan.c.x - reach, x1: plan.c.x + reach, y0: plan.c.y - reach, y1: plan.c.y + reach })) {
+    // The heart's owner shows in the locket: it does not jump.
+    if (f.id === plan.id || isHeart(f.x, f.y, f.size)) continue
+    const L = rippleLift(ripple, Math.hypot(sc.sx(f.x + f.size / 2) - ccx, sc.sy(f.y + f.size / 2) - ccy), s)
+    if (L > 0.02) lifted.push([f, L])
+  }
+  lifted.sort((a, b) => a[1] - b[1])
+  for (const [f, L] of lifted) drawLifted(ctx, sc, f, L, input.photo)
+}
+
+/** The light rim that marks the flight's frame in its cell (its red glow with the effects). */
+function drawMark(ctx: CanvasRenderingContext2D, sc: Scene, box: { x: number; y: number; size: number }, a: number) {
+  if (a <= 0.01) return
+  const size = Math.max(box.size * sc.s, 3)
+  const px = sc.sx(box.x), py = sc.sy(box.y)
+  ctx.save()
+  if (!sc.calm) {
+    ctx.shadowColor = `rgba(255, 70, 95, ${0.95 * a})`
+    ctx.shadowBlur = 18
+  }
+  ctx.strokeStyle = `rgba(255, 226, 220, ${a})`
   ctx.lineWidth = 2.5
-  roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 0)
-  ctx.stroke()
+  ctx.strokeRect(px - 2.25, py - 2.25, size + 4.5, size + 4.5)
   ctx.restore()
 }

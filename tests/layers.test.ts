@@ -44,7 +44,7 @@ const frame = (over: Partial<WallFrame> = {}): WallFrame => ({
   placedAt: '', liveAt: null, photoUrl: null, country: null, gift: null as unknown as WallFrame['gift'], community: null, ...over,
 })
 const input = (over: Partial<FramesInput> = {}): FramesInput => ({
-  frames: [], mine: null, spot: null, selectedId: null, rings: [], finale: null, photo: () => null, fresh: new Map(), now: 1000, ...over,
+  frames: [], mine: null, spot: null, selectedId: null, rings: [], hidden: null, photo: () => null, fresh: new Map(), now: 1000, ...over,
 })
 
 test('the scene turns the camera into screen px', () => {
@@ -114,11 +114,11 @@ test('frames: a photo is drawn once it has loaded and the frame is big enough', 
   assert.deepEqual(asked, ['a.jpg'], 'not even asked for below 8 px')
 })
 
-test('frames: the finale can hide a frame; the filter fades the rest', () => {
+test('frames: one drawn elsewhere for now is left out; the filter fades the rest', () => {
   const sc = makeScene(cam({ s: 10 }), WHOLE, 0, false)
   const a = frame(), b = frame({ x: 501 })
   const r = recorder()
-  drawFrames(r.ctx, sc, input({ frames: [a, b], finale: (id) => (id === a.id ? { hide: true } : null) }))
+  drawFrames(r.ctx, sc, input({ frames: [a, b], hidden: (id) => id === a.id }))
   assert.equal(r.count('fillRect'), 1)
   const f = recorder()
   drawFrames(f.ctx, sc, input({ frames: [a, b], spot: { ids: new Set([b.id]) } }))
