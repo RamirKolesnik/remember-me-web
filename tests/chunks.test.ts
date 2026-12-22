@@ -4,7 +4,7 @@ import { changedChunks, CHUNK, chunkOf, chunkRange, CHUNKS, framesNear, indexFra
 import { chunkSide, createTiles, LEVELS, tileLevel } from '../app/canvas/tiles.ts'
 import { makeScene, onScreen } from '../app/canvas/layers/scene.ts'
 import { createCamera, type Camera } from '../app/canvas/camera.ts'
-import { GIFT_BOX } from '../app/canvas/art.ts'
+import { GIFT_COLOR } from '../app/canvas/chest.ts'
 import { HEART, WALL_SIZE } from '../app/shared/wall.ts'
 import type { WallFrame } from '../app/composables/useWall.ts'
 
@@ -137,7 +137,7 @@ test('tiles: drawn once, again only for what changed; live frames left out', () 
   assert.deepEqual(made[0]!.rects.map((r) => [r.x, r.y, r.w].map((v) => Math.round(v / 0.781 * 1000) / 1000)), [[2, 3, 1.024], [10, 3, 1.024]])
   // ...a square at least 0.8 px wide, as drawn straight on screen.
   // A wrapped gift is a gift box.
-  assert.equal(made[0]!.rects[1]!.color, GIFT_BOX)
+  assert.equal(made[0]!.rects[1]!.color, GIFT_COLOR)
   // The heart's owner shows in the locket, not in a tile.
   assert.equal(made.flatMap((m) => m.rects).length, 3)
   // Tiles meet on whole px.

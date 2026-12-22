@@ -9,7 +9,7 @@ import { bloodSpent, drawBlood, drawDrops, drawHeart, drawLocket, dropSpent, hea
 import { COMMUNITY_PICK_PX, drawCommunities } from '../app/canvas/layers/communities.ts'
 import { drawCeremony } from '../app/canvas/layers/ceremony.ts'
 import { prune } from '../app/canvas/layers/scene.ts'
-import { BLOOD } from '../app/canvas/art.ts'
+import { BLOOD, PEWTER_RIM } from '../app/canvas/art.ts'
 import { createCamera, screenX, screenY, visibleCells, type Camera } from '../app/canvas/camera.ts'
 import { HEART, WALL_SIZE } from '../app/shared/wall.ts'
 import type { WallFrame } from '../app/composables/useWall.ts'
@@ -137,6 +137,20 @@ test('frames: new ones come back lit, unless the effects are off', () => {
   assert.equal(r.calls.filter((x) => x.name === 'fillText' && String(x.args[0]).startsWith('Heartbeat #7')).length, 2)
 })
 
+test('frames: the selected one wears a pewter rim over its neighbours, with no glow', () => {
+  const sc = makeScene(cam({ s: 10 }), WHOLE, 0, false)
+  const a = frame(), b = frame({ x: 501 })
+  const r = recorder()
+  drawFrames(r.ctx, sc, input({ frames: [a, b], selectedId: a.id }))
+  const fills = r.sets.filter((x) => x.name === 'fillStyle').map((x) => x.value)
+  assert.deepEqual(fills.slice(-2), [PEWTER_RIM.light, PEWTER_RIM.dark], 'drawn last, after its neighbour')
+  assert.equal(r.count('strokeRect'), 2, 'a dark line either side')
+  assert.ok(!r.sets.some((x) => x.name === 'shadowBlur'), 'no glow')
+  const none = recorder()
+  drawFrames(none.ctx, sc, input({ frames: [a, b] }))
+  assert.equal(none.count('strokeRect'), 0)
+})
+
 test('frames: your own frames do not react to rings', () => {
   const sc = makeScene(cam({ s: 10 }), WHOLE, 0, false)
   const f = frame()
@@ -256,7 +270,8 @@ test('the heart: on screen, glow by the effects switch, locket', () => {
   const withPhoto = recorder()
   drawLocket(withPhoto.ctx, atHeart(), owner, true, () => ({}) as CanvasImageSource)
   assert.equal(withPhoto.count('drawImage'), 1)
-  assert.equal(withPhoto.count('strokeRect'), 1, 'selected')
+  assert.ok(withPhoto.sets.some((x) => x.name === 'fillStyle' && x.value === PEWTER_RIM.light), 'selected: a pewter rim')
+  assert.equal(withPhoto.count('strokeRect'), 2, 'selected: a dark line either side of it')
   const initials = recorder()
   drawLocket(initials.ctx, atHeart(40), { ...owner, photoUrl: null }, false, () => null)
   assert.deepEqual(initials.calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]), ['A'])

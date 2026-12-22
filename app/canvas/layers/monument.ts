@@ -146,7 +146,7 @@ export function drawMonumentPlate(ctx: CanvasRenderingContext2D, t: number, W: n
 /** The face is drawn as a frame this many px across, then scaled to the tile: its initials keep their size, its photo stays sharp. */
 const TILE_FACE_PX = 80
 
-/** The frame that falls, into a square canvas `size` px across: its face in a gold mount; a gift, its box. */
+/** The frame that falls, into a square canvas `size` px across: its face in a gold mount; a gift, its chest. */
 export function drawTileFace(ctx: CanvasRenderingContext2D, size: number, face: Face | null, wrapped: boolean,
   photo: (url: string) => CanvasImageSource | null) {
   ctx.setTransform(1, 0, 0, 1, 0, 0)

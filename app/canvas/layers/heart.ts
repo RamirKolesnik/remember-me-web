@@ -7,9 +7,8 @@
  * Covered by tests/layers.test.ts.
  */
 import { HEART, HEART_ART, HEART_COLORS, isHeartGlow } from '../../shared/wall.ts'
-import { frameAccent } from '../../shared/tags.ts'
 import type { WallFrame } from '../../composables/useWall.ts'
-import { BLOOD } from '../art.ts'
+import { BLOOD, drawPewterRim } from '../art.ts'
 import { clamp } from '../motion.ts'
 import { clipOpen, LOCKET, type Scene } from './scene.ts'
 import { VESSEL_REACH, VESSELS, vesselOnScreen, vesselPx } from './grid.ts'
@@ -126,15 +125,7 @@ export function drawLocket(ctx: CanvasRenderingContext2D, sc: Scene, owner: Wall
     ctx.fillText(owner.initials, ix + is / 2, iy + is / 2 + 1)
   }
   ctx.restore()
-  if (selected) {
-    ctx.save()
-    ctx.strokeStyle = frameAccent(owner)
-    ctx.shadowColor = ctx.strokeStyle
-    ctx.shadowBlur = 10
-    ctx.lineWidth = 2.5
-    ctx.strokeRect(x - 3, y - 3, size + 6, size + 6)
-    ctx.restore()
-  }
+  if (selected) drawPewterRim(ctx, x, y, size)
 }
 
 /** Blood sent down the vessels; speed in cells per second, so zooming does not change the path. */

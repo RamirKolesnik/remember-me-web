@@ -8,7 +8,7 @@
  * dust, the neighbours jump), and the heart answers with a beat. The wall lies
  * back down as the view closes in on the frame: confetti, the fanfare,
  * "Heartbeat #N", then its card. ~5 s to the celebration, 8.4 s in all. A gift
- * just opened plays it too: its box falls and opens as it lands.
+ * just opened plays it too: its chest falls and opens as it lands.
  *
  * Pure: planMonument (where everything goes: the plane in 3D, its tilt and
  * turn, the cell size on it, how tall the heart stands, where the frame hangs)

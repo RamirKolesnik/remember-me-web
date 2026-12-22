@@ -1,0 +1,88 @@
+/* The charter's words (components/CardFolio.vue): what a frame's card and a
+   wrapped gift's card write on the folio's page, shared by both as a scoped
+   style (<style scoped src>). --p is an art pixel in CSS px, set by the folio. */
+
+/* Yours: a gold line over the picture. */
+.fc__you { margin: 0 0 10px; display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 18px; color: #FFD27A; text-shadow: 0 2px 0 #07050A; }
+.fc__notice { margin: -4px 0 12px; font-size: 13px; line-height: 17px; color: #E8C987; }
+
+/* The picture under the pewter frame's rails. */
+.fc__photo { position: absolute; display: block; object-fit: cover; }
+
+.fc__name { margin: 14px 0 0; font: 600 24px/1.15 var(--font); color: #EE6A55; overflow-wrap: anywhere; }
+.fc__cap { margin: 6px 0 0; font-size: 14px; line-height: 18px; color: #B3A3A7; }
+.fc__cap :deep(.num) { font-weight: 500; font-size: 13px; }
+.fc__rule { display: block; flex: none; margin: 12px 0; }
+.fc__note { margin: 0; font: 400 15px/1.5 var(--font); color: #EDE3E5; white-space: pre-line; overflow-wrap: anywhere; }
+
+/* The book's red button; a dark chip beside it. */
+.fc__acts { margin-top: 16px; display: flex; gap: 8px; width: 100%; }
+.fc__cta {
+  position: relative;
+  isolation: isolate;
+  flex: 1 0 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 12px;
+  border: 0;
+  color: #FFFFFF;
+  background: #07050A;
+  font: 600 16px/20px 'Pixelify Sans', var(--font);
+  text-shadow: 0 2px 0 #8E1F1A;
+  white-space: nowrap;
+  cursor: pointer;
+  clip-path: polygon(var(--p) 0, calc(100% - var(--p)) 0, calc(100% - var(--p)) var(--p), 100% var(--p), 100% calc(100% - var(--p)), calc(100% - var(--p)) calc(100% - var(--p)), calc(100% - var(--p)) 100%, var(--p) 100%, var(--p) calc(100% - var(--p)), 0 calc(100% - var(--p)), 0 var(--p), var(--p) var(--p));
+}
+.fc__cta::before {
+  content: '';
+  position: absolute;
+  inset: var(--p);
+  z-index: -1;
+  background: linear-gradient(180deg, #E8564A 0 var(--p), #CF312A var(--p) calc(100% - 2 * var(--p)), #8E1F1A calc(100% - 2 * var(--p)));
+}
+.fc__cta:hover::before { background: linear-gradient(180deg, #F06A5C 0 var(--p), #E0453A var(--p) calc(100% - 2 * var(--p)), #9E261E calc(100% - 2 * var(--p))); }
+.fc__cta:active { transform: translateY(2px); }
+.fc__cta svg { flex: none; filter: drop-shadow(0 2px 0 #8E1F1A); }
+.fc__who {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 48px;
+  padding: 0 12px 0 10px;
+  border: 2px solid #07050A;
+  background: linear-gradient(180deg, #4A333B 0 2px, #2C1D24 2px calc(100% - 4px), #170E12 calc(100% - 4px));
+  font: 600 14px var(--font);
+  color: #EDE3E5;
+  text-decoration: none;
+}
+.fc__who span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc__who svg { flex: none; color: #EE6A55; }
+.fc__who:hover { color: #FFFFFF; background: linear-gradient(180deg, #5A3F48 0 2px, #3A2830 2px calc(100% - 4px), #1F1419 calc(100% - 4px)); }
+.fc__who:active { transform: translateY(1px); }
+
+/* A small grey line at the foot of the page (Report, and the like). */
+.fc__quiet {
+  align-self: flex-end;
+  margin: 10px -2px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  font: 400 12px/14px 'Pixelify Sans', var(--font);
+  color: #7E6A72;
+  text-decoration: none;
+  cursor: pointer;
+}
+.fc__quiet:hover { color: #EDE3E5; }
+.fc--phone .fc__quiet { min-height: 36px; }
+
+.fc__cta:focus-visible, .fc__who:focus-visible, .fc__quiet:focus-visible { outline: 2px solid #EE6A55; outline-offset: 2px; }

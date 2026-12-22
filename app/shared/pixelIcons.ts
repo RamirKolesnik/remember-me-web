@@ -30,6 +30,8 @@ export const PIXEL_ICONS = {
   heart: 'M13 22h-2v-2h2v2Zm-2-2H9v-2h2v2Zm4 0h-2v-2h2v2Zm-6-2H7v-2h2v2Zm8 0h-2v-2h2v2ZM7 16H5v-2h2v2Zm12 0h-2v-2h2v2ZM5 14H3v-2h2v2Zm16 0h-2v-2h2v2ZM3 12H1V6h2v6Zm20 0h-2V6h2v6ZM13 8h-2V6h2v2ZM5 6H3V4h2v2Zm6 0H9V4h2v2Zm4 0h-2V4h2v2Zm6 0h-2V4h2v2ZM9 4H5V2h4v2Zm10 0h-4V2h4v2Z',
   // share
   share: 'M20 22H4V20H20V22ZM4 20H2V14H4V20ZM22 20H20V14H22V20ZM13 4H15V6H17V8H13V18H11V8H7V6H9V4H11V2H13V4ZM9 14H4V12H9V14ZM20 14H15V12H20V14Z',
+  // flag — report a frame (drawn here, 2× the 12 px bitmap)
+  flag: 'M4 2h2v2h-2zM4 4h14v2h-14zM4 6h16v2h-16zM4 8h14v2h-14zM4 10h2v10h-2z',
   // close
   close: 'M7 19H5V17H7V19ZM19 19H17V17H19V19ZM9 15V17H7V15H9ZM17 17H15V15H17V17ZM11 15H9V13H11V15ZM15 15H13V13H15V15ZM13 13H11V11H13V13ZM11 11H9V9H11V11ZM15 11H13V9H15V11ZM9 9H7V7H9V9ZM17 9H15V7H17V9ZM7 7H5V5H7V7ZM19 7H17V5H19V7Z',
   // chevron-right
@@ -178,6 +180,34 @@ export const SMALL_ICONS: Partial<Record<IconName, readonly string[]>> = {
     '......#.....',
     '......#.....',
     '......#.....',
+    '............',
+  ],
+  user: [
+    '............',
+    '....####....',
+    '...#....#...',
+    '...#....#...',
+    '...#....#...',
+    '....####....',
+    '............',
+    '...######...',
+    '..#......#..',
+    '.#........#.',
+    '.#........#.',
+    '............',
+  ],
+  flag: [
+    '............',
+    '..#.........',
+    '..#######...',
+    '..########..',
+    '..#######...',
+    '..#.........',
+    '..#.........',
+    '..#.........',
+    '..#.........',
+    '..#.........',
+    '............',
     '............',
   ],
 }

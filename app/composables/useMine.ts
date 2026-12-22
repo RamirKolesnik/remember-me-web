@@ -11,7 +11,6 @@ export function useMine() {
   const api = useApi()
   const mine = ref<number[]>([])
   const heads = ref<number[]>([])
-  const { remember: rememberGroups } = useMyGroups()
 
   function add(ids: readonly number[]) {
     const fresh = ids.filter((id) => !mine.value.includes(id))
@@ -22,7 +21,6 @@ export function useMine() {
     if (!api.live || !api.hasOwnerKey()) return
     try {
       const res = await api.me.frames()
-      rememberGroups(res.frames)
       add(res.frames.map((f) => f.id))
       heads.value = (res.communities ?? []).map((c) => c.id)
     } catch { /* the browser's own list still works */ }

@@ -25,7 +25,7 @@ export function usePanels() {
   // wall and shows a line that opens its plate.
   const litCommunity = ref<number | null>(null)
   const communityOpen = ref(false)
-  // Lines under a frame's card: the report sent, or "This is you" after a purchase.
+  // Lines on a frame's card: the report sent, or what the gold rings are after a purchase.
   const reported = ref<string | null>(null)
   const notice = ref<string | null>(null)
   // The frame just bought or unwrapped: gold rings on the wall.
@@ -133,6 +133,7 @@ export function usePanels() {
     if (step === 'settings') settingsOpen.value = false
     else if (step === 'panel') panel.value = null
     else if (step === 'community') closeCommunity()
+    else if (step === 'card') select(null)
     else if (step === 'spot') emptyCell.value = null
     return step !== null
   }

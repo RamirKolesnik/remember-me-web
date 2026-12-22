@@ -386,7 +386,7 @@ test('the landing\'s flash and grit; "Heartbeat #N" once the wall lies flat', ()
   assert.deepEqual(plate((T.up1 + T.end) / 2, null), [])
 })
 
-test('the tile: the face in a gold mount; a gift, its box', () => {
+test('the tile: the face in a gold mount; a gift, its chest', () => {
   const face = { color: '#112233', ink: '#fff', initials: 'Me', photoUrl: 'me.jpg' }
   const photo = recorder()
   drawTileFace(photo.ctx, 400, face, false, () => ({}) as CanvasImageSource)
@@ -396,6 +396,6 @@ test('the tile: the face in a gold mount; a gift, its box', () => {
   assert.deepEqual(initials.calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]), ['Me'])
   const gift = recorder()
   drawTileFace(gift.ctx, 400, null, true, () => ({}) as CanvasImageSource)
-  assert.equal(gift.count('drawImage'), 0)
-  assert.ok(gift.count('ellipse') >= 2, 'the bow')
+  assert.equal(gift.count('drawImage'), 0, 'no photo')
+  assert.ok(gift.count('fillRect') > 20 * 20, 'the chest, art pixel by art pixel')
 })

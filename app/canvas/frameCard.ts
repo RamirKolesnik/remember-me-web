@@ -1,0 +1,287 @@
+/**
+ * A frame's card (components/FrameCard.vue), 22.12.2026: "the charter", the
+ * owner's pick of three demos. A folio of the panel's leather (canvas/folio.ts)
+ * by the right edge, under the header; on a phone a sheet from the bottom. The
+ * photo is big, in one pewter frame for every zone; the tags are wax seals on
+ * cloth ribbons that hang from under the page (on a phone they stand above the
+ * sheet, like the panel's bookmarks). Drawn like the folio: one canvas pixel
+ * per art pixel, scaled up without smoothing. Sizes are pure and covered by
+ * tests/frameCard.test.ts; the painters only draw.
+ */
+import { dropShadow, outline, painter, rng } from './book.ts'
+import { BELT, PANEL, panelLayout, snapPx } from './folio.ts'
+import { GLYPHS } from '../shared/glyphs.ts'
+import type { TagId } from '../shared/wall.ts'
+
+type Ctx = CanvasRenderingContext2D
+
+/** The card's measures, art pixels unless named. */
+export const CARD = {
+  /** From the cover's left and right edges to the words. */
+  side: 12,
+  /** From the top of the cover to the words (a phone's sheet: a little more). */
+  top: 13,
+  phoneTop: 15,
+  /** From the words to the bottom of the cover; a phone's sheet hides `phoneUnder` of it past the screen's bottom edge. */
+  bottom: 17,
+  phoneBottom: 22,
+  phoneUnder: 8,
+  /** Wide screens, CSS px: the folio's width (the panel's), its right edge this far from the screen's (past the panel's bookmarks), its top under the header, the room kept below it for the belt. */
+  widthPx: PANEL.widthPx,
+  rightPx: 82,
+  topPx: PANEL.topPx,
+  belowPx: PANEL.belowPx,
+  /** A phone: the sheet's top edge stays this far down the screen (CSS px), under the header, with room for the seals above it. */
+  phoneMinTop: 180,
+  /** The photo's side: the largest, and the smallest a short screen shrinks it to. */
+  photo: { max: 50, min: 34, phoneMax: 42, phoneMin: 30 },
+  /** The pewter frame round the photo. */
+  rail: 6,
+} as const
+
+export interface CardLayout {
+  /** CSS px per art pixel. */
+  k: number
+  /** The folio's width, art pixels. */
+  w: number
+  /** Its left edge, CSS px, on a whole device pixel. */
+  left: number
+  /** Wide screens: its top edge, CSS px. A phone's sheet starts as high as it needs (sheetTop). */
+  top: number
+  /** The tallest it can be, art pixels (a phone: with the part past the screen's bottom edge). */
+  maxH: number
+  phone: boolean
+}
+
+/**
+ * Where the card goes: by the right edge under the header, as wide as the
+ * panel, or a sheet from the bottom on a phone. With seals hanging below it,
+ * a wide screen keeps room for them under the folio.
+ */
+export function cardLayout(vw: number, vh: number, dpr = 1, phone = false, seals = false): CardLayout {
+  if (phone) {
+    const k = snapPx(Math.min(3, (vw - 6) / 128), dpr)
+    const w = Math.floor((vw - 6) / k)
+    const left = Math.round(((vw - w * k) / 2) * dpr) / dpr
+    const maxH = Math.max(CARD.phoneTop + CARD.phoneBottom + 24, Math.ceil((vh - CARD.phoneMinTop) / k) + CARD.phoneUnder)
+    return { k, w, left, top: 0, maxH, phone }
+  }
+  const k = snapPx(vh >= 700 ? 4 : 3, dpr)
+  const w = Math.round(CARD.widthPx / k)
+  const left = Math.round((vw - CARD.rightPx - w * k) * dpr) / dpr
+  const below = seals ? Math.max(CARD.belowPx, SEAL_DROP * k + 16) : CARD.belowPx
+  const maxH = Math.max(CARD.top + CARD.bottom + 24, Math.floor((vh - CARD.topPx - below) / k))
+  return { k, w, left, top: CARD.topPx, maxH, phone }
+}
+
+/** From the folio's edges to its words, art pixels; on a phone the screen's safe area at the bottom adds to it. */
+export function cardPad(lay: CardLayout, safePx = 0): { top: number; bottom: number } {
+  if (!lay.phone) return { top: CARD.top, bottom: CARD.bottom }
+  return { top: CARD.phoneTop, bottom: CARD.phoneBottom + Math.ceil(safePx / lay.k - 1e-6) }
+}
+
+export interface CardFit {
+  /** The photo's side, art pixels. */
+  photo: number
+  /** The folio's height, art pixels. */
+  h: number
+}
+
+/**
+ * The photo's size and the folio's height for the words round the photo
+ * (`restPx` CSS px tall): the photo as big as it can be, smaller on a short
+ * screen (down to its smallest; past that the words scroll inside).
+ */
+export function cardFit(lay: CardLayout, restPx: number, safePx = 0): CardFit {
+  const { top, bottom } = cardPad(lay, safePx)
+  const rest = restPx / lay.k
+  const max = lay.phone ? CARD.photo.phoneMax : CARD.photo.max
+  const min = lay.phone ? CARD.photo.phoneMin : CARD.photo.min
+  const room = lay.maxH - top - bottom - rest - 2 * CARD.rail
+  const photo = Math.max(min, Math.min(max, Math.floor(room + 1e-6)))
+  const words = Math.ceil(rest + photo + 2 * CARD.rail - 1e-6)
+  return { photo, h: Math.min(lay.maxH, top + words + bottom) }
+}
+
+/** A phone's sheet: its top edge, CSS px on a whole device pixel, its front edge just past the screen's bottom. */
+export function sheetTop(lay: CardLayout, h: number, vh: number, dpr = 1): number {
+  return Math.round((vh - (h - CARD.phoneUnder) * lay.k) * dpr) / dpr
+}
+
+// ---- the seals ----
+
+/** What a seal stands for: a tag, or the heart itself. */
+export type SealId = TagId | 'heart'
+
+/** A seal's canvas, art pixels: the wax's width and height, the gap between two seals. */
+export const SEAL = { w: 15, wax: 15, gap: 6 } as const
+/** The furthest a seal hangs below the folio, art pixels. */
+export const SEAL_DROP = 22
+
+export interface SealSpot {
+  /** The canvas's left and top, art pixels from the folio's top-left corner, and its height. */
+  x: number
+  y: number
+  h: number
+  /** The ribbon above the wax, art pixels. */
+  len: number
+  /** Wide screens: the rows of the ribbon from under the page to the bottom of the cover. */
+  edge: number
+}
+
+/**
+ * The seals in a row in the middle of the folio, each hanging a little
+ * differently (wide screens: below the folio; a phone: standing above the
+ * sheet). Many seals sit closer, so the row stays within the folio.
+ */
+export function sealSpots(n: number, w: number, h: number, phone: boolean, room = w): SealSpot[] {
+  if (n <= 0) return []
+  const fit = Math.min(w, room) - 4
+  const gap = n > 1 ? Math.max(1, Math.min(SEAL.gap, Math.floor((fit - n * SEAL.w) / (n - 1)))) : 0
+  const row = n * SEAL.w + (n - 1) * gap
+  // Centred under the card; moved left (and closer together) when the belt is in the way.
+  const x0 = Math.max(2, Math.min(Math.round((w - row) / 2), room - 2 - row))
+  return Array.from({ length: n }, (_, i) => {
+    const x = x0 + i * (SEAL.w + gap)
+    if (phone) {
+      const len = 12 + [0, 4, 2][i % 3]!
+      const sh = len + SEAL.wax
+      return { x, y: -(sh - 6), h: sh, len, edge: 0 }
+    }
+    const top = h - 14
+    const edge = h - 1 - top
+    const len = edge + [1, 4, 0][i % 3]!
+    return { x, y: top, h: len + SEAL.wax + 4, len, edge }
+  })
+}
+
+/**
+ * How far right (art px from the card's left edge) a wide screen's seals may
+ * reach: clear of the corner's belt (WallControls, `gap` px from the
+ * bottom-right corner) when they hang down beside it, the card's width when
+ * they end above it. `h`: the folio's height.
+ */
+export function sealRoom(lay: CardLayout, h: number, vw: number, vh: number, dpr = 1, gap = 16): number {
+  if (lay.phone) return lay.w
+  const bk = panelLayout(vw, vh, dpr).k
+  const beltTop = vh - gap - (BELT.h + 3 + BELT.up) * bk
+  if (lay.top + (h + SEAL_DROP) * lay.k <= beltTop - 4) return lay.w
+  return Math.floor((vw - gap - BELT.w * bk - 6 - lay.left) / lay.k)
+}
+
+/** Wax and ribbon for each seal: the tag's colour (shared/tags.ts), darker. */
+export const WAX: Record<SealId, { ribbon: readonly [string, string, string]; deep: string; dark: string; base: string; light: string; hi: string }> = {
+  'founder': { ribbon: ['#E8564A', '#CF312A', '#9A231D'], deep: '#3D070B', dark: '#7A1218', base: '#A51C24', light: '#CF3A3C', hi: '#F2827A' },
+  'lucky': { ribbon: ['#FFE08A', '#E8B84A', '#A87A1A'], deep: '#43300A', dark: '#7A5812', base: '#B8892A', light: '#DDAE48', hi: '#FFE49A' },
+  'heart-neighbour': { ribbon: ['#FFC0CB', '#F08CA0', '#B0546A'], deep: '#421724', dark: '#7E2C44', base: '#B5476A', light: '#D86E8E', hi: '#FFB4C6' },
+  'first-in-zone': { ribbon: ['#A8EFC2', '#5FC88A', '#2E8A55'], deep: '#0D2E1B', dark: '#1D5C38', base: '#2E8552', light: '#4DAE73', hi: '#9AE6B8' },
+  'last-spot': { ribbon: ['#FFC898', '#F0954A', '#A85A1C'], deep: '#421E07', dark: '#803C10', base: '#B85A1E', light: '#E07E36', hi: '#FFC08A' },
+  'first-wave': { ribbon: ['#A6F0E6', '#5ED3C4', '#2E8F84'], deep: '#0B2E2A', dark: '#1A5C55', base: '#2A857A', light: '#45AE9F', hi: '#9AE8DC' },
+  'heart': { ribbon: ['#E8564A', '#CF312A', '#9A231D'], deep: '#3D070B', dark: '#7A1218', base: '#A51C24', light: '#CF3A3C', hi: '#F2827A' },
+}
+
+/**
+ * A wax seal on a cloth ribbon, canvas SEAL.w × spot.h. Wide screens: the
+ * ribbon comes from under the page, in shadow where it passes the cover's
+ * front edge, the seal hangs on it and its end is cut in a V below. A phone:
+ * the seal stands up, its ribbon going down under the sheet. The wax is a
+ * lumpy disc lit from the top left with the stamp's groove, the tag's glyph
+ * pressed into it.
+ */
+export function paintSeal(ctx: Ctx, id: SealId, spot: SealSpot, phone: boolean) {
+  const C = WAX[id]
+  const glyph = GLYPHS[id]
+  const W = SEAL.w, D = SEAL.wax, H = spot.h, len = spot.len
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  const img: (string | null)[][] = Array.from({ length: H }, () => new Array<string | null>(W).fill(null))
+  const set = (x: number, y: number, c: string) => { if (x >= 0 && y >= 0 && x < W && y < H) img[y]![x] = c }
+  const sy = phone ? 0 : len, cx = 7, cy = sy + 7
+  const cloth = (i: number) => (i === 0 ? C.ribbon[0] : i === 4 ? C.ribbon[2] : C.ribbon[1])
+  if (!phone) {
+    const end = H - 1
+    for (let y = 0; y <= end; y++) {
+      for (let i = 0; i < 5; i++) {
+        if (y === end && i > 0 && i < 4) continue
+        if (y === end - 1 && i === 2) continue
+        let col = cloth(i)
+        if (y > spot.edge - 4 && y <= spot.edge) col = i === 0 ? C.ribbon[1] : C.ribbon[2]
+        set(5 + i, y, col)
+      }
+    }
+  } else {
+    for (let y = sy + 7; y < H; y++) for (let i = 0; i < 5; i++) set(5 + i, y, cloth(i))
+  }
+  const lumps: [number, number][] = [[3.5, 1.2], [5.6, 1.0], [0.8, 1.1], [2.0, 0.7]]
+  const rimR = (ang: number) => {
+    let rr = 6.3
+    for (const [a, s] of lumps) {
+      const d = Math.atan2(Math.sin(ang - a), Math.cos(ang - a))
+      rr += s * Math.max(0, 1 - Math.abs(d) / 0.42)
+    }
+    return rr
+  }
+  for (let y = sy - 2; y < sy + D + 2; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = x - cx, dy = y - cy, rr = Math.hypot(dx, dy)
+      if (rr > rimR(Math.atan2(dy, dx))) continue
+      const lit = rr < 0.01 ? 0 : -(dx + dy) / (Math.SQRT2 * rr)
+      let col = C.base
+      if (rr > 5.1) col = lit > 0.3 ? C.light : lit < -0.3 ? C.dark : C.base
+      else if (rr > 4.1) col = lit > 0 ? C.dark : C.light
+      set(x, y, col)
+    }
+  }
+  set(cx - 4, cy - 4, C.hi)
+  set(cx - 5, cy - 3, C.hi)
+  set(cx - 3, cy - 5, C.hi)
+  const on = (x: number, y: number) => x >= 0 && y >= 0 && x < 7 && y < 7 && glyph[y]![x] === '#'
+  // The face inside the groove is plain wax; the glyph is pressed in, its lower edge catching the light.
+  for (let y = -1; y < 8; y++) for (let x = -1; x < 8; x++) if (Math.hypot(x - 3, y - 3) <= 4) set(cx - 3 + x, cy - 3 + y, C.base)
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 7; x++) if (!on(x, y) && on(x, y - 1)) set(cx - 3 + x, cy - 3 + y, C.light)
+  for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) if (on(x, y)) set(cx - 3 + x, cy - 3 + y, C.deep)
+  const put = painter(ctx)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (img[y]![x]) put(img[y]![x]!, x, y)
+  outline(ctx, '#07050A')
+}
+
+// ---- the photo's frame ----
+
+/** The pewter frame's canvas for a photo this big, art pixels: the frame and its shadow. */
+export function photoFrameSize(photo: number): { w: number; h: number } {
+  const side = photo + 2 * CARD.rail
+  return { w: side + 2, h: side + 3 }
+}
+
+/**
+ * One pewter frame for every photo, as the purchase book's: mitred corners,
+ * the top and left rails lit, the bottom and right in shadow, a faint grain;
+ * its hard shadow down and to the right. The photo shows through the middle.
+ */
+export function paintPewterFrame(ctx: Ctx, photo: number) {
+  const T = CARD.rail, F = photo + 2 * T
+  const put = painter(ctx)
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  // From the outer edge in, one colour per row of the rail.
+  const lit = ['#07050A', '#86707B', '#4E3A43', '#3A2830', '#22161B', '#07050A']
+  const shade = ['#07050A', '#22161B', '#3A2830', '#33232A', '#5E424B', '#07050A']
+  for (let y = 0; y < F; y++) {
+    for (let x = 0; x < F; x++) {
+      const dl = x, dr = F - 1 - x, dt = y, db = F - 1 - y
+      const m = Math.min(dl, dr, dt, db)
+      if (m >= T) continue
+      // Mitred: the nearest edge decides which rail a pixel is on.
+      const top = m === dt || m === dl
+      const low = m === db || m === dr
+      const onLit = (m === dt && dt <= db) || (m === dl && dl <= dr && m !== db)
+      put((top && !low ? lit : low && !top ? shade : onLit ? lit : shade)[m]!, x, y)
+    }
+  }
+  const r = rng(17)
+  for (let y = 2; y < F - 2; y++) {
+    for (let x = 2; x < F - 2; x++) {
+      const m = Math.min(x, F - 1 - x, y, F - 1 - y)
+      if ((m === 2 || m === 3) && r() < 0.08) put('#2C1D24', x, y)
+    }
+  }
+  dropShadow(ctx, 1, 2, 0.5)
+}

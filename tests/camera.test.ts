@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   boxView, centerOn, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, MAX_CELL_PX, MIN_CELL_PX,
-  panBy, pinTo, screenX, screenY, toCell, viewOf, visibleCells, zoomAt, type Camera,
+  panBy, pinTo, revealAbove, screenX, screenY, toCell, viewOf, visibleCells, zoomAt, type Camera,
 } from '../app/canvas/camera.ts'
 import { HEART, WALL_SIZE } from '../app/shared/wall.ts'
 
@@ -64,6 +64,19 @@ test('panning moves by screen pixels', () => {
   panBy(c, 80, -40)
   near(c.cx, 308)
   near(c.cy, 396)
+})
+
+test('a frame under a phone\'s card moves up into the room above it', () => {
+  const c = cam({ cx: 500.5, cy: 500.5, s: 40, width: 390, height: 844 })
+  // The frame in the middle of the screen, the sheet from 361 px down: it is covered.
+  const cy = revealAbove(c, 500, 1, 76, 361)
+  assert.ok(cy !== null)
+  const moved = { ...c, cy: cy! }
+  near(screenY(moved, 500.5), (76 + 361) / 2)
+  // Already above the sheet: it stays.
+  assert.equal(revealAbove(moved, 500, 1, 76, 361), null)
+  // Under the header counts as hidden too.
+  assert.ok(revealAbove({ ...c, cy: 520 }, 500, 1, 76, 361) !== null)
 })
 
 test('centerOn moves, zooms only when asked, and clamps', () => {

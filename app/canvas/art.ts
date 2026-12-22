@@ -1,7 +1,8 @@
 /**
  * Pixel art and drawing helpers for the wall canvas: colours, bitmaps, pixel
- * corners, the gift box and the purchase finale's congratulation plate. No
- * state here: everything is passed in.
+ * corners, the selected frame's pewter rim and the purchase finale's
+ * congratulation plate (a wrapped gift's chest: canvas/chest.ts). No state
+ * here: everything is passed in.
  */
 
 // The living wall: a dark body, blood in the seams between the photos, vessels
@@ -60,42 +61,32 @@ export function pixelPlate(c: CanvasRenderingContext2D, x: number, y: number, w:
   c.closePath()
 }
 
-/** A wrapped gift, seen from above: a red box, a gold ribbon cross and a bow. */
-export const GIFT_BOX = '#D8283F'
-export const GIFT_RIBBON = '#FFD27A'
-export function drawGiftBox(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, r: number) {
+/** The pewter of the selected frame's rim: as the card's photo frame (canvas/frameCard.ts). */
+export const PEWTER_RIM = { light: '#D8C8CE', dark: '#4A353D', line: '#07050A' } as const
+
+/**
+ * The selected frame's rim, round the cell (x, y) of side s, all px: pewter
+ * lit from the top left and in shadow to the bottom right, mitred at the
+ * corners, a dark line either side. Thinner round small cells. No glow.
+ */
+export function drawPewterRim(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
+  const b = Math.max(1, Math.min(3, Math.round(s / 8)))
+  const o = x - b - 1, p = y - b - 1, w = s + 2 * b + 2
   ctx.save()
-  roundRectPath(ctx, x, y, w, w, r)
-  ctx.clip()
-  // The lid: lighter towards the top left.
-  const g = ctx.createLinearGradient(x, y, x + w, y + w)
-  g.addColorStop(0, '#F0485C')
-  g.addColorStop(1, '#B01E33')
-  ctx.fillStyle = g
-  ctx.fillRect(x, y, w, w)
-  const band = Math.max(1, w * 0.16)
-  const mid = x + w / 2, midY = y + w / 2
-  ctx.fillStyle = GIFT_RIBBON
-  ctx.fillRect(mid - band / 2, y, band, w)
-  ctx.fillRect(x, midY - band / 2, w, band)
-  if (w >= 14) {
-    // The bow: two loops and a knot.
-    const lw = w * 0.2, lh = w * 0.13
-    ctx.fillStyle = '#FFE3A3'
-    ctx.strokeStyle = '#C8902E'
-    ctx.lineWidth = Math.max(0.8, w / 48)
-    for (const side of [-1, 1]) {
-      ctx.beginPath()
-      ctx.ellipse(mid + side * lw * 0.75, midY - lh * 0.15, lw * 0.8, lh, side * -0.5, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.stroke()
-    }
-    ctx.beginPath()
-    ctx.arc(mid, midY, Math.max(1.5, w * 0.08), 0, Math.PI * 2)
-    ctx.fillStyle = GIFT_RIBBON
-    ctx.fill()
-    ctx.stroke()
-  }
+  ctx.lineWidth = 1
+  ctx.strokeStyle = PEWTER_RIM.line
+  ctx.strokeRect(o - 0.5, p - 0.5, w + 1, w + 1)
+  ctx.strokeRect(x - 0.5, y - 0.5, s + 1, s + 1)
+  ctx.fillStyle = PEWTER_RIM.light
+  ctx.beginPath()
+  ctx.moveTo(o, p); ctx.lineTo(o + w, p); ctx.lineTo(o + w - b, p + b); ctx.lineTo(o + b, p + b); ctx.lineTo(o + b, p + w - b); ctx.lineTo(o, p + w)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = PEWTER_RIM.dark
+  ctx.beginPath()
+  ctx.moveTo(o + w, p); ctx.lineTo(o + w, p + w); ctx.lineTo(o, p + w); ctx.lineTo(o + b, p + w - b); ctx.lineTo(o + w - b, p + w - b); ctx.lineTo(o + w - b, p + b)
+  ctx.closePath()
+  ctx.fill()
   ctx.restore()
 }
 

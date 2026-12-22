@@ -1,26 +1,26 @@
 /**
- * The frames on the wall: colour, photo or gift box or initials, a rim lit by
+ * The frames on the wall: colour, photo or gift chest or initials, a rim lit by
  * passing rings, the selected frame's rim; then, over everything but the heart,
  * the bright rim and number of a frame that just went live.
  */
 import { isHeart } from '../../shared/wall.ts'
-import { frameAccent } from '../../shared/tags.ts'
 import type { WallFrame } from '../../composables/useWall.ts'
-import { COLORS, drawGiftBox, GIFT_BOX, PIXEL_FONT, roundRectPath } from '../art.ts'
+import { COLORS, drawPewterRim, PIXEL_FONT, roundRectPath } from '../art.ts'
+import { drawChest, GIFT_COLOR } from '../chest.ts'
 import { boxOf, onScreen, type Ring, type Scene } from './scene.ts'
 
 /** How long a new frame stays lit, ms. */
 export const FRESH_MS = 9000
 
 /**
- * Below this many px a frame is a plain square: no seams, photo, gift box,
+ * Below this many px a frame is a plain square: no seams, photo, gift chest,
  * initials or rim of a passing ring. tiles.ts keeps such views in pictures.
  */
 export const SQUARE_PX = 6
 
 /** A frame drawn as a plain square (smaller than SQUARE_PX), at the current globalAlpha. */
 export function drawSquare(ctx: CanvasRenderingContext2D, f: Pick<WallFrame, 'color'>, wrapped: boolean, px: number, py: number, size: number) {
-  ctx.fillStyle = wrapped ? GIFT_BOX : f.color
+  ctx.fillStyle = wrapped ? GIFT_COLOR : f.color
   ctx.fillRect(px, py, Math.max(size, 0.8), Math.max(size, 0.8))
 }
 
@@ -29,13 +29,13 @@ export type Face = Pick<WallFrame, 'color' | 'ink' | 'initials' | 'photoUrl'>
 
 /**
  * A frame's face in its box (px, py: top left; size: side, all px), inset by
- * `inset` all round: its colour, then its photo, its gift box or its initials.
+ * `inset` all round: its colour, then its photo, its gift chest or its initials.
  */
 export function drawFace(ctx: CanvasRenderingContext2D, f: Face, wrapped: boolean, px: number, py: number, size: number, inset: number,
   photo: (url: string) => CanvasImageSource | null) {
   const fx = px + inset, fy = py + inset, fs = size - inset * 2
   if (size >= SQUARE_PX) {
-    ctx.fillStyle = wrapped ? GIFT_BOX : f.color
+    ctx.fillStyle = wrapped ? GIFT_COLOR : f.color
     // Square corners: a plain rect, much cheaper than a path per frame.
     ctx.fillRect(fx, fy, fs, fs)
   } else {
@@ -43,7 +43,7 @@ export function drawFace(ctx: CanvasRenderingContext2D, f: Face, wrapped: boolea
   }
   const img = !wrapped && f.photoUrl && size >= 8 ? photo(f.photoUrl) : null
   if (wrapped) {
-    if (size >= 6) drawGiftBox(ctx, fx, fy, fs, 0)
+    if (size >= 6) drawChest(ctx, fx, fy, fs)
   } else if (img) {
     // Square corners: the photo fills the frame exactly, no clip needed.
     ctx.drawImage(img, fx, fy, fs, fs)
@@ -119,6 +119,7 @@ export function drawFrames(ctx: CanvasRenderingContext2D, sc: Scene, input: Fram
   const { mine, spot, rings, now } = input
   const inset = sc.seam / 2
   const lit: Lit[] = []
+  let picked: { x: number; y: number; s: number } | null = null
   for (const f of input.frames) {
     if (!onScreen(sc, f)) continue
     // The heart's owner shows in the locket, drawn with the heart.
@@ -145,21 +146,13 @@ export function drawFrames(ctx: CanvasRenderingContext2D, sc: Scene, input: Fram
         ctx.stroke()
       }
     }
-    // The selected frame: a rim in its zone colour, like its card.
-    if (f.id === input.selectedId) {
-      ctx.save()
-      ctx.globalAlpha = 1
-      ctx.strokeStyle = frameAccent(f)
-      ctx.shadowColor = ctx.strokeStyle
-      ctx.shadowBlur = 10
-      ctx.lineWidth = 2.5
-      ctx.strokeRect(px - 2, py - 2, size + 4, size + 4)
-      ctx.restore()
-    }
+    if (f.id === input.selectedId) picked = { x: px, y: py, s: size }
     const at = input.fresh.get(f.id)
     if (at !== undefined && now >= at && !sc.calm) lit.push({ f, k: 1 - (now - at) / FRESH_MS })
   }
   ctx.globalAlpha = 1
+  // The selected frame: a pewter rim like the photo's frame on its card, over its neighbours.
+  if (picked) drawPewterRim(ctx, picked.x, picked.y, picked.s)
   return lit
 }
 

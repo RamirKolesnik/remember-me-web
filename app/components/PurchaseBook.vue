@@ -271,18 +271,13 @@ onBeforeUnmount(() => {
 
         <canvas ref="pagesEl" class="bk__art" :width="geo.w" :height="geo.h" aria-hidden="true" />
 
-        <!-- The left page: the frame as people will see it, or the gift box. -->
+        <!-- The left page: the frame as people will see it, or the gift's chest. -->
         <div v-if="layout.kind === 'spread'" class="bk__page bk__page--left" :inert="turning || undefined">
           <span class="bk__label">{{ left === 'gift' ? 'The gift' : 'Your frame' }}</span>
           <div class="bk__show">
             <template v-if="left === 'gift'">
-              <svg class="bk__giftbox" viewBox="0 0 20 20" shape-rendering="crispEdges" aria-hidden="true">
-                <path d="M3 8h14v11H3z" fill="#07050A" /><path d="M4 9h12v9H4z" :fill="zoneColor" /><path d="M4 9h12v1H4z" fill="rgba(255,255,255,.25)" />
-                <path d="M2 5h16v4H2z" fill="#07050A" /><path d="M3 6h14v2H3z" :fill="zoneColor" /><path d="M3 6h14v1H3z" fill="rgba(255,255,255,.3)" />
-                <path d="M9 6h2v12H9z" fill="#EDE3E5" /><path d="M10 6h1v12h-1z" fill="#B3A3A7" />
-                <path d="M5 1h3v1h1v1h1v2H8V4H7V3H5zM12 1h3v2h-2v1h-1v1h-2V3h1V2h1z" fill="#EDE3E5" />
-              </svg>
-              <b class="bk__title">A wrapped spot</b>
+              <GiftBox class="bk__giftbox" :art="40" aria-hidden="true" />
+              <b class="bk__title">A sealed gift</b>
             </template>
             <template v-else>
               <div class="bk__frame">
@@ -296,7 +291,7 @@ onBeforeUnmount(() => {
               <b class="bk__who" :class="{ 'bk__who--empty': !draft.name.trim() }">{{ draft.name.trim() || 'Your name' }}</b>
             </template>
             <svg class="bk__rule" viewBox="0 0 42 5" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 2h17v1H0zM25 2h17v1H25zM20 0h2v1h1v1h1v1h-1v1h-1v1h-2V4h-1V3h-1V2h1V1h1z" fill="#6B262C" /></svg>
-            <p v-if="left === 'gift'" class="bk__words">It goes on the wall as a gift box. Whoever opens your gift link adds their photo, name and note.</p>
+            <p v-if="left === 'gift'" class="bk__words">It goes on the wall as a chest under a wax seal. Whoever opens your gift link adds their photo, name and note.</p>
             <p v-else class="bk__words bk__words--note" :class="{ 'bk__words--empty': !draft.note.trim() }">{{ draft.note.trim() || 'Your note' }}</p>
             <span class="bk__meta"><NumText :text="where" /></span>
           </div>

@@ -26,7 +26,7 @@ export interface WallFrame {
   photoUrl: string | null
   /** ISO country code of the buyer, null when unknown. */
   country: string | null
-  /** 'wrapped': a paid gift nobody has opened yet, shown as a gift box. */
+  /** 'wrapped': a paid gift nobody has opened yet, shown as a sealed chest. */
   gift: GiftState
   /** The named community the frame belongs to (as a member or its head), if any. */
   community: number | null

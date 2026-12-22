@@ -3,7 +3,7 @@ import { cellsOf, HEART, isHeart, isHeartArea, WALL_SIZE, ZONES, zoneOfCell } fr
 import { readMine } from '~/shared/mine'
 import type { WallFrame } from '~/composables/useWall'
 import type { CommunityShape } from '~/composables/useCommunities'
-import { beatShape } from '~/canvas/motion'
+import { beatShape, smooth } from '~/canvas/motion'
 import { COLORS, PIXEL_FONT } from '~/canvas/art'
 import { lap, type View } from '~/canvas/bench'
 import { createGestures, keyGesture, wheelGesture } from '~/canvas/input'
@@ -11,7 +11,7 @@ import { createPhotos } from '~/canvas/photos'
 import { framesNear, indexFrames, type CellBox, type FrameIndex } from '~/canvas/chunks'
 import { createTiles } from '~/canvas/tiles'
 import { createHeartFx, type HeartFrame } from '~/canvas/heartFx'
-import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, toCell, viewOf, zoomAt as zoomCam, type Camera } from '~/canvas/camera'
+import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, revealAbove, toCell, viewOf, zoomAt as zoomCam, type Camera } from '~/canvas/camera'
 import { makeScene, prune, type Ring } from '~/canvas/layers/scene'
 import { drawClosed, drawEdge, drawFence, drawGround, drawVessels, drawVesselsOver, openArea } from '~/canvas/layers/grid'
 import { drawFrames, drawFresh, FRESH_MS, type Face } from '~/canvas/layers/frames'
@@ -521,7 +521,7 @@ const monument = createMonument({
   },
 })
 
-/** The frame that falls in the finale: its face on the stage's tile (a gift: its box), again once its photo has come. */
+/** The frame that falls in the finale: its face on the stage's tile (a gift: its chest), again once its photo has come. */
 function paintTile() {
   const plan = monument.plan
   const t = plan && stage.value?.tileCanvas()
@@ -535,6 +535,7 @@ function paintTile() {
 type FlyTarget = FlightTarget & Partial<Pick<WallFrame, 'number' | 'color' | 'ink' | 'initials' | 'photoUrl'>>
 
 function flyTo(target: FlyTarget, finale: Finale = 'select'): Promise<boolean> {
+  stopGlide()
   if (finale === 'select') {
     monument.skip(false)
     return flights.flyTo(target)
@@ -550,8 +551,36 @@ function flyTo(target: FlyTarget, finale: Finale = 'select'): Promise<boolean> {
 
 /** Any flight or finale ends now, the view on its frame; `arrived` false: something else replaces it. */
 function skipFlights(arrived = true) {
+  stopGlide()
   flights.skip(arrived)
   monument.skip(arrived)
+}
+
+// A phone's card covers the bottom of the screen: the view glides (a third of
+// a second; at once when still) so its frame shows in the room above it.
+let glideRaf = 0
+function stopGlide() {
+  if (glideRaf) cancelAnimationFrame(glideRaf)
+  glideRaf = 0
+}
+function reveal(x: number, y: number, size: number, top: number, bottom: number) {
+  const to = revealAbove(cam, y, size, top, bottom)
+  if (to === null || flights.flight || monument.active) return
+  stopGlide()
+  const from = cam.cy
+  if (still()) {
+    centerCam(cam, cam.cx, to)
+    requestDraw()
+    return
+  }
+  const t0 = performance.now()
+  const step = (now: number) => {
+    const t = Math.min(1, (now - t0) / 320)
+    centerCam(cam, cam.cx, from + (to - from) * smooth(t))
+    requestDraw()
+    glideRaf = t < 1 ? requestAnimationFrame(step) : 0
+  }
+  glideRaf = requestAnimationFrame(step)
 }
 
 /** The visitor's own frame has arrived without the finale's own celebration: the fanfare, and the joy from its center. */
@@ -619,7 +648,7 @@ function benchRender(v: View | null): number {
 
 const viewport = () => ({ w: cam.width, h: cam.height })
 
-defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, fitBox, flyTo, benchRender, viewport })
+defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, fitBox, flyTo, reveal, benchRender, viewport })
 
 // Pointer input (canvas/input.ts): one pointer pans, two pinch-zoom, a short
 // tap selects. What a press, a tap or a release means is decided here.
@@ -762,6 +791,7 @@ function onKey(e: KeyboardEvent) {
   }
   const g = keyGesture(e.key)
   if (!g) return
+  stopGlide()
   if ('zoom' in g) {
     zoomBy(g.zoom)
     return
@@ -812,6 +842,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopGlide()
   if (recount) clearInterval(recount)
   if (sleepTimer) clearTimeout(sleepTimer)
   fx.endHold()

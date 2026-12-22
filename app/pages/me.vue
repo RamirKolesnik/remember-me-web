@@ -22,7 +22,6 @@ const gifts = ref<(WallFrame & { link: string | null })[]>([])
 // Groups round your frames: how many settled round each, and the communities you named.
 const groupOf = ref(new Map<number, { members: number; inGroup: boolean }>())
 const communities = ref<OwnCommunity[]>([])
-const { remember: rememberGroups } = useMyGroups()
 /** Your frames with people round them, or that head a community: most people first. */
 const growing = computed(() => frames.value
   .map((f) => ({ f, members: groupOf.value.get(f.id)?.members ?? 0, community: communities.value.find((c) => c.headFrameId === f.id) ?? null }))
@@ -41,8 +40,7 @@ async function load() {
     frames.value = res.frames.map(fromApi)
     groupOf.value = new Map(res.frames.map((f) => [f.id, { members: f.members ?? 0, inGroup: !!f.inGroup }]))
     communities.value = res.communities ?? []
-    rememberGroups(res.frames)
-    // Back from a frame card's "Name your community": scroll to that frame's form.
+    // A link to one frame's form (#community-<id>): scroll to it.
     if (window.location.hash.startsWith('#community-')) {
       nextTick(() => document.querySelector(window.location.hash)?.scrollIntoView({ block: 'start' }))
     }
