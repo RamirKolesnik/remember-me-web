@@ -215,6 +215,18 @@ test('confetti alone (the purchase finale’s celebration): drops from the frame
   fx.fanfare()
 })
 
+test('the flight\'s sounds: harmless without Web Audio; the heart\'s answer is its one voice', () => {
+  const { fx, clock } = setup()
+  fx.flightSound('up', 0.7)
+  fx.flightSound('down')
+  fx.flightSound('knock')
+  fx.flightSound('answer')
+  // The answer was a beat: another right on top of it is dropped.
+  assert.equal(fx.voice(1, 'tap'), false)
+  clock.t += 300
+  assert.equal(fx.voice(1, 'tap'), true)
+})
+
 test('pace follows purchases in the last hour', () => {
   const { fx } = setup()
   const now = Date.parse('2026-12-13T12:00:00Z')

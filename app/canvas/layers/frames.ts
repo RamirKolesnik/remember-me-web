@@ -56,8 +56,37 @@ export function drawFace(ctx: CanvasRenderingContext2D, f: Face, wrapped: boolea
   }
 }
 
-/** The purchase finale's word on a frame now: its frame waits, hidden, until it lands (canvas/monument.ts). */
-export interface FinaleLook { hide?: boolean }
+/**
+ * A frame lifted towards the viewer (L 0..1): bigger, raised, lit, its shadow
+ * on the wall: the neighbours a landing's ripple passes under, the flight's
+ * frame as it hops. Its rim in `rim` ('A' stands for its alpha), `rimA` strong.
+ */
+export function drawLifted(ctx: CanvasRenderingContext2D, sc: Scene, f: WallFrame, L: number, photo: (url: string) => CanvasImageSource | null,
+  rim = 'rgba(255, 170, 182, A)', rimA = 0.95 * L) {
+  const { s } = sc
+  const cx = sc.sx(f.x + f.size / 2), cy = sc.sy(f.y + f.size / 2)
+  const wrapped = f.gift === 'wrapped'
+  if (s < SQUARE_PX) {
+    const size = s * f.size * (1 + 1.1 * L)
+    drawFace(ctx, f, wrapped, cx - size / 2, cy - size / 2, size, 0, photo)
+    ctx.fillStyle = `rgba(255, 230, 230, ${0.55 * L})`
+    ctx.fillRect(cx - size / 2, cy - size / 2, size, size)
+    return
+  }
+  const k = 1 + 0.55 * L
+  const size = s * f.size * k, up = s * 0.32 * L
+  ctx.fillStyle = `rgba(10, 2, 6, ${0.5 * L})`
+  ctx.fillRect(cx - (s * f.size) / 2 + up * 0.5, cy - (s * f.size) / 2 + up * 0.7, s * f.size, s * f.size)
+  const inset = (sc.seam / 2) * k
+  const x = cx - size / 2, y = cy - size / 2 - up
+  drawFace(ctx, f, wrapped, x, y, size, inset, photo)
+  const w = size - 2 * inset
+  ctx.fillStyle = `rgba(255, 236, 236, ${0.3 * L})`
+  ctx.fillRect(x + inset, y + inset, w, w)
+  ctx.strokeStyle = rim.replace('A', String(Math.min(1, rimA)))
+  ctx.lineWidth = Math.max(1, Math.min(3, s * 0.08))
+  ctx.strokeRect(x + inset, y + inset, w, w)
+}
 
 export interface FramesInput {
   /** The frames to draw (those off screen are skipped): all of them, or those near the screen (chunks.ts). */
@@ -68,8 +97,8 @@ export interface FramesInput {
   spot: { ids: ReadonlySet<number> } | null
   selectedId: number | null
   rings: readonly Ring[]
-  /** While the purchase finale plays: how its frame looks. */
-  finale: ((id: number) => FinaleLook | null) | null
+  /** A frame drawn elsewhere for now: the purchase finale's until it lands, the flight's while it hops. */
+  hidden: ((id: number) => boolean) | null
   /** The frame's photo once it has loaded, else null. */
   photo: (url: string) => CanvasImageSource | null
   /** When each new frame went live (performance.now() ms). */
@@ -99,8 +128,8 @@ export function drawFrames(ctx: CanvasRenderingContext2D, sc: Scene, input: Fram
     const fx = px + inset, fy = py + inset, fs = size - inset * 2
     // Frames are square cells, like the wall's pixels: no rounded or stepped corners.
     const rr = 0
-    // The purchase finale's frame waits for its landing.
-    if (input.finale?.(f.id)?.hide) continue
+    // The purchase finale's frame waits for its landing; the flight's hops over its cell.
+    if (input.hidden?.(f.id)) continue
     drawFace(ctx, f, f.gift === 'wrapped', px, py, size, inset, input.photo)
     // Your frames do not react to other people's pulses.
     if (rings.length && size >= 6 && !mine?.has(f.id)) {

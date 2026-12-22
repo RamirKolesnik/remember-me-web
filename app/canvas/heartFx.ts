@@ -19,7 +19,7 @@
  * Covered by tests/heartFx.test.ts.
  */
 import { beatStep, purchasesLastHour } from '../shared/heartbeat.ts'
-import { blast, fanfareNotes, hum, slam, sparkle, stethoscope, whistle, whoosh } from './sound.ts'
+import { blast, fanfareNotes, hum, knock, slam, sparkle, stethoscope, whistle, whoosh } from './sound.ts'
 import { clamp } from './motion.ts'
 import type { Blood, Drop } from './layers/heart.ts'
 import type { Wave } from './layers/waves.ts'
@@ -36,6 +36,8 @@ export const VOICE: Record<'wall' | 'hover' | 'buy' | 'tap', number> = { wall: 0
 export type VoiceKind = 'wall' | 'hover' | 'hold' | 'buy' | 'tap'
 /** The purchase finale's sounds besides the heart's beats (canvas/monument.ts). */
 export type FinaleSound = 'tilt' | 'back' | 'sparkle' | 'hum' | 'whistle' | 'slam'
+/** The flight's sounds (canvas/flight.ts): the air going up and coming down, the frame's knock, the heart's answer. */
+export type FlightSound = 'up' | 'down' | 'knock' | 'answer'
 
 export interface HeartFxDeps {
   /** Nothing moves (reduced motion or effects off). */
@@ -367,6 +369,22 @@ export function createHeartFx(deps: HeartFxDeps) {
       else if (kind === 'hum') hum(ac, secs)
       else if (kind === 'whistle') whistle(ac, secs)
       else slam(ac)
+    },
+    /**
+     * The flight's sounds, only with the heart's sound on (like its beats): the
+     * air as the view rises and as it comes down (`level` 0.5..1: louder for a
+     * long flight), the frame's knock as it hops, the heart's answer (its one voice).
+     */
+    flightSound(kind: FlightSound, level = 1) {
+      if (kind === 'answer') {
+        fx.voice(0.95, 'tap')
+        return
+      }
+      const ac = hidden() ? null : heartAudio()
+      if (!ac) return
+      if (kind === 'up') whoosh(ac, 0.9, 140, 820, 0.075 * level)
+      else if (kind === 'down') whoosh(ac, 0.75, 820, 170, 0.06 * level)
+      else knock(ac)
     },
   }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { beatShape, clamp, cruise, easeOutBack, smooth, wayAt, wayScale } from '../app/canvas/motion.ts'
+import { beatShape, clamp, cruise, easeOutBack, lerp, smooth, span } from '../app/canvas/motion.ts'
 
 test('cruise starts at 0, ends at 1 and never goes back', () => {
   assert.equal(cruise(0), 0)
@@ -31,17 +31,11 @@ test('easeOutBack springs a little past 1 and settles on it', () => {
   assert.ok(peak > 1.05 && peak < 1.2)
 })
 
-test('the view goes from the heart in close, then out to the widest', () => {
-  const sHeart = 4, sClose = 20, sPeak = 2
-  assert.ok(Math.abs(wayScale(0, sHeart, sClose, sPeak) - sHeart) < 1e-9)
-  assert.ok(Math.abs(wayScale(0.15, sHeart, sClose, sPeak) - sClose) < 1e-9)
-  assert.ok(Math.abs(wayScale(1, sHeart, sClose, sPeak) - sPeak) < 1e-9)
-})
-
-test('wayAt inverts an even pace table', () => {
-  const N = 10
-  const pace = new Float64Array(N + 1).map((_, i) => i / N)
-  for (const u of [0, 0.25, 0.5, 1]) assert.ok(Math.abs(wayAt({ pace }, u) - u) < 1e-9)
+test('lerp and span: between two values; where a time is between two times', () => {
+  assert.equal(lerp(2, 6, 0.25), 3)
+  assert.equal(span(150, 100, 200), 0.5)
+  assert.equal(span(50, 100, 200), 0)
+  assert.equal(span(250, 100, 200), 1)
 })
 
 test('a beat is lub, then a softer dub', () => {

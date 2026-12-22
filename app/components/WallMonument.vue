@@ -1,19 +1,22 @@
 <script setup lang="ts">
 /**
- * The purchase finale's 3D stage (canvas/monument.ts). While the wall is
- * tilted it covers the wall's canvas: a plane in perspective carries the
- * wall's picture (WallCanvas.vue draws it into the plane's canvas), the heart
- * standing up out of it and the visitor's frame in the air, each with its
- * shadow on the wall; a flat canvas over them takes the landing's flash and
- * grit. WallCanvas drives it: prepare(plan) as a finale starts (the big canvas
- * is sized then, before the wall tilts), place(look) each frame while the
- * wall is tilted, hide() once it lies flat, release() at the end.
- * Glows go with the effects switch; the shadows on the wall are part of the
- * scene the owner chose (22.12.2026).
+ * The 3D stage the wall tilts on: the purchase finale's (canvas/monument.ts)
+ * and the flight's to a frame (canvas/flight.ts). While the wall is tilted it
+ * covers the wall's canvas: a plane in perspective carries the wall's picture
+ * (WallCanvas.vue draws it into the plane's canvas) and what stands on it: the
+ * finale's heart standing up out of it and the visitor's frame in the air,
+ * each with its shadow on the wall; the flight's pillar of light over its
+ * frame. A flat canvas over them takes the finale's flash and grit.
+ * WallCanvas drives it: prepare(plan) as either starts (the big canvas is
+ * sized then, before the wall tilts), place(look) each frame while the wall
+ * is tilted, hide() once it lies flat, release() at the end.
+ * Glows and the pillar of light go with the effects switch; the shadows on
+ * the wall are part of the scene the owner chose (22.12.2026).
  */
 import { HEART } from '~/shared/wall'
 import { heartImages } from '~/canvas/layers/heart'
-import { ORIGIN_Y, type MonumentLook, type MonumentPlan } from '~/canvas/monument'
+import { ORIGIN_Y } from '~/canvas/monument'
+import { onPlane, paintBeam, type StageGeo, type StageLook } from '~/canvas/stage'
 
 /** Room round the standing heart's art for its glow, in art pixels (none under it: it stands on its base). */
 const HEART_PAD = 3
@@ -30,19 +33,20 @@ const heart = ref<HTMLCanvasElement | null>(null)
 const heartShadow = ref<HTMLDivElement | null>(null)
 const tile = ref<HTMLCanvasElement | null>(null)
 const tileShadow = ref<HTMLDivElement | null>(null)
+const beam = ref<HTMLCanvasElement | null>(null)
 const hud = ref<HTMLCanvasElement | null>(null)
 
-let plan: MonumentPlan | null = null
+let plan: StageGeo | null = null
 let dpr = 1
 /** The plane's own pixel ratio: lower than the screen's when the plane is huge. */
 let pdpr = 1
 let shown = false
 let heartDrawn = false
 
-/** Sizes the stage for a finale (the plane's big canvas first of all), still hidden. */
-function prepare(p: MonumentPlan, screenDpr: number) {
-  const w = wall.value, pl = plane.value, sc = scene.value, h = hud.value, t = tile.value
-  if (!w || !pl || !sc || !h || !t) return
+/** Sizes the stage for a finale or a flight (the plane's big canvas first of all), still hidden. */
+function prepare(p: StageGeo, screenDpr: number) {
+  const w = wall.value, pl = plane.value, sc = scene.value, h = hud.value, t = tile.value, b = beam.value
+  if (!w || !pl || !sc || !h || !t || !b) return
   plan = p
   dpr = screenDpr
   pdpr = Math.min(screenDpr, 1.5)
@@ -60,11 +64,21 @@ function prepare(p: MonumentPlan, screenDpr: number) {
   h.height = Math.round(p.H * dpr)
   h.style.width = `${p.W}px`
   h.style.height = `${p.H}px`
-  t.width = t.height = Math.round(p.B * dpr)
-  t.style.width = t.style.height = `${p.B}px`
-  t.style.left = `${p.AX - p.B / 2}px`
-  t.style.top = `${p.AY - p.B / 2}px`
-  drawHeartArt()
+  // The finale's frame in the air, over the anchor.
+  if (p.B) {
+    t.width = t.height = Math.round(p.B * dpr)
+    t.style.width = t.style.height = `${p.B}px`
+    t.style.left = `${p.AX - p.B / 2}px`
+    t.style.top = `${p.AY - p.B / 2}px`
+    drawHeartArt()
+  }
+  // The flight's pillar of light.
+  if (p.beam) {
+    b.width = Math.round(p.beam.w * dpr)
+    b.height = Math.round(p.beam.h * dpr)
+    b.style.width = `${p.beam.w}px`
+    b.style.height = `${p.beam.h}px`
+  }
 }
 
 /** The standing heart: the wall's pixel heart, drawn once, big, with room round it for its glow. */
@@ -89,9 +103,10 @@ function tileCanvas() {
 
 /**
  * One frame with the wall tilted: shows the stage, tilts the plane, stands the
- * heart and hangs the frame. Returns the plane's canvas to draw the wall on.
+ * heart, hangs the frame, stands the pillar of light. Returns the plane's
+ * canvas to draw the wall on.
  */
-function place(look: MonumentLook, o: { calm: boolean; still: boolean }) {
+function place(look: StageLook, o: { calm: boolean; still: boolean }) {
   const p = plan, r = root.value, pl = plane.value, sc = scene.value, w = wall.value
   const ctx = w?.getContext('2d')
   if (!p || !r || !pl || !sc || !ctx) return null
@@ -102,16 +117,17 @@ function place(look: MonumentLook, o: { calm: boolean; still: boolean }) {
   pl.style.left = `${p.W / 2 - p.AX}px`
   pl.style.top = `${look.ay - p.AY}px`
   pl.style.transform = `rotateX(${look.alpha}rad)`
-  const sh = o.still ? 0 : look.shake
+  const sh = o.still ? 0 : look.shake ?? 0
   const jolt = () => ((Math.random() * 2 - 1) * sh).toFixed(1)
   sc.style.transform = sh > 0.4 ? `translate(${jolt()}px, ${jolt()}px)` : ''
   placeTile(p, look, o.calm)
   placeHeart(look, o.calm)
+  placeBeam(p, look, o.calm)
   return { ctx, dpr: pdpr }
 }
 
 /** The frame in the air over its cell: height, scale, tilt towards the viewer, turn; its shadow on the wall. */
-function placeTile(p: MonumentPlan, look: MonumentLook, calm: boolean) {
+function placeTile(p: StageGeo, look: StageLook, calm: boolean) {
   const t = tile.value, sh = tileShadow.value
   if (!t || !sh) return
   const tl = look.tile
@@ -123,8 +139,8 @@ function placeTile(p: MonumentPlan, look: MonumentLook, calm: boolean) {
   t.style.display = 'block'
   t.style.transform = `translateZ(${tl.h.toFixed(1)}px) rotateX(${tl.rot}rad) rotateZ(${tl.turn}rad) rotateY(${tl.spin}rad) scale(${tl.scale})`
   t.style.filter = calm ? 'none' : `drop-shadow(0 0 ${(4 + 14 * tl.glow).toFixed(1)}px rgba(255, 200, 100, ${(0.3 + 0.55 * tl.glow).toFixed(2)}))`
-  const lift = Math.min(1, tl.h / Math.max(1, p.hover))
-  const z = look.s * p.side * (1.3 + 2.2 * lift)
+  const lift = Math.min(1, tl.h / Math.max(1, p.hover ?? 1))
+  const z = look.s * (p.side ?? 1) * (1.3 + 2.2 * lift)
   sh.style.display = 'block'
   sh.style.width = sh.style.height = `${z}px`
   sh.style.left = `${p.AX - z / 2}px`
@@ -134,7 +150,7 @@ function placeTile(p: MonumentPlan, look: MonumentLook, calm: boolean) {
 }
 
 /** The heart standing up out of the wall: hinged at its base, it turns to face the viewer; its shadow round its base. */
-function placeHeart(look: MonumentLook, calm: boolean) {
+function placeHeart(look: StageLook, calm: boolean) {
   const h = heart.value, sh = heartShadow.value
   if (!h || !sh) return
   const hr = look.heart
@@ -162,6 +178,26 @@ function placeHeart(look: MonumentLook, calm: boolean) {
   sh.style.opacity = String(Math.min(1, hr.rise) * 0.85)
 }
 
+/** The flight's pillar of light: standing on its cell in the plane, turned back up to face the viewer; none with the effects off. */
+function placeBeam(p: StageGeo, look: StageLook, calm: boolean) {
+  const b = beam.value
+  if (!b) return
+  const bm = look.beam
+  if (!bm || !p.beam || calm) {
+    b.style.display = 'none'
+    return
+  }
+  const { w, h } = p.beam
+  const at = onPlane(p, look, bm.x, bm.y)
+  b.style.display = 'block'
+  b.style.left = `${at.x - w / 2}px`
+  b.style.top = `${at.y - h}px`
+  b.style.opacity = bm.a.toFixed(3)
+  b.style.transform = `translateZ(1px) rotateX(${-look.alpha}rad)`
+  const g = b.getContext('2d')
+  if (g) paintBeam(g, w, h, dpr, look.t)
+}
+
 /** The canvas over the tilted scene, cleared, in screen px. */
 function hudContext() {
   const c = hud.value, p = plan
@@ -179,11 +215,11 @@ function hide() {
   shown = false
 }
 
-/** The finale is over: hide, and let go of the big canvases. */
+/** The finale or the flight is over: hide, and let go of the big canvases. */
 function release() {
   hide()
   plan = null
-  for (const c of [wall.value, hud.value, tile.value]) {
+  for (const c of [wall.value, hud.value, tile.value, beam.value]) {
     if (!c) continue
     c.width = 1
     c.height = 1
@@ -204,6 +240,7 @@ defineExpose({ prepare, tileCanvas, place, hudContext, hide, release })
         <canvas ref="heart" class="monument__heart" />
         <div ref="tileShadow" class="monument__shadow monument__shadow--tile" />
         <canvas ref="tile" class="monument__tile" />
+        <canvas ref="beam" class="monument__beam" />
       </div>
     </div>
     <canvas ref="hud" class="monument__hud" />
@@ -237,13 +274,15 @@ defineExpose({ prepare, tileCanvas, place, hudContext, hide, release })
 }
 .monument__heart,
 .monument__tile,
+.monument__beam,
 .monument__shadow {
   position: absolute;
   display: none;
   transform-origin: 50% 50%;
   backface-visibility: hidden;
 }
-.monument__heart {
+.monument__heart,
+.monument__beam {
   transform-origin: 50% 100%;
   image-rendering: pixelated;
 }
