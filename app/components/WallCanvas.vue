@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { cellsOf, HEART, isHeartArea, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
+import { cellsOf, HEART, isHeart, isHeartArea, WALL_SIZE, ZONES, zoneOfCell } from '~/shared/wall'
 import { routeTo } from '~/shared/flight'
 import { readMine } from '~/shared/mine'
 import type { WallFrame } from '~/composables/useWall'
@@ -9,22 +9,22 @@ import { COLORS, PIXEL_FONT } from '~/canvas/art'
 import { lap, type View } from '~/canvas/bench'
 import { createGestures, keyGesture, wheelGesture } from '~/canvas/input'
 import { createPhotos } from '~/canvas/photos'
-import { framesNear, indexFrames, type FrameIndex } from '~/canvas/chunks'
+import { framesNear, indexFrames, type CellBox, type FrameIndex } from '~/canvas/chunks'
 import { createTiles } from '~/canvas/tiles'
-import { createHeartFx } from '~/canvas/heartFx'
-import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, toCell, viewOf, zoomAt as zoomCam } from '~/canvas/camera'
+import { createHeartFx, type HeartFrame } from '~/canvas/heartFx'
+import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, toCell, viewOf, zoomAt as zoomCam, type Camera } from '~/canvas/camera'
 import { makeScene, prune, type Ring } from '~/canvas/layers/scene'
 import { drawClosed, drawEdge, drawFence, drawGround, drawVessels, drawVesselsOver, openArea } from '~/canvas/layers/grid'
-import { drawFrames, drawFresh, FRESH_MS } from '~/canvas/layers/frames'
+import { drawFrames, drawFresh, FRESH_MS, type Face } from '~/canvas/layers/frames'
 import { drawHints, drawMarks, drawZones } from '~/canvas/layers/overlays'
-import { bloodSpent, drawBlood, drawBoomFlash, drawDrops, drawFall, drawHeart, drawHoldEdge, drawLocket, dropSpent, heartOnScreen } from '~/canvas/layers/heart'
+import { bloodSpent, drawBlood, drawBoomFlash, drawDrops, drawHeart, drawHoldEdge, drawLocket, dropSpent, heartOnScreen } from '~/canvas/layers/heart'
 import { BEAT_SHOW, collectRings, drawRingLight, drawRings, drawSplashes, pulseSpent, waveSpent, type Pulse } from '~/canvas/layers/waves'
 import { COMMUNITY_PICK_PX, drawCommunities } from '~/canvas/layers/communities'
 import { CEREMONY_MS, drawCeremony, drawJoy, JOY_MS } from '~/canvas/layers/ceremony'
 import { createFlights, type Finale, type FlightTarget } from '~/canvas/flight'
 import { drawFlight } from '~/canvas/layers/flight'
-import { createFinale } from '~/canvas/finale'
-import { drawFinale } from '~/canvas/layers/finale'
+import { createMonument, type MonumentLook, type MonumentPlan } from '~/canvas/monument'
+import { drawMonument, drawMonumentHud, drawMonumentPlate, drawTileFace } from '~/canvas/layers/monument'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
 export interface WallView { cx: number; cy: number; w: number; h: number }
@@ -150,7 +150,7 @@ const fx = createHeartFx({
   cellPx: () => cam.s,
   sound: () => props.sound,
   ceremonySound: () => props.ceremonySound,
-  syncLive: () => syncLive(),
+  finaleLive: () => monument.active,
   redraw: () => requestDraw(),
   hidden: () => document.hidden,
   newAudio: import.meta.client ? () => new AudioContext() : undefined,
@@ -182,23 +182,123 @@ function draw() {
   if (!c) return
   const ctx = c.getContext('2d')
   if (!ctx) return
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
   const now = performance.now()
   flights.step(now)
-  const { width, height } = cam
+  monument.step(now)
   // The heart's beats, glow, shake and pump for this frame (canvas/heartFx.ts).
   const hf = fx.step(now)
-  const { pace, boomK, hk } = hf
   const dt = (now - fx.lastBeat) / 1000
-  // The heart still beats once for a flight with the effects off.
-  const b = still() && !flights.flight ? 0 : beatShape(dt)
-  const sc = makeScene(cam, openArea(new Set(props.closed.map((c) => c.id))), b, calm())
-  const hasClosed = props.closed.length > 0
+  // The frame that falls in the purchase finale shows its photo once it has come.
+  if (monument.active && !facePhoto && face?.photoUrl && photos.get(face.photoUrl)) paintTile()
+  // The purchase finale with the wall tilted: its 3D stage covers this canvas.
+  const look = monument.look
+  let heartVisible = true
+  if (!(look?.tilted && paintTilted(look, now, hf, dt))) {
+    stage.value?.hide()
+    heartVisible = paintFlat(ctx, now, hf, dt)
+  }
 
+  if (!firstDrawn && props.frames.length) {
+    firstDrawn = true
+    performance.mark('rm:wall:first-draw')
+  }
+
+  // Keep it alive while something moves; between beats, sleep until the next one.
+  if (sleepTimer) {
+    clearTimeout(sleepTimer)
+    sleepTimer = null
+  }
+  if (benching) {
+    // The load test asks for every frame itself.
+  } else if (flights.active || monument.active) {
+    requestDraw()
+  } else if (still()) {
+    if ((!calm() && fresh.size) || ceremony || zoneTip) sleepTimer = setTimeout(requestDraw, 1000)
+  } else if (pulses.length || fx.moving() || fresh.size || ceremony || zoneTip || (heartVisible && dt < BEAT_SHOW)) {
+    requestDraw()
+  } else {
+    sleepTimer = setTimeout(requestDraw, Math.max(16, fx.lastBeat + hf.pace * 1000 - now))
+  }
+
+  emit('view', viewOf(cam))
+}
+
+/** The wall on this canvas, as usual (the purchase finale's flat parts too). True when the heart is on screen. */
+function paintFlat(ctx: CanvasRenderingContext2D, now: number, hf: HeartFrame, dt: number): boolean {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const { width, height } = cam
   ctx.fillStyle = COLORS.outside
   ctx.fillRect(0, 0, width, height)
   if (hf.shake > 0.05) ctx.translate((Math.random() * 2 - 1) * hf.shake, (Math.random() * 2 - 1) * hf.shake)
+  const sc = paintWall(ctx, cam, dpr, now, hf, dt)
+  // Over the screen: the explosion's flash, the joy's, the red edge of a long hold.
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  if (!still() && fx.boom && hf.boomK < 0.6) drawBoomFlash(ctx, sc, hf.boomK / 0.6)
+  if (fx.joy) {
+    const k = (now - fx.joy.at) / JOY_MS
+    if (k >= 1) fx.joy = null
+    else if (k >= 0 && !still()) drawJoy(ctx, sc, fx.joy, k)
+  }
+  if (!still() && fx.hold && hf.hk > 0.05) drawHoldEdge(ctx, sc, hf.hk)
+  // "Heartbeat #N" at the end of the purchase finale, over everything (canvas/layers/monument.ts).
+  const look = monument.look
+  if (look) drawMonumentPlate(ctx, look.t, width, height, faceNumber)
+  lap('top')
+  return heartOnScreen(sc)
+}
+
+/**
+ * The purchase finale with the wall tilted (canvas/monument.ts): the wall is
+ * drawn on the stage's plane (WallMonument.vue), turned round the cell so that
+ * the heart lies straight ahead, fading into the dark far away; the stage tilts
+ * it and stands the heart and the frame on it; the landing's flash goes over
+ * it all. False when the stage is not there: the wall is then drawn flat.
+ */
+function paintTilted(look: MonumentLook, now: number, hf: HeartFrame, dt: number): boolean {
+  const plan = monument.plan
+  const target = plan && stage.value?.place(look, { calm: calm(), still: still() })
+  if (!plan || !target) return false
+  const { ctx, dpr: pdpr } = target
+  ctx.setTransform(pdpr, 0, 0, pdpr, 0, 0)
+  ctx.fillStyle = COLORS.outside
+  ctx.fillRect(0, 0, plan.PW, plan.PH)
+  ctx.translate(plan.AX, plan.AY)
+  ctx.rotate(look.theta)
+  ctx.translate(-plan.R, -plan.R)
+  planeCam.cx = look.cx
+  planeCam.cy = look.cy
+  planeCam.s = look.s
+  planeCam.width = planeCam.height = 2 * plan.R
+  paintWall(ctx, planeCam, pdpr, now, hf, dt)
+  // Far away the wall fades into the dark (on the plane, so the standing heart stays bright).
+  if (look.fog > 0) {
+    ctx.setTransform(pdpr, 0, 0, pdpr, 0, 0)
+    const g = ctx.createLinearGradient(0, 0, 0, plan.AY)
+    g.addColorStop(0, `rgba(7, 5, 10, ${look.fog})`)
+    g.addColorStop(0.3, `rgba(7, 5, 10, ${0.9 * look.fog})`)
+    g.addColorStop(0.62, `rgba(7, 5, 10, ${0.3 * look.fog})`)
+    g.addColorStop(0.85, 'rgba(7, 5, 10, 0)')
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, plan.PW, plan.AY)
+  }
+  const hud = stage.value?.hudContext()
+  if (hud && !still()) drawMonumentHud(hud, look, plan.W, plan.H)
+  return true
+}
+/** The purchase finale's plane: its camera (the cell at the middle of a square round the anchor). */
+const planeCam = createCamera(1)
+
+/**
+ * The wall itself, layer by layer, with `view` as its camera: this canvas's
+ * own, or the purchase finale's plane. `pdpr`: the pixel ratio drawn at.
+ */
+function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, now: number, hf: HeartFrame, dt: number) {
+  // The heart still beats once for a flight or the finale with the effects off.
+  const b = still() && !flights.flight && !monument.active ? 0 : beatShape(dt)
+  const sc = makeScene(view, openArea(new Set(props.closed.map((c) => c.id))), b, calm())
+  const hasClosed = props.closed.length > 0
+
   // The wall, the warmth round the heart and seams (canvas/layers/grid.ts).
   drawGround(ctx, sc)
   lap('ground')
@@ -236,19 +336,29 @@ function draw() {
   if (props.selectedId !== null) live.add(props.selectedId)
   if (flights.flight?.id != null) live.add(flights.flight.id)
   if (flights.arrival?.id != null) live.add(flights.arrival.id)
-  const tiled = tiles.draw(ctx, sc, { index: idx, spot, live, dpr })
+  if (monument.plan?.id != null) live.add(monument.plan.id)
+  const tiled = tiles.draw(ctx, sc, { index: idx, spot, live, dpr: pdpr })
   const lit = drawFrames(ctx, sc, {
     frames: tiled ? [...live].flatMap((id) => idx.byId.get(id) ?? []) : framesNear(idx, sc),
     mine: props.mine.length ? new Set(props.mine) : null,
     spot,
     selectedId: props.selectedId,
     rings,
-    finale: flights.active ? (id) => flights.finaleState(id, now) : null,
+    finale: monument.active ? (id) => monument.frameLook(id, now) : null,
     photo: (url) => photos.get(url),
     fresh,
     now,
   })
   for (const [id, at] of fresh) if (now - at > FRESH_MS) fresh.delete(id)
+  // The purchase finale on the wall: the empty cell, then the frame landed and
+  // its neighbours jumping (canvas/layers/monument.ts). The heart's own frame
+  // lands in the locket: over the heart, further down.
+  const mLook = monument.look, mPlan = monument.plan
+  const mInput = mLook && mPlan
+    ? { plan: mPlan, look: mLook, face, near: (box: CellBox) => framesNear(idx, box), photo: (url: string) => photos.get(url), still: still() }
+    : null
+  const inLocket = !!mPlan && isHeart(mPlan.x, mPlan.y, mPlan.size)
+  if (mInput && !inLocket) drawMonument(ctx, sc, mInput)
   lap('frames')
 
   // Far out the frames cover the seams: the vessels, the blood, the beat's
@@ -281,12 +391,11 @@ function draw() {
 
   // The heart: always beating. Its owner, once there is one, in the locket on it (canvas/layers/heart.ts).
   const owner = props.frameAt(HEART_CELL0.x, HEART_CELL0.y)
-  const heartVisible = heartOnScreen(sc)
-  if (heartVisible) {
+  if (heartOnScreen(sc)) {
     drawHeart(ctx, sc, { beat: still() ? b : Math.max(b, hf.boomBeat), stir: hf.stir, pump: hf.pump })
-    if (owner) drawLocket(ctx, sc, owner, owner.id === props.selectedId, (url) => photos.get(url))
+    if (owner && !monument.frameLook(owner.id, now)) drawLocket(ctx, sc, owner, owner.id === props.selectedId, (url) => photos.get(url))
   }
-  drawFall(ctx, sc, flights.flight, now)
+  if (mInput && inLocket) drawMonument(ctx, sc, mInput)
   lap('heart')
   // No labels round the heart (09.12.2026): its price is in Prices, its pace (bpm) in Live.
 
@@ -298,46 +407,11 @@ function draw() {
   // Closed-ring labels (only on demand) and the ghost
   // of the frame being placed (canvas/layers/overlays.ts).
   if (zoneTip && now > zoneTip.until) zoneTip = null
-  drawMarks(ctx, sc, { highlightZone: props.highlightZone, closed: props.closed, tip: zoneTip, cx: cam.cx, cy: cam.cy, ghost: props.ghost })
-  // The explosion's drops, then its flash; a red edge grows while the heart is held.
+  drawMarks(ctx, sc, { highlightZone: props.highlightZone, closed: props.closed, tip: zoneTip, cx: view.cx, cy: view.cy, ghost: props.ghost })
+  // The explosion's drops, the finale's dust and confetti.
   prune(fx.drops, (p) => still() || dropSpent(p, now))
   drawDrops(ctx, sc, fx.drops, now)
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  if (!still() && fx.boom && boomK < 0.6) drawBoomFlash(ctx, sc, boomK / 0.6)
-  if (fx.joy) {
-    const k = (now - fx.joy.at) / JOY_MS
-    if (k >= 1) fx.joy = null
-    else if (k >= 0 && !still()) drawJoy(ctx, sc, fx.joy, k)
-  }
-  if (!still() && fx.hold && hk > 0.05) drawHoldEdge(ctx, sc, hk)
-
-  // The game on top of everything, flashes included, so its words stay readable.
-  drawFinale(ctx, sc, { flight: flights.flight, numberOf, now, dpr })
-  lap('top')
-
-  if (!firstDrawn && props.frames.length) {
-    firstDrawn = true
-    performance.mark('rm:wall:first-draw')
-  }
-
-  // Keep it alive while something moves; between beats, sleep until the next one.
-  if (sleepTimer) {
-    clearTimeout(sleepTimer)
-    sleepTimer = null
-  }
-  if (benching) {
-    // The load test asks for every frame itself.
-  } else if (flights.active) {
-    requestDraw()
-  } else if (still()) {
-    if ((!calm() && fresh.size) || ceremony || zoneTip) sleepTimer = setTimeout(requestDraw, 1000)
-  } else if (pulses.length || fx.moving() || fresh.size || ceremony || zoneTip || (heartVisible && dt < BEAT_SHOW)) {
-    requestDraw()
-  } else {
-    sleepTimer = setTimeout(requestDraw, Math.max(16, fx.lastBeat + pace * 1000 - now))
-  }
-
-  emit('view', viewOf(cam))
+  return sc
 }
 
 function zoomAt(px: number, py: number, factor: number) {
@@ -350,20 +424,20 @@ function zoomBy(factor: number) {
 }
 
 function centerOn(x: number, y: number, cellPx?: number) {
-  flights.skip()
+  skipFlights()
   centerCam(cam, x, y, cellPx)
   requestDraw()
 }
 
 /**
  * The flight to a frame and its arrival (app/canvas/flight.ts); the drawing is
- * canvas/layers/flight.ts. A purchase or a gift ends in the "wake the heart"
- * game (app/canvas/finale.ts, drawn by canvas/layers/finale.ts).
+ * canvas/layers/flight.ts. A frame just bought or a gift just opened has the
+ * purchase finale instead (app/canvas/monument.ts): its 3D stage is
+ * WallMonument.vue, the wall in it is drawn here (paintTilted).
  */
 const flights = createFlights({
   cam,
   heart: fx,
-  celebrate: (f, now) => celebrate(f, now),
   redraw: () => requestDraw(),
   reduced: () => prefersStill,
   listen(on) {
@@ -375,31 +449,83 @@ const flights = createFlights({
       window.removeEventListener('pointerdown', flights.onPress, true)
     }
   },
-  game: {
-    step: (f, now) => game.step(f, now),
-    press(e) {
-      const p = localPos(e)
-      if (game.hit(p.x, p.y)) game.tap()
-    },
-    beat: () => game.tap(),
+})
+
+/** What WallMonument.vue exposes. */
+interface Stage {
+  prepare(plan: MonumentPlan, dpr: number): void
+  tileCanvas(): { ctx: CanvasRenderingContext2D; size: number } | null
+  place(look: MonumentLook, o: { calm: boolean; still: boolean }): { ctx: CanvasRenderingContext2D; dpr: number } | null
+  hudContext(): CanvasRenderingContext2D | null
+  hide(): void
+  release(): void
+}
+const stage = ref<Stage | null>(null)
+/** The finale's frame as it will show, whether the tile that falls has its photo yet, its heartbeat number. */
+let face: Face | null = null
+let facePhoto = false
+let faceNumber: number | null = null
+
+const monument = createMonument({
+  cam,
+  heart: fx,
+  still,
+  reduced: () => prefersStill,
+  celebrate: (f, now) => celebrate(f, now),
+  stage(plan) {
+    if (!plan) {
+      stage.value?.release()
+      return
+    }
+    stage.value?.prepare(plan, dpr)
+    paintTile()
+  },
+  redraw: () => requestDraw(),
+  listen(on) {
+    if (on) {
+      window.addEventListener('keydown', monument.onKey, true)
+      window.addEventListener('pointerdown', monument.onPress, true)
+    } else {
+      window.removeEventListener('keydown', monument.onKey, true)
+      window.removeEventListener('pointerdown', monument.onPress, true)
+    }
   },
 })
 
-const game = createFinale({
-  cam,
-  heart: fx,
-  flight: () => flights.flight,
-  celebrate: (f, now) => celebrate(f, now),
-  land: (f) => flights.land(f),
-  redraw: () => requestDraw(),
-})
-const syncLive = () => game.live()
-const numberOf = (id: number) => props.frames.find((x) => x.id === id)?.number ?? null
-
-function flyTo(target: FlightTarget, finale: Finale = 'select'): Promise<boolean> {
-  return flights.flyTo(target, finale)
+/** The frame that falls in the finale: its face on the stage's tile (a gift: its box), again once its photo has come. */
+function paintTile() {
+  const plan = monument.plan
+  const t = plan && stage.value?.tileCanvas()
+  if (!plan || !t) return
+  const wrapped = plan.finale === 'unwrap'
+  drawTileFace(t.ctx, t.size, face, wrapped, (url) => photos.get(url))
+  facePhoto = wrapped || !face?.photoUrl || !!photos.get(face.photoUrl)
 }
-/** The visitor's own frame has arrived: the celebration from its center, and the fanfare. */
+
+/** A flight's target; for the finale, what the page knows of the frame (one bought a moment ago may not be on the wall's list yet). */
+type FlyTarget = FlightTarget & Partial<Pick<WallFrame, 'number' | 'color' | 'ink' | 'initials' | 'photoUrl'>>
+
+function flyTo(target: FlyTarget, finale: Finale = 'select'): Promise<boolean> {
+  if (finale === 'select') {
+    monument.skip(false)
+    return flights.flyTo(target)
+  }
+  flights.skip(false)
+  const known = target.id != null ? frameIndex().byId.get(target.id) : undefined
+  face = known ?? (target.color
+    ? { color: target.color, ink: target.ink ?? '#FFFFFF', initials: target.initials ?? '', photoUrl: target.photoUrl ?? null }
+    : null)
+  faceNumber = known?.number ?? target.number ?? null
+  return monument.play(target, finale)
+}
+
+/** Any flight or finale ends now, the view on its frame; `arrived` false: something else replaces it. */
+function skipFlights(arrived = true) {
+  flights.skip(arrived)
+  monument.skip(arrived)
+}
+
+/** The visitor's own frame has arrived without the finale's own celebration: the fanfare, and the joy from its center. */
 function celebrate(f: { x: number; y: number; size: number }, now: number) {
   fx.fanfare()
   if (!still()) fx.celebrateAt(f.x + f.size / 2, f.y + f.size / 2, now + 250)
@@ -452,7 +578,7 @@ function benchRender(v: View | null): number {
     requestDraw()
     return 0
   }
-  if (!benching) flights.skip(false)
+  if (!benching) skipFlights(false)
   benching = true
   cam.cx = v.cx
   cam.cy = v.cy
@@ -498,9 +624,7 @@ function localPos(e: PointerEvent | WheelEvent) {
 }
 
 function onPointerDown(e: PointerEvent) {
-  // The game takes taps on the wall (through flights.onPress): no drag, no skip.
-  if (flights.flight?.sync) return
-  flights.skip()
+  skipFlights()
   fx.wakeAudio()
   try {
     canvas.value!.setPointerCapture(e.pointerId)
@@ -591,7 +715,7 @@ function onPointerLeave() {
 
 function onWheel(e: WheelEvent) {
   e.preventDefault()
-  flights.skip()
+  skipFlights()
   const p = localPos(e)
   const g = wheelGesture(e.deltaX, e.deltaY, e.ctrlKey)
   if ('zoom' in g) {
@@ -603,8 +727,8 @@ function onWheel(e: WheelEvent) {
 }
 
 function onKey(e: KeyboardEvent) {
-  if (flights.flight) {
-    flights.skip()
+  if (flights.flight || monument.active) {
+    skipFlights()
     if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') return
   }
   const g = keyGesture(e.key)
@@ -664,7 +788,7 @@ onBeforeUnmount(() => {
   if (recount) clearInterval(recount)
   if (sleepTimer) clearTimeout(sleepTimer)
   fx.endHold()
-  flights.skip(false)
+  skipFlights(false)
   observer?.disconnect()
   canvas.value?.removeEventListener('wheel', onWheel)
 })
@@ -766,6 +890,7 @@ watch(
       @contextmenu.prevent
       @keydown="onKey"
     />
+    <WallMonument ref="stage" />
   </div>
 </template>
 

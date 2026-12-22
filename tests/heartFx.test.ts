@@ -11,7 +11,7 @@ function setup(over: Partial<HeartFxDeps> = {}) {
     cellPx: () => 10,
     sound: () => true,
     ceremonySound: () => true,
-    syncLive: () => false,
+    finaleLive: () => false,
     redraw: () => { draws++ },
     now: () => clock.t,
     ...over,
@@ -19,7 +19,7 @@ function setup(over: Partial<HeartFxDeps> = {}) {
   return { fx, clock, draws: () => draws }
 }
 
-test('pace: the wall’s own, quicker on hover, racing as a hold climbs, none in the game', () => {
+test('pace: the wall’s own, quicker on hover, racing as a hold climbs, none during the purchase finale', () => {
   const { fx, clock } = setup()
   fx.beatEvery = 6
   assert.equal(fx.paceNow(clock.t), 6)
@@ -34,8 +34,8 @@ test('pace: the wall’s own, quicker on hover, racing as a hold climbs, none in
   assert.ok(early < 0.86 && early > late)
   assert.ok(Math.abs(late - 0.25) < 1e-9)
   fx.endHold()
-  const game = setup({ syncLive: () => true })
-  assert.equal(game.fx.paceNow(0), 1e6)
+  const finale = setup({ finaleLive: () => true })
+  assert.equal(finale.fx.paceNow(0), 1e6)
 })
 
 test('step: a beat when due; under the pointer each beat sends blood', () => {
@@ -199,6 +199,20 @@ test('the visitor’s own frame: joy, a red wave from it, blood and confetti', (
   assert.equal(fx.bloods.length, 2)
   assert.equal(fx.drops.length, 240)
   assert.ok(fx.drops.every((d) => d.ox === 100 && d.oy === 200))
+})
+
+test('confetti alone (the purchase finale’s celebration): drops from the frame, nothing else', () => {
+  const { fx } = setup()
+  fx.confettiAt(30, 40, 7000)
+  assert.equal(fx.drops.length, 240)
+  assert.ok(fx.drops.every((d) => d.ox === 30 && d.oy === 40 && d.at >= 7000 && d.g! > 0))
+  assert.equal(fx.waves.length, 0)
+  assert.equal(fx.bloods.length, 0)
+  assert.equal(fx.joy, null)
+  // With no Web Audio the finale's sounds are silent, and harmless.
+  fx.thump(1.4)
+  fx.finaleSound('slam')
+  fx.fanfare()
 })
 
 test('pace follows purchases in the last hour', () => {

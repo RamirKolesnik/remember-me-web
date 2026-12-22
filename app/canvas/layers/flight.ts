@@ -1,16 +1,15 @@
 /**
- * The flight's layer: the drop of blood on its way, the way it lit, the ring
- * of the arrival and the finale on top of the frame (a birth out of the light,
- * a gift's lid flying off). State and timing: canvas/flight.ts.
+ * The flight's layer: the drop of blood on its way, the way it lit and the
+ * ring of the arrival. State and timing: canvas/flight.ts.
  * Covered by tests/canvasFlight.test.ts.
  */
 import { pointAt, routeUpTo } from '../../shared/flight.ts'
-import { BLOOD, drawGiftBox, GIFT_RIBBON, roundRectPath } from '../art.ts'
+import { BLOOD, roundRectPath } from '../art.ts'
 import { clamp, cruise, wayAt } from '../motion.ts'
-import { ARRIVE_MS, FINALE_MS, type Arrival, type Flight } from '../flight.ts'
+import { ARRIVE_MS, type Arrival, type Flight } from '../flight.ts'
 import type { Scene } from './scene.ts'
 
-/** The drop, the way it lit, the ring of the arrival and the finale on top of the frame. */
+/** The drop, the way it lit and the ring of the arrival. */
 export function drawFlight(ctx: CanvasRenderingContext2D, sc: Scene, f: Flight | null, a: Arrival | null, now: number) {
   if (!f && !a) return
   const { s, sx, sy } = sc
@@ -19,9 +18,8 @@ export function drawFlight(ctx: CanvasRenderingContext2D, sc: Scene, f: Flight |
   if (f) {
     const t = now - f.t0
     if (t >= f.beatEnd) l = wayAt(f, cruise(Math.min(1, (t - f.beatEnd) / Math.max(1, f.bEnd - f.beatEnd)))) * route.length
-    // The drop swells out of the heart on its beat (after a falling drop's impulse).
-    const swell = f.fall ? f.fallEnd + (f.beatEnd - f.fallEnd) * 0.45 : f.aEnd
-    dropR = t < swell ? 0 : Math.min(1, (t - swell) / (f.beatEnd - swell))
+    // The drop swells out of the heart on its beat.
+    dropR = t < f.aEnd ? 0 : Math.min(1, (t - f.aEnd) / (f.beatEnd - f.aEnd))
   } else {
     l = route.length
     fade = 1 - (now - a!.at) / ARRIVE_MS
@@ -47,8 +45,7 @@ export function drawFlight(ctx: CanvasRenderingContext2D, sc: Scene, f: Flight |
   // The drop: the same blood that runs from the heart when it is tapped,
   // burgundy at the tail to scarlet at the head (owner, 09.12.2026), swelling
   // out of the heart on its beat.
-  // (During the game the drop has become the little heart at the frame.)
-  if (f && dropR > 0 && !f.sync) {
+  if (f && dropR > 0) {
     const len = Math.max(7 * s, 64) * (0.35 + 0.65 * dropR)
     const bw = clamp(s * 0.2, 4, 10)
     ctx.lineCap = 'butt'
@@ -93,40 +90,4 @@ export function drawFlight(ctx: CanvasRenderingContext2D, sc: Scene, f: Flight |
   roundRectPath(ctx, px - 2, py - 2, size + 4, size + 4, 0)
   ctx.stroke()
   ctx.restore()
-
-  const k = (now - a.at) / (FINALE_MS[a.finale] || 1)
-  if (a.finale === 'birth' && k < 1) {
-    // Light that the photo comes out of.
-    ctx.save()
-    ctx.globalAlpha = 1 - k
-    ctx.shadowColor = 'rgba(255, 230, 200, 1)'
-    ctx.shadowBlur = 30 * (1 - k)
-    ctx.fillStyle = '#FFF4E6'
-    const g = size * (1 - 0.4 * k)
-    roundRectPath(ctx, fcx - g / 2, fcy - g / 2, g, g, 0)
-    ctx.fill()
-    ctx.restore()
-  } else if (a.finale === 'unwrap' && k < 1) {
-    // The lid flies up and away, turning, and the photo shows under it.
-    const e = 1 - (1 - k) ** 2
-    ctx.save()
-    ctx.globalAlpha = Math.max(0, 1 - k * 1.2)
-    ctx.translate(fcx + e * size * 0.25, fcy - e * size * 1.1)
-    ctx.rotate(e * 0.6)
-    const g = size * (1 + 0.25 * e)
-    drawGiftBox(ctx, -g / 2, -g / 2, g, Math.min(3, g / 8))
-    ctx.restore()
-    // Gold sparks from the box.
-    ctx.save()
-    ctx.fillStyle = GIFT_RIBBON
-    ctx.globalAlpha = 1 - k
-    for (let i = 0; i < 10; i++) {
-      const ang = (i / 10) * Math.PI * 2 + 0.3
-      const r = size * 0.4 + e * (40 + (i % 3) * 18)
-      ctx.beginPath()
-      ctx.arc(fcx + Math.cos(ang) * r, fcy + Math.sin(ang) * r, 2.2, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    ctx.restore()
-  }
 }

@@ -1,7 +1,8 @@
 /**
  * The visitor's own frame. The ceremony: a frame they just bought gets a gold
  * rim for a few seconds and three gold rings leave it. The joy: a golden flash
- * over the screen from a frame just born (a purchase) or unwrapped (a gift).
+ * from a frame just born (a purchase) or unwrapped (a gift), added to the wall
+ * (22.12.2026: not washed over it, which turned the wall brown).
  * Covered by tests/layers.test.ts.
  */
 import type { WallFrame } from '../../composables/useWall.ts'
@@ -12,7 +13,7 @@ import { MINE_COLOR } from './heart.ts'
 /** How long the ceremony lasts, ms. */
 export const CEREMONY_MS = 12000
 /** How long the joy's flash lasts, ms. */
-export const JOY_MS = 1600
+export const JOY_MS = 1400
 
 export interface CeremonyInput {
   frames: readonly WallFrame[]
@@ -64,15 +65,26 @@ export function drawCeremony(ctx: CanvasRenderingContext2D, sc: Scene, input: Ce
   }
 }
 
-/** The joy's golden flash from the frame (x, y in cells) over the whole screen; k: 0 → 1 as it fades. */
+/** The joy's golden flash from the frame (x, y in cells); k: 0 → 1 as it fades. */
 export function drawJoy(ctx: CanvasRenderingContext2D, sc: Scene, at: { x: number; y: number }, k: number) {
-  const { width, height } = sc
-  const jx = sc.sx(at.x), jy = sc.sy(at.y)
-  const glow = ctx.createRadialGradient(jx, jy, 0, jx, jy, Math.max(width, height) * 0.8)
+  drawGoldFlash(ctx, sc.sx(at.x), sc.sy(at.y), k, Math.max(sc.width, sc.height) * 0.55)
+}
+
+/**
+ * Golden light at (x, y), screen px, added to what is under it (so the wall
+ * lights up and does not turn brown); k: 0 → 1 as it fades, R: its reach.
+ */
+export function drawGoldFlash(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, R: number) {
+  if (k <= 0 || k >= 1) return
   const a = (1 - k) ** 2
-  glow.addColorStop(0, `rgba(255, 250, 230, ${0.85 * a})`)
-  glow.addColorStop(0.2, `rgba(255, 210, 122, ${0.45 * a})`)
-  glow.addColorStop(1, 'rgba(255, 170, 60, 0)')
-  ctx.fillStyle = glow
-  ctx.fillRect(0, 0, width, height)
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  const g = ctx.createRadialGradient(x, y, 0, x, y, R)
+  g.addColorStop(0, `rgba(255, 244, 214, ${0.85 * a})`)
+  g.addColorStop(0.12, `rgba(255, 206, 120, ${0.42 * a})`)
+  g.addColorStop(0.45, `rgba(255, 150, 70, ${0.12 * a})`)
+  g.addColorStop(1, 'rgba(255, 140, 60, 0)')
+  ctx.fillStyle = g
+  ctx.fillRect(x - R, y - R, 2 * R, 2 * R)
+  ctx.restore()
 }

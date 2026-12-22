@@ -1,13 +1,20 @@
 /**
- * Easing and pacing for the wall: the heart's beat shape and the flight to a
- * frame (how fast the drop moves and how close the view is along the way).
- * Pure functions, covered by tests/motion.test.ts.
+ * Easing and pacing for the wall: the heart's beat shape, a spring, and the
+ * flight to a frame (how fast the drop moves and how close the view is along
+ * the way). Pure functions, covered by tests/motion.test.ts.
  */
 
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
 /** Smoothstep on 0..1 (clamped). */
 export const smooth = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t) }
+
+/** A spring on 0..1 (clamped): a little past 1, then back (the purchase finale's heart and frame popping up). */
+export function easeOutBack(t: number) {
+  t = clamp(t, 0, 1)
+  const c1 = 1.5, c3 = c1 + 1
+  return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2
+}
 
 /** Strength of the beat (0..~1.1) `dt` seconds after it started: "lub", then a softer "dub". */
 export function beatShape(dt: number) {

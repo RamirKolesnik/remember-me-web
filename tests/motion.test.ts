@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { beatShape, clamp, cruise, smooth, wayAt, wayScale } from '../app/canvas/motion.ts'
+import { beatShape, clamp, cruise, easeOutBack, smooth, wayAt, wayScale } from '../app/canvas/motion.ts'
 
 test('cruise starts at 0, ends at 1 and never goes back', () => {
   assert.equal(cruise(0), 0)
@@ -20,6 +20,15 @@ test('smooth and clamp keep to their range', () => {
   assert.equal(smooth(2), 1)
   assert.equal(smooth(0.5), 0.5)
   assert.equal(clamp(5, 0, 3), 3)
+})
+
+test('easeOutBack springs a little past 1 and settles on it', () => {
+  assert.equal(easeOutBack(0), 0)
+  assert.equal(easeOutBack(1), 1)
+  assert.equal(easeOutBack(-1), 0)
+  assert.equal(easeOutBack(2), 1)
+  const peak = Math.max(...Array.from({ length: 101 }, (_, i) => easeOutBack(i / 100)))
+  assert.ok(peak > 1.05 && peak < 1.2)
 })
 
 test('the view goes from the heart in close, then out to the widest', () => {

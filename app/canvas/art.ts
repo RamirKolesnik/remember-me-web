@@ -1,9 +1,8 @@
 /**
  * Pixel art and drawing helpers for the wall canvas: colours, bitmaps, pixel
- * corners and the pieces of the purchase finale (the sleeping little heart,
- * the congratulation plate). No state here: everything is passed in.
+ * corners, the gift box and the purchase finale's congratulation plate. No
+ * state here: everything is passed in.
  */
-import { HEART_COLORS } from '../shared/wall.ts'
 
 // The living wall: a dark body, blood in the seams between the photos, vessels
 // running out from the heart and a pulse on every new frame.
@@ -98,76 +97,6 @@ export function drawGiftBox(ctx: CanvasRenderingContext2D, x: number, y: number,
     ctx.stroke()
   }
   ctx.restore()
-}
-
-/**
- * The drop of blood that falls onto the heart when a frame is bought or a gift
- * opened: pixel art in the heart's own colours, one pixel per DROP_PX of a cell.
- */
-export const DROP_ART = [
-  '.....o.....',
-  '....o3o....',
-  '....o3o....',
-  '...o233o...',
-  '...o234o...',
-  '..o12343o..',
-  '..o12334o..',
-  '.o1223343o.',
-  '.o1223334o.',
-  'o1122333w3o',
-  'o1122333w4o',
-  'o112233w44o',
-  'o112234443o',
-  '.o1223333o.',
-  '..ooooooo..',
-]
-export const DROP_COLORS: Readonly<Record<string, string>> = { ...HEART_COLORS, w: '#FFEEEE' }
-export const DROP_PX = 0.6
-let dropImg: HTMLCanvasElement | null = null
-/** DROP_ART drawn once into a small canvas (browser only). */
-export function dropImage() {
-  if (dropImg) return dropImg
-  const c = document.createElement('canvas')
-  c.width = DROP_ART[0]!.length
-  c.height = DROP_ART.length
-  const g = c.getContext('2d')!
-  DROP_ART.forEach((row, j) => {
-    for (let i = 0; i < row.length; i++) {
-      const col = DROP_COLORS[row[i]!]
-      if (!col) continue
-      g.fillStyle = col
-      g.fillRect(i, j, 1, 1)
-    }
-  })
-  dropImg = c
-  return c
-}
-
-/** The little heart the frame becomes during the purchase finale. */
-export const SYNC_HEART = ['..##...##..', '.####.####.', '###########', '###########', '###########', '.#########.', '..#######..', '...#####...', '....###....', '.....#.....']
-
-/**
- * The frame asleep during the finale: a dark cell with the little heart, which
- * reddens with each tap (`hits` 0..3) and swells for a moment after one
- * (`wake` 1 → 0), and three marks under it.
- */
-export function drawSleepingHeart(ctx: CanvasRenderingContext2D, x: number, y: number, cs: number, hits: number, wake: number) {
-  ctx.fillStyle = 'rgba(40, 24, 30, 0.95)'
-  ctx.fillRect(x - cs / 2, y - cs / 2, cs, cs)
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)'
-  ctx.lineWidth = 2
-  ctx.strokeRect(x - cs / 2, y - cs / 2, cs, cs)
-  const life = hits / 3
-  ctx.fillStyle = `rgb(${Math.round(110 + 120 * life)}, ${Math.round(100 - 50 * life)}, ${Math.round(108 - 50 * life)})`
-  const px = cs * 0.07 * (1 + 0.25 * wake)
-  SYNC_HEART.forEach((row, j) => {
-    for (let i = 0; i < row.length; i++) if (row[i] === '#') ctx.fillRect(Math.round(x + (i - 5.5) * px), Math.round(y + (j - 5) * px), Math.ceil(px), Math.ceil(px))
-  })
-  const d = cs >= 72 ? 11 : 7
-  for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = i < hits ? '#FF5A6E' : 'rgba(255, 255, 255, 0.22)'
-    ctx.fillRect(Math.round(x - d * 2.1 + i * d * 1.5), Math.round(y + cs / 2 + 8), d, d)
-  }
 }
 
 /**

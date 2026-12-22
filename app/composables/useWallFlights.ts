@@ -14,7 +14,8 @@ export type WallHandle = {
   centerOnHeart: () => void
   fitZone: (id: number) => void
   fitBox: (x0: number, y0: number, x1: number, y1: number) => void
-  flyTo: (f: { id?: number | null; x: number; y: number; size: number }, finale?: Finale) => Promise<boolean>
+  /** The finale also takes the frame's face (a frame bought a moment ago may not be on the wall's list yet). */
+  flyTo: (f: { id?: number | null; x: number; y: number; size: number } & Partial<Pick<WallFrame, 'number' | 'color' | 'ink' | 'initials' | 'photoUrl'>>, finale?: Finale) => Promise<boolean>
   benchRender: (v: View | null) => number
   viewport: () => { w: number; h: number }
 }
@@ -23,7 +24,8 @@ export type WallHandle = {
  * The flights over the wall page: from the heart to a frame (search, the Live
  * tab, the toast, /f/<n>), the purchase finale back from the payment
  * (/?n=…&mine=1), a profile's tour (/?tour=…) and a community's link
- * (/?community=<id>). The card opens when the drop arrives.
+ * (/?community=<id>). The card opens when the drop arrives, or when the
+ * finale is over.
  */
 export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView | null>, panels: Panels, addMine: (ids: number[]) => void) {
   const { status, byId, byNumber } = useWall()
@@ -46,8 +48,9 @@ export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView 
 
   /**
    * The flight from the heart to a frame (search, /f/<n>, "See it on the wall"):
-   * its card opens when the drop arrives. A frame just bought is born out of
-   * the light, a gift just opened loses its lid; both then get the gold rings.
+   * its card opens when the drop arrives. A frame just bought or a gift just
+   * opened has the purchase finale instead (canvas/monument.ts: it falls into
+   * its cell before the heart); both then get the gold rings.
    */
   async function fly(f: WallFrame, finale: Finale = 'select') {
     panels.clearForFlight()

@@ -11,7 +11,7 @@ useHead({ title: 'You are on the wall — The Living Wall' })
 
 const route = useRoute()
 const api = useApi()
-const { load } = useWall()
+const { load, byId, isDemo, status: wallStatus } = useWall()
 const draft = useDraft()
 const frame = ref<WallFrame | null>(null)
 const storyUrl = ref('')
@@ -73,8 +73,17 @@ onMounted(() => {
 
 async function openFrame(id: number, status: unknown) {
   paid.value = status !== 'expired'
-  if (!paid.value || !Number.isInteger(id) || id <= 0 || !api.live) {
+  if (!paid.value || !Number.isInteger(id) || id <= 0) {
     state.value = 'missing'
+    return
+  }
+  if (!api.live) {
+    // Demo purchase (shared/demoBuys.ts): the frame is already on the demo wall.
+    await load()
+    for (let i = 0; i < 50 && wallStatus.value !== 'ready'; i++) await sleep(100)
+    frame.value = byId(id)
+    state.value = frame.value ? 'ok' : 'missing'
+    if (frame.value) draft.value = emptyDraft()
     return
   }
   // The payment provider may confirm a few seconds after it sends the buyer
@@ -135,6 +144,7 @@ async function openFrame(id: number, status: unknown) {
           </div>
           <p class="muted small">Keep it private until you send it: anyone with the link can open the gift. You can find it again under My frames.</p>
         </div>
+        <p v-else-if="isDemo" class="muted">Demo: no gift link — the gift is on the demo wall in this tab.</p>
         <p v-else class="muted">We couldn't find the gift link in this browser. Open My frames on the device you paid with.</p>
         <div class="actions">
           <NuxtLink :to="frame.number ? `/?n=${frame.number}` : `/?frame=${frame.id}`" class="btn btn--ghost btn--lg">See it on the wall</NuxtLink>
@@ -145,7 +155,8 @@ async function openFrame(id: number, status: unknown) {
       <template v-else-if="state === 'ok' && frame">
         <span class="pill pill--ok">Payment received</span>
         <h1>You're on the wall. Forever.</h1>
-        <ShareStory :frame="frame" :story-url="storyUrl" />
+        <ShareStory v-if="!isDemo" :frame="frame" :story-url="storyUrl" />
+        <p v-else class="muted">Demo: no money moved. Heartbeat #{{ frame.number?.toLocaleString('en-US') }} at cell ({{ frame.x }}, {{ frame.y }}); the story card is drawn by the API, so it's skipped here.</p>
         <div class="actions">
           <NuxtLink :to="frame.number ? `/?n=${frame.number}&mine=1` : `/?frame=${frame.id}&mine=1`" class="btn btn--ghost btn--lg">See it on the wall</NuxtLink>
           <NuxtLink :to="buyLink()" class="btn btn--ghost btn--lg">Add another frame</NuxtLink>

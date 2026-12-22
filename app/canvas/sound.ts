@@ -93,21 +93,6 @@ export function blast(ac: AudioContext) {
   tone(ac, lowpass(ac, r, 200), t, { f0: 60, f1: 35, g: 0.5, att: 0.01, dec: 0.4, glide: 0.3 })
 }
 
-/** A drop of blood landing on the heart: a small wet "plip", then the heart answers (lub-dub). */
-export function plip(ac: AudioContext) {
-  const t = ac.currentTime + 0.01
-  const r = reverb(ac, ac.destination, 0.9, 0.18)
-  tone(ac, r, t, { f0: 1100, f1: 320, g: 0.16, att: 0.004, dec: 0.12, glide: 0.08 })
-  tone(ac, lowpass(ac, r, 260), t, { f0: 90, f1: 50, g: 0.3, att: 0.006, dec: 0.15, glide: 0.1 })
-  // The heart's beat right after, in the chosen stethoscope voice.
-  const f = lowpass(ac, ac.destination, 260)
-  const b = t + 0.18
-  tone(ac, f, b, { f0: 62, f1: 40, g: 0.55, att: 0.012, dec: 0.16, glide: 0.12 })
-  noise(ac, f, b, { g: 0.2, dec: 0.09, f0: 180, f1: 60 })
-  tone(ac, f, b + 0.24, { f0: 70, f1: 48, g: 0.33, att: 0.01, dec: 0.12, glide: 0.1 })
-  noise(ac, f, b + 0.24, { g: 0.11, dec: 0.07, f0: 220, f1: 80 })
-}
-
 /** The celebration's fanfare: a bright 8-bit arpeggio up to a held chord, with a sparkle. */
 export function fanfareNotes(ac: AudioContext) {
   const t = ac.currentTime + 0.02
@@ -119,17 +104,72 @@ export function fanfareNotes(ac: AudioContext) {
   tone(ac, lowpass(ac, r, 200), t + 0.38, { f0: 65, f1: 40, g: 0.35, att: 0.01, dec: 0.4, glide: 0.3 })
 }
 
-/** The big heart's beat during the finale game, `k` its loudness. */
-export function ceremonyBeat(ac: AudioContext, k = 1) {
-  const t = ac.currentTime + 0.01
-  const f = lowpass(ac, ac.destination, 260)
-  tone(ac, f, t, { f0: 62, f1: 40, g: 0.5 * k, att: 0.012, dec: 0.16, glide: 0.12 })
-  noise(ac, f, t, { g: 0.18 * k, dec: 0.09, f0: 180, f1: 60 })
-  tone(ac, f, t + 0.24, { f0: 70, f1: 48, g: 0.3 * k, att: 0.01, dec: 0.12, glide: 0.1 })
+// The purchase finale (canvas/monument.ts, 22.12.2026): the wall tilting back
+// and rising, the frame showing in the air, hanging, falling and landing.
+
+/** White noise, `secs` long, ready to start. */
+function noiseSource(ac: AudioContext, secs: number) {
+  const len = Math.floor(ac.sampleRate * secs)
+  const buf = ac.createBuffer(1, len, ac.sampleRate)
+  const d = buf.getChannelData(0)
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
+  const src = ac.createBufferSource()
+  src.buffer = buf
+  return src
 }
 
-/** One tap on the little heart: a rising 8-bit note (C, E, G for the three taps). */
-export function chime(ac: AudioContext, i: number) {
-  const fr = [523.25, 659.25, 783.99][i] ?? 1046.5
-  tone(ac, ac.destination, ac.currentTime + 0.01, { f0: fr, f1: fr, type: 'square', g: 0.05, att: 0.004, dec: 0.22, glide: 0.05 })
+/** Air: a band of noise sweeping from one pitch to another (the wall tilting back, rising again). */
+export function whoosh(ac: AudioContext, secs: number, from: number, to: number, g: number) {
+  const t = ac.currentTime + 0.01
+  const src = noiseSource(ac, secs + 0.1)
+  const f = ac.createBiquadFilter()
+  f.type = 'bandpass'
+  f.Q.value = 1.4
+  f.frequency.setValueAtTime(from, t)
+  f.frequency.exponentialRampToValueAtTime(to, t + secs)
+  const v = ac.createGain()
+  v.gain.setValueAtTime(0.0001, t)
+  v.gain.exponentialRampToValueAtTime(g, t + secs * 0.45)
+  v.gain.exponentialRampToValueAtTime(0.0001, t + secs)
+  src.connect(f).connect(v).connect(ac.destination)
+  src.start(t)
+  src.stop(t + secs + 0.1)
+}
+
+/** A few high bell notes: the frame shows in the air. */
+export function sparkle(ac: AudioContext) {
+  const t = ac.currentTime + 0.01
+  const r = reverb(ac, ac.destination, 1.5, 0.3)
+  ;[1568, 2093, 2637, 3136].forEach((f, i) => tone(ac, r, t + i * 0.06, { f0: f, f1: f, g: 0.035, att: 0.003, dec: 0.35, glide: 0.05 }))
+}
+
+/** A low hum while the frame hangs in the air. */
+export function hum(ac: AudioContext, secs: number) {
+  const t = ac.currentTime + 0.01
+  for (const [f, g] of [[110, 0.06], [165.5, 0.03], [220.8, 0.02]] as const) {
+    const o = ac.createOscillator()
+    const v = ac.createGain()
+    o.type = 'triangle'
+    o.frequency.setValueAtTime(f, t)
+    v.gain.setValueAtTime(0.0001, t)
+    v.gain.exponentialRampToValueAtTime(g, t + secs * 0.4)
+    v.gain.exponentialRampToValueAtTime(0.0001, t + secs)
+    o.connect(v).connect(ac.destination)
+    o.start(t)
+    o.stop(t + secs + 0.05)
+  }
+}
+
+/** A falling whistle: the frame dropping towards its cell. */
+export function whistle(ac: AudioContext, secs: number) {
+  tone(ac, ac.destination, ac.currentTime + 0.01, { f0: 1500, f1: 260, g: 0.05, att: 0.03, dec: secs, glide: secs })
+}
+
+/** A heavy landing: a deep thud, a crack of grit, a short room. */
+export function slam(ac: AudioContext) {
+  const t = ac.currentTime + 0.01
+  const r = reverb(ac, ac.destination, 1.3, 0.25)
+  tone(ac, lowpass(ac, r, 240), t, { f0: 78, f1: 30, g: 0.95, att: 0.004, dec: 0.55, glide: 0.4 })
+  noise(ac, lowpass(ac, r, 1100), t, { g: 0.55, dec: 0.32, f0: 2400, f1: 140 })
+  noise(ac, r, t + 0.005, { g: 0.1, dec: 0.08, f0: 7000, f1: 3000 })
 }

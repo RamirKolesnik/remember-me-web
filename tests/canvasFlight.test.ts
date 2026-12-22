@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HEART } from '../app/shared/wall.ts'
 import { createCamera, heartFitPx } from '../app/canvas/camera.ts'
-import { ARRIVE_MS, BUY_TOTAL_MS, centerOf, createFlights, endScale, FINALE_MS, planFlight, type Flight, type FlightDeps } from '../app/canvas/flight.ts'
+import { ARRIVE_MS, centerOf, createFlights, endScale, keySkips, planFlight, type FlightDeps } from '../app/canvas/flight.ts'
 import { drawFlight } from '../app/canvas/layers/flight.ts'
 import { makeScene } from '../app/canvas/layers/scene.ts'
 
@@ -13,52 +13,37 @@ function setup(over: Partial<FlightDeps> = {}) {
   const clock = { t: 10_000 }
   const cam = createCamera(4)
   cam.width = 1000; cam.height = 800; cam.cx = 100; cam.cy = 100
-  const heart = { lastBeat: 0, drops: 0, dropSound() { this.drops++ } }
-  const log = { listen: [] as boolean[], celebrated: 0, game: 0, presses: 0, beats: 0, draws: 0 }
-  const timers: (() => void)[] = []
+  const heart = { lastBeat: 0 }
+  const log = { listen: [] as boolean[], draws: 0 }
   const flights = createFlights({
     cam,
     heart,
-    celebrate: () => { log.celebrated++ },
     redraw: () => { log.draws++ },
     reduced: () => false,
     listen: (on) => { log.listen.push(on) },
-    game: { step: () => { log.game++ }, press: () => { log.presses++ }, beat: () => { log.beats++ } },
     now: () => clock.t,
-    later: (fn) => { timers.push(fn) },
     ...over,
   })
-  return { flights, cam, clock, heart, log, timers }
+  return { flights, cam, clock, heart, log }
 }
 
 const key = (k: string, tag = 'BODY') => {
-  const e = { key: k, target: { tagName: tag, isContentEditable: false }, stopped: false, preventDefault() {}, stopPropagation() { e.stopped = true } }
-  return e as unknown as KeyboardEvent & { stopped: boolean }
+  const e = { key: k, target: { tagName: tag, isContentEditable: false }, stopped: false, prevented: false, preventDefault() { e.prevented = true }, stopPropagation() { e.stopped = true } }
+  return e as unknown as KeyboardEvent & { stopped: boolean; prevented: boolean }
 }
-const press = {} as PointerEvent
 
-test('plan: phases in order; a purchase falls, beats and takes ~14 s, a search is quicker', () => {
+test('plan: phases in order, 7-10 s; the view widens along the way', () => {
   const cam = createCamera(4)
   cam.width = 1000; cam.height = 800
-  const buy = planFlight(cam, FAR, 'birth', 0)
-  assert.ok(buy.fall)
-  assert.ok(buy.aEnd < buy.fallEnd && buy.fallEnd < buy.beatEnd && buy.beatEnd < buy.bEnd && buy.bEnd < buy.cEnd)
-  assert.ok(buy.cEnd >= BUY_TOTAL_MS - 1 && buy.cEnd < BUY_TOTAL_MS + 3000)
-  // A purchase follows the drop close all the way.
-  assert.equal(buy.sPeak, buy.sClose)
-  const look = planFlight(cam, FAR, 'select', 0)
-  assert.ok(!look.fall)
-  assert.equal(look.fallEnd, look.aEnd)
-  assert.ok(look.cEnd > 6000 && look.cEnd < 10000)
-  assert.ok(look.sPeak <= look.sClose)
+  const f = planFlight(cam, FAR, 0)
+  assert.ok(f.aEnd < f.beatEnd && f.beatEnd < f.bEnd && f.bEnd < f.cEnd)
+  assert.ok(f.cEnd > 6000 && f.cEnd < 10000)
+  assert.ok(f.sPeak <= f.sClose)
   // Time share → share of the way: from 0 to 1, never back.
-  assert.equal(look.pace[0], 0)
-  assert.equal(look.pace[look.pace.length - 1], 1)
-  for (let i = 1; i < look.pace.length; i++) assert.ok(look.pace[i]! >= look.pace[i - 1]!)
-  // The game's view holds the heart and the frame.
-  const v = buy.syncView
-  for (const x of [HEART.cx, FAR.x]) assert.ok(Math.abs(x - v.x) * v.s < cam.width / 2)
-  assert.equal(buy.sEnd, endScale(cam, 1))
+  assert.equal(f.pace[0], 0)
+  assert.equal(f.pace[f.pace.length - 1], 1)
+  for (let i = 1; i < f.pace.length; i++) assert.ok(f.pace[i]! >= f.pace[i - 1]!)
+  assert.equal(f.sEnd, endScale(cam, 1))
 })
 
 test('the heart\'s own frame: the view ends on the heart\'s center', () => {
@@ -74,7 +59,7 @@ test('reduced motion (or no canvas yet): the view jumps, no flight', async () =>
   assert.deepEqual(log.listen, [])
 })
 
-test('a search flight: to the heart, its beat, along the way, in to the frame, then the card', async () => {
+test('a flight: to the heart, its beat, along the way, in to the frame, then the card', async () => {
   const { flights, cam, clock, heart, log } = setup()
   let arrived: boolean | null = null
   flights.flyTo(FAR).then((a) => { arrived = a })
@@ -83,15 +68,13 @@ test('a search flight: to the heart, its beat, along the way, in to the frame, t
   // Halfway to the heart the view has moved off its start.
   flights.step(clock.t + f.aEnd / 2)
   assert.ok(cam.cx > 100 && cam.cx < HEART.cx)
-  // On the heart: the heart beats once, no drop sound for a search.
+  // On the heart: the heart beats once.
   flights.step(clock.t + f.aEnd + 10)
   assert.deepEqual([cam.cx, cam.cy, cam.s], [HEART.cx, HEART.cy, Math.min(heartFitPx(cam), f.sEnd)])
-  assert.equal(heart.lastBeat, clock.t + f.fallEnd)
-  assert.equal(heart.drops, 0)
+  assert.equal(heart.lastBeat, clock.t + f.aEnd)
   // Along the way the view follows the drop.
   flights.step(clock.t + (f.beatEnd + f.bEnd) / 2)
   assert.ok(Math.hypot(cam.cx - HEART.cx, cam.cy - HEART.cy) > 5)
-  assert.equal(flights.finaleState(7, clock.t), null)
   // The end: the view on the frame, the arrival plays, the card opens at once.
   const end = clock.t + f.cEnd + 1
   flights.step(end)
@@ -101,7 +84,6 @@ test('a search flight: to the heart, its beat, along the way, in to the frame, t
   assert.deepEqual(log.listen, [true, false])
   assert.deepEqual([cam.cx, cam.cy, cam.s], [300.5, 320.5, f.sEnd])
   assert.equal(flights.arrival?.at, end)
-  assert.equal(log.celebrated, 0)
   assert.ok(flights.active)
   // The arrival fades out after ARRIVE_MS.
   flights.step(end + ARRIVE_MS)
@@ -109,59 +91,14 @@ test('a search flight: to the heart, its beat, along the way, in to the frame, t
   assert.ok(!flights.active)
 })
 
-test('a purchase: the drop falls with its sound, then the game takes over', () => {
-  const { flights, clock, heart, log } = setup()
-  flights.flyTo(FAR, 'birth')
-  const f = flights.flight!
-  assert.deepEqual(flights.finaleState(7, clock.t), { hide: true })
-  assert.equal(flights.finaleState(8, clock.t), null)
-  flights.step(clock.t + f.fallEnd + 1)
-  assert.equal(heart.drops, 1)
-  flights.step(clock.t + f.fallEnd + 2)
-  assert.equal(heart.drops, 1)
-  flights.step(clock.t + f.bEnd + 1)
-  assert.equal(log.game, 1)
-  assert.ok(flights.flight)
-})
-
-test('a gift: wrapped during the flight; once the game is won the photo comes out of a flash', () => {
-  const { flights, clock } = setup()
-  flights.flyTo(FAR, 'unwrap')
-  assert.deepEqual(flights.finaleState(7, clock.t), { box: true })
-  const f = flights.flight!
-  // The game's celebration: the photo comes out of a flash.
-  f.sync = { doneAt: clock.t } as Flight['sync']
-  assert.deepEqual(flights.finaleState(7, clock.t + 350), { k: 0.5, kind: 'birth' })
-  assert.equal(flights.finaleState(7, clock.t + 700), null)
-})
-
-test('land: the game is over, the view on the frame, done', async () => {
-  const { flights, cam, log } = setup()
+test('skip: the view jumps to the frame; a new flight replaces the old one, which did not arrive', async () => {
+  const { flights, cam } = setup()
   let arrived: boolean | null = null
-  flights.flyTo(FAR, 'birth').then((a) => { arrived = a })
-  const f = flights.flight!
-  flights.land(f)
-  await Promise.resolve()
-  assert.equal(arrived, true)
-  assert.equal(flights.flight, null)
-  assert.deepEqual(log.listen, [true, false])
-  assert.deepEqual([cam.cx, cam.cy], [300.5, 320.5])
-})
-
-test('skip: the view jumps to the frame; a purchase still celebrates, unless the game already did', async () => {
-  const { flights, cam, log } = setup()
-  let arrived: boolean | null = null
-  flights.flyTo(FAR, 'birth').then((a) => { arrived = a })
+  flights.flyTo(FAR).then((a) => { arrived = a })
   flights.skip()
   await Promise.resolve()
   assert.equal(arrived, true)
   assert.deepEqual([cam.cx, cam.cy], [300.5, 320.5])
-  assert.equal(log.celebrated, 1)
-  flights.flyTo(FAR, 'birth')
-  flights.flight!.sync = { doneAt: 1 } as Flight['sync']
-  flights.skip()
-  assert.equal(log.celebrated, 1)
-  // A new flight replaces the old one: the old one did not arrive.
   let first: boolean | null = null
   flights.flyTo(FAR).then((a) => { first = a })
   flights.flyTo({ x: 600, y: 600, size: 2 })
@@ -170,8 +107,8 @@ test('skip: the view jumps to the frame; a purchase still celebrates, unless the
   assert.equal(flights.flight?.x, 600)
 })
 
-test('keys: the starting Enter passes, Esc skips, typing does not; in the game Space beats', () => {
-  const { flights, clock, log } = setup()
+test('keys: the starting Enter passes, typing does not skip, Esc does and goes no further', () => {
+  const { flights, clock } = setup()
   flights.flyTo(FAR)
   flights.onKey(key('Enter'))
   assert.ok(flights.flight)
@@ -180,50 +117,23 @@ test('keys: the starting Enter passes, Esc skips, typing does not; in the game S
   assert.ok(flights.flight)
   const esc = key('Escape')
   flights.onKey(esc)
-  assert.ok(esc.stopped)
+  assert.ok(esc.stopped && esc.prevented)
   assert.equal(flights.flight, null)
-
-  flights.flyTo(FAR, 'birth')
-  clock.t += 200
-  flights.flight!.sync = { doneAt: 0 } as Flight['sync']
-  flights.onKey(key(' '))
-  flights.onKey(key('x'))
-  assert.equal(log.beats, 1)
-  assert.ok(flights.flight)
-  flights.onKey(key('Escape'))
-  assert.equal(flights.flight, null)
+  // Any other key skips too, and goes on to the page.
+  const other = key('ArrowLeft')
+  assert.equal(keySkips(other, 1000), true)
+  assert.ok(!other.stopped)
+  assert.equal(keySkips(key('Escape', 'TEXTAREA'), 1000), true)
 })
 
-test('presses: a quick one right after the start passes; later one skips; in the game it goes to the game', () => {
-  const { flights, clock, log } = setup()
+test('presses: a quick one right after the start passes; a later one skips', () => {
+  const { flights, clock } = setup()
   flights.flyTo(FAR)
-  flights.onPress(press)
+  flights.onPress()
   assert.ok(flights.flight)
   clock.t += 300
-  flights.onPress(press)
+  flights.onPress()
   assert.equal(flights.flight, null)
-
-  flights.flyTo(FAR, 'birth')
-  clock.t += 300
-  flights.flight!.sync = { doneAt: 0 } as Flight['sync']
-  flights.onPress(press)
-  assert.equal(log.presses, 1)
-  assert.ok(flights.flight)
-})
-
-test('a plain-arrival birth: the light fades over FINALE_MS, the card after it', async () => {
-  // A flight to the heart has no way to travel: the "birth" goes straight to the game,
-  // so the timed finale is tested on an arrival made by hand through a search.
-  const { flights, clock, timers } = setup()
-  flights.flyTo(FAR)
-  const f = flights.flight!
-  f.finale = 'birth'
-  f.fall = false
-  flights.step(clock.t + f.cEnd + 1)
-  const at = flights.arrival!.at
-  assert.equal(timers.length, 1)
-  assert.deepEqual(flights.finaleState(7, at + FINALE_MS.birth / 2), { k: 0.5, kind: 'birth' })
-  assert.equal(flights.finaleState(7, at + FINALE_MS.birth), null)
 })
 
 /** A 2D context that only counts what is drawn. */

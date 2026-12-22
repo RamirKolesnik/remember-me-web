@@ -11,14 +11,15 @@
  *
  * The heart has one voice: its own beats (quiet), the quicker beats under the
  * pointer, the beats of new purchases (louder), a tap and a hold all ask for a
- * beat in `voice`, and it never sounds two beats on top of each other.
+ * beat in `voice`, and it never sounds two beats on top of each other. While
+ * the purchase finale plays (canvas/monument.ts) the heart beats only from it.
  *
  * The component reads the state (waves, blood, drops, boom, joy) to draw it and
  * drops what is spent with prune; the flight and the finale set `lastBeat`.
  * Covered by tests/heartFx.test.ts.
  */
 import { beatStep, purchasesLastHour } from '../shared/heartbeat.ts'
-import { blast, ceremonyBeat, chime, fanfareNotes, plip, stethoscope } from './sound.ts'
+import { blast, fanfareNotes, hum, slam, sparkle, stethoscope, whistle, whoosh } from './sound.ts'
 import { clamp } from './motion.ts'
 import type { Blood, Drop } from './layers/heart.ts'
 import type { Wave } from './layers/waves.ts'
@@ -33,6 +34,8 @@ export const BOOM_MS = 1400
 /** How loud each kind of beat is. */
 export const VOICE: Record<'wall' | 'hover' | 'buy' | 'tap', number> = { wall: 0.28, hover: 0.4, buy: 0.65, tap: 1 }
 export type VoiceKind = 'wall' | 'hover' | 'hold' | 'buy' | 'tap'
+/** The purchase finale's sounds besides the heart's beats (canvas/monument.ts). */
+export type FinaleSound = 'tilt' | 'back' | 'sparkle' | 'hum' | 'whistle' | 'slam'
 
 export interface HeartFxDeps {
   /** Nothing moves (reduced motion or effects off). */
@@ -43,8 +46,8 @@ export interface HeartFxDeps {
   sound: () => boolean
   /** The purchase's sounds (on unless the visitor muted the heart). */
   ceremonySound: () => boolean
-  /** The finale's game is on: the heart beats from it, once a second. */
-  syncLive: () => boolean
+  /** The purchase finale is playing (canvas/monument.ts): the heart beats only from it. */
+  finaleLive: () => boolean
   redraw: () => void
   now?: () => number
   /** The tab is hidden: nothing plays. */
@@ -117,7 +120,7 @@ export function createHeartFx(deps: HeartFxDeps) {
     },
     /** Seconds between beats right now: the wall's own pace, quicker while the visitor is on the heart. */
     paceNow(t: number) {
-      if (deps.syncLive()) return 1e6
+      if (deps.finaleLive()) return 1e6
       if (fx.hold && t - fx.hold.at > HOLD_MS) {
         const k = fx.holdK(t)
         return 0.85 - 0.6 * (1 - (1 - k) ** 2)
@@ -281,6 +284,11 @@ export function createHeartFx(deps: HeartFxDeps) {
       fx.bloods.push({ at, speed: 700 / s, power: 2.2 }, { at: at + 220, speed: 560 / s, power: 1.6 })
       // One red wave, like the heart's (owner, 09.12.2026: not a lot of golden ones).
       fx.waves.push({ at, speed: 820, max: 3000, a: 0.7, w: 26, rgb: '255, 80, 105', x, y })
+      fx.confettiAt(x, y, at)
+    },
+    /** Confetti bursting out of the visitor's frame (x, y in cells) and drifting down. */
+    confettiAt(x: number, y: number, at: number) {
+      const s = deps.cellPx()
       const palette = ['#FFD27A', '#FFE9A8', '#FFFFFF', '#FF6B6B', '#CF312A', '#4D8BFF', '#3FBF7A', '#FFB347']
       for (let i = 0; i < 240; i++) {
         const a = -Math.PI / 2 + (Math.random() * 2 - 1) * Math.PI * 0.95
@@ -335,13 +343,6 @@ export function createHeartFx(deps: HeartFxDeps) {
       lastVoiceAt = -Infinity
       fx.voice(VOICE.hover, 'tap')
     },
-    /** A drop of blood landing on the heart; the heart's voice rests a moment after its own beat in it. */
-    dropSound() {
-      const ac = ceremonyAudio()
-      if (!ac) return
-      plip(ac)
-      lastVoiceAt = now() + 400
-    },
     /** The celebration's fanfare; the heart's voice keeps quiet under it. */
     fanfare() {
       const ac = ceremonyAudio()
@@ -349,15 +350,23 @@ export function createHeartFx(deps: HeartFxDeps) {
       fanfareNotes(ac)
       quietUntil = now() + 1800
     },
-    /** The finale's beats of the big heart. */
-    ceremonyThump(k = 1) {
+    /** The purchase finale's heartbeat, `level` 0.2..1.5; it is the heart's one voice for a moment. */
+    thump(level: number) {
       const ac = ceremonyAudio()
-      if (ac) ceremonyBeat(ac, k)
+      if (!ac) return
+      stethoscope(ac, level)
+      lastVoiceAt = now()
     },
-    /** The finale's chime for tap i. */
-    chime(i: number) {
+    /** The purchase finale's other sounds; `secs` how long the hum and the whistle last. */
+    finaleSound(kind: FinaleSound, secs = 1) {
       const ac = ceremonyAudio()
-      if (ac) chime(ac, i)
+      if (!ac) return
+      if (kind === 'tilt') whoosh(ac, 1.1, 120, 700, 0.1)
+      else if (kind === 'back') whoosh(ac, 1.0, 700, 160, 0.08)
+      else if (kind === 'sparkle') sparkle(ac)
+      else if (kind === 'hum') hum(ac, secs)
+      else if (kind === 'whistle') whistle(ac, secs)
+      else slam(ac)
     },
   }
 
