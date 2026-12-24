@@ -87,16 +87,19 @@ export interface CardFit {
   h: number
 }
 
+/** The picture's side, art pixels: the largest, and the smallest a short screen shrinks it to (a phone: its own). */
+export interface PhotoSizes { max: number; min: number; phoneMax: number; phoneMin: number }
+
 /**
  * The photo's size and the folio's height for the words round the photo
  * (`restPx` CSS px tall): the photo as big as it can be, smaller on a short
  * screen (down to its smallest; past that the words scroll inside).
  */
-export function cardFit(lay: CardLayout, restPx: number, safePx = 0): CardFit {
+export function cardFit(lay: CardLayout, restPx: number, safePx = 0, sizes: PhotoSizes = CARD.photo): CardFit {
   const { top, bottom } = cardPad(lay, safePx)
   const rest = restPx / lay.k
-  const max = lay.phone ? CARD.photo.phoneMax : CARD.photo.max
-  const min = lay.phone ? CARD.photo.phoneMin : CARD.photo.min
+  const max = lay.phone ? sizes.phoneMax : sizes.max
+  const min = lay.phone ? sizes.phoneMin : sizes.min
   const room = lay.maxH - top - bottom - rest - 2 * CARD.rail
   const photo = Math.max(min, Math.min(max, Math.floor(room + 1e-6)))
   const words = Math.ceil(rest + photo + 2 * CARD.rail - 1e-6)
@@ -284,4 +287,115 @@ export function paintPewterFrame(ctx: Ctx, photo: number) {
     }
   }
   dropShadow(ctx, 1, 2, 0.5)
+}
+
+// ---- a free cell's card (components/SpotCard.vue) ----
+
+/**
+ * A free cell's card, 25.12.2026: "the empty charter", the owner's pick of
+ * three demos. The frame's card with its pewter frame still empty, smaller
+ * than a photo's: nothing hangs in it yet.
+ */
+export const SPOT_PHOTO: PhotoSizes = { max: 28, min: 22, phoneMax: 26, phoneMin: 22 }
+
+/** What a free cell's card says: free to claim, held while someone pays for it, or in a ring not on sale yet. */
+export type SpotKind = 'free' | 'held' | 'closed'
+
+/** A ring not on sale yet says so whoever holds the cell; then a hold; else the cell is free. */
+export function spotKind(open: boolean, held: boolean): SpotKind {
+  return !open ? 'closed' : held ? 'held' : 'free'
+}
+
+/** A sprite: one character per art pixel ('.' is clear), its colours by character. */
+export interface SpotSign { rows: readonly string[]; colors: Readonly<Record<string, string>> }
+
+/** The sign in the empty frame: a dim heart waiting, an hourglass while someone pays, a lock on a ring not on sale yet. */
+export const SPOT_SIGNS: Record<SpotKind, SpotSign> = {
+  free: {
+    rows: [
+      '..ooo...ooo..',
+      '.ohhro.orrro.',
+      'ohlrrrorrrrso',
+      'olrrrrrrrrrso',
+      'orrrrrrrrrrso',
+      '.orrrrrrrrso.',
+      '..orrrrrrso..',
+      '...orrrrso...',
+      '....orrso....',
+      '.....oso.....',
+      '......o......',
+    ],
+    colors: { o: '#0E0609', r: '#5A1A22', l: '#7A262D', h: '#A83A3C', s: '#3A1016' },
+  },
+  held: {
+    rows: [
+      'ooooooooo',
+      'oLLLLLLDo',
+      'ooooooooo',
+      '.oggggSo.',
+      '.oSSSSSo.',
+      '..oSSSo..',
+      '...oSo...',
+      '...oso...',
+      '..ogsgo..',
+      '.oggsggo.',
+      '.oSSSSSo.',
+      'ooooooooo',
+      'oLLLLLLDo',
+      'ooooooooo',
+    ],
+    colors: { o: '#07050A', L: '#C9B8C0', D: '#6E5A64', g: '#2A1C22', S: '#E8B84A', s: '#C9922B' },
+  },
+  closed: {
+    rows: [
+      '..ooooo..',
+      '.oLLLLDo.',
+      '.oLo.oDo.',
+      '.oLo.oDo.',
+      'ooooooooo',
+      'oLLLLLLDo',
+      'oLMMoMMDo',
+      'oLMMoMMDo',
+      'oLMMMMMDo',
+      'oDDDDDDDo',
+      'ooooooooo',
+    ],
+    colors: { o: '#07050A', L: '#C9B8C0', M: '#86707B', D: '#4E3A43' },
+  },
+}
+
+/** Where a sign sits on the empty frame's ground (`art` across, reaching an art pixel under the rails): the middle of the opening. */
+export function signSpot(art: number, sign: SpotSign): { x: number; y: number; w: number; h: number } {
+  const w = sign.rows[0]!.length, h = sign.rows.length, opening = art - 2
+  return { x: 1 + Math.floor((opening - w) / 2), y: 1 + Math.floor((opening - h) / 2), w, h }
+}
+
+/**
+ * The empty frame's ground, n art pixels square: the wall's dark ground set
+ * back under the frame, its top and left edges in shadow, the bottom and
+ * right caught by the light. A ring not on sale yet: the closed ring's
+ * hatching, as on the wall.
+ */
+export function paintEmptySlot(ctx: Ctx, n: number, kind: SpotKind) {
+  const put = painter(ctx), r = rng(29)
+  const closed = kind === 'closed'
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const v = r()
+      let c = closed ? '#120A0E' : '#1E0E14'
+      if (closed) { if ((x + y) % 4 === 0) c = '#1A1015' }
+      else if (v < 0.07) c = '#25121A'
+      else if (v < 0.13) c = '#180A10'
+      put(c, x, y)
+    }
+  }
+  for (let i = 1; i < n - 1; i++) {
+    put('#2C1820', i, n - 2)
+    put('#2C1820', n - 2, i)
+    put('#130709', i, 2)
+    put('#130709', 2, i)
+    put('#0A0407', i, 1)
+    put('#0A0407', 1, i)
+  }
 }

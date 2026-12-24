@@ -39,6 +39,8 @@ const props = withDefaults(defineProps<{
   placing?: boolean
   ghost?: Ghost | null
   ghostSize?: number
+  /** The free cell whose card is open: the pewter rim of a selected frame round it. */
+  pickedCell?: { x: number; y: number } | null
   initialCellPx?: number
   /** Tint the prestige zones and outline their borders. Off: one plain wall. */
   showZones?: boolean
@@ -77,7 +79,7 @@ const props = withDefaults(defineProps<{
   communityId?: number | null
   /** The community picked in the Communities panel: its whole edge in the spotlight yellow. */
   spotCommunity?: number | null
-}>(), { communities: () => [], communityId: null, spotCommunity: null, fitHeart: false, effects: true, sound: false, ceremonySound: true, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, initialCellPx: 32, showZones: false, closed: () => [] })
+}>(), { communities: () => [], communityId: null, spotCommunity: null, fitHeart: false, effects: true, sound: false, ceremonySound: true, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, pickedCell: null, initialCellPx: 32, showZones: false, closed: () => [] })
 
 const emit = defineEmits<{
   select: [frame: WallFrame | null]
@@ -427,10 +429,10 @@ function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, no
   drawCeremony(ctx, sc, { frames: props.frames, ceremony, spot, still: still(), now })
   lap('ceremony')
 
-  // Closed-ring labels (only on demand) and the ghost
-  // of the frame being placed (canvas/layers/overlays.ts).
+  // Closed-ring labels (only on demand), the free cell whose card is open and
+  // the ghost of the frame being placed (canvas/layers/overlays.ts).
   if (zoneTip && now > zoneTip.until) zoneTip = null
-  drawMarks(ctx, sc, { highlightZone: props.highlightZone, closed: props.closed, tip: zoneTip, cx: view.cx, cy: view.cy, ghost: props.ghost })
+  drawMarks(ctx, sc, { highlightZone: props.highlightZone, closed: props.closed, tip: zoneTip, cx: view.cx, cy: view.cy, ghost: props.ghost, picked: props.pickedCell })
   // The explosion's drops, the finale's dust and confetti.
   prune(fx.drops, (p) => still() || dropSpent(p, now))
   drawDrops(ctx, sc, fx.drops, now)
@@ -926,7 +928,7 @@ watch(() => props.effects, (on) => {
 watch(
   () => [props.selectedId, props.placing, props.mine, props.heartActive, props.highlightZone, props.frames, props.showZones, props.closed, props.spotlight, props.suggest,
     props.communities, props.communityId, props.spotCommunity,
-    props.ghost?.x, props.ghost?.y, props.ghost?.size, props.ghost?.valid],
+    props.ghost?.x, props.ghost?.y, props.ghost?.size, props.ghost?.valid, props.pickedCell?.x, props.pickedCell?.y],
   requestDraw,
 )
 </script>

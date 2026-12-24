@@ -4,11 +4,13 @@ import type { CardSeal } from '~/shared/tags'
 import { BOSS, PEWTER, paintCover, paintFolioPages, panelGeo, spritePaths } from '~/canvas/folio'
 import {
   CARD, SEAL, cardFit, cardLayout, cardPad, paintPewterFrame, paintSeal, photoFrameSize, sealRoom, sealSpots, sheetTop,
+  type PhotoSizes,
 } from '~/canvas/frameCard'
 
 // The charter's folio, 22.12.2026: the owner's pick of three demos
-// (canvas/frameCard.ts), what a frame's card (FrameCard) and a wrapped gift's
-// (GiftCard) are made of. A leather folio like the panel's, by the right edge
+// (canvas/frameCard.ts), what a frame's card (FrameCard), a wrapped gift's
+// (GiftCard) and a free cell's (SpotCard: the frame still empty, smaller) are
+// made of. A leather folio like the panel's, by the right edge
 // under the header; on a phone a sheet from the bottom. A picture big in one
 // pewter frame (#picture: the photo, the chest), words above it (#above) and
 // under it (the default slot). The tags are wax seals on ribbons that hang
@@ -27,7 +29,9 @@ const props = withDefaults(defineProps<{
   counts?: Partial<Record<TagId, number>>
   /** The tag lit up on the wall now: its seal turns the light off. */
   activeTag?: TagId | null
-}>(), { seals: () => [], counts: () => ({}), activeTag: null })
+  /** The picture's side, art pixels: a photo's by default (CARD.photo). */
+  photo?: PhotoSizes
+}>(), { seals: () => [], counts: () => ({}), activeTag: null, photo: () => CARD.photo })
 const emit = defineEmits<{
   close: []
   filter: [tag: TagId | null]
@@ -55,7 +59,7 @@ const safe = ref(0)
 const rest = ref(0)
 const lay = computed(() => cardLayout(vp.value.w, vp.value.h, vp.value.dpr, props.mobile, props.seals.length > 0))
 const pad = computed(() => cardPad(lay.value, safe.value))
-const fit = computed(() => cardFit(lay.value, rest.value, safe.value))
+const fit = computed(() => cardFit(lay.value, rest.value, safe.value, props.photo))
 const H = computed(() => fit.value.h)
 const P = computed(() => fit.value.photo)
 const geo = computed(() => panelGeo(lay.value.w, H.value))

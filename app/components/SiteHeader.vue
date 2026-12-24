@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { HEART_PLAIN, spritePaths } from '~/canvas/folio'
 import { buyLink } from '~/shared/buy'
+
+const heart = spritePaths(HEART_PLAIN, { '#': '#FFFFFF' })
 
 // The purchase steps it used to show went with the purchase pages: the
 // purchase is a book over the wall since 21.12.2026 (PurchaseBook.vue).
@@ -33,11 +36,19 @@ const emit = defineEmits<{ heart: [] }>()
         <UiIcon icon="user" />
         <span>My frames</span>
       </NuxtLink>
-      <NuxtLink :to="buyLink({ gift: true })" class="btn btn--ghost head__gift" aria-label="Gift a spot">
+      <!-- The gift and the way in: the dock's leather bookmark and the book's red cloth tab. -->
+      <NuxtLink :to="buyLink({ gift: true })" class="head__gift" aria-label="Gift a spot">
+        <span class="head__face" aria-hidden="true" />
         <UiIcon icon="gift" />
-        <span>Gift a spot</span>
+        <span class="head__label">Gift a spot</span>
       </NuxtLink>
-      <NuxtLink :to="buyLink()" class="btn head__cta">Immortalize<span class="head__more">&nbsp;yourself</span></NuxtLink>
+      <NuxtLink :to="buyLink()" class="head__cta">
+        <span class="head__face head__face--red" aria-hidden="true" />
+        <svg class="head__heart" width="21" height="21" viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+          <path v-for="p in heart" :key="p.fill" :d="p.d" :fill="p.fill" />
+        </svg>
+        <span>Immortalize<span class="head__more">&nbsp;yourself</span></span>
+      </NuxtLink>
     </div>
   </header>
 </template>
@@ -79,7 +90,69 @@ const emit = defineEmits<{ heart: [] }>()
 .head__right { display: flex; align-items: center; gap: 10px; }
 .head__link { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-2); text-decoration: none; padding: 0 6px; }
 .head__link:hover { color: var(--ink); }
-.head__gift { gap: 6px; color: #FFD27A; }
+
+/* The gift and the way in, in art pixels (--p): as tall as the Find strap (15). */
+.head__gift, .head__cta {
+  --p: 3px;
+  --corners: polygon(0 calc(2 * var(--p)), var(--p) calc(2 * var(--p)), var(--p) var(--p), calc(2 * var(--p)) var(--p), calc(2 * var(--p)) 0, calc(100% - 2 * var(--p)) 0, calc(100% - 2 * var(--p)) var(--p), calc(100% - var(--p)) var(--p), calc(100% - var(--p)) calc(2 * var(--p)), 100% calc(2 * var(--p)), 100% calc(100% - 2 * var(--p)), calc(100% - var(--p)) calc(100% - 2 * var(--p)), calc(100% - var(--p)) calc(100% - var(--p)), calc(100% - 2 * var(--p)) calc(100% - var(--p)), calc(100% - 2 * var(--p)) 100%, calc(2 * var(--p)) 100%, calc(2 * var(--p)) calc(100% - var(--p)), var(--p) calc(100% - var(--p)), var(--p) calc(100% - 2 * var(--p)), 0 calc(100% - 2 * var(--p)));
+  --corners-in: polygon(0 var(--p), var(--p) var(--p), var(--p) 0, calc(100% - var(--p)) 0, calc(100% - var(--p)) var(--p), 100% var(--p), 100% calc(100% - var(--p)), calc(100% - var(--p)) calc(100% - var(--p)), calc(100% - var(--p)) 100%, var(--p) 100%, var(--p) calc(100% - var(--p)), 0 calc(100% - var(--p)));
+  position: relative;
+  height: calc(15 * var(--p));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2 * var(--p));
+  padding: 0 calc(5 * var(--p));
+  font: 600 16px/20px 'Pixelify Sans', var(--font);
+  text-decoration: none;
+  white-space: nowrap;
+  isolation: isolate;
+  filter: drop-shadow(0 var(--p) 0 rgba(7, 5, 10, 0.5));
+  transition: transform 0.12s steps(2, end);
+}
+/* The dark outline, its corners stepped. */
+.head__gift::before, .head__cta::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: #07050A;
+  clip-path: var(--corners);
+}
+.head__gift:hover, .head__cta:hover, .head__gift:focus-visible, .head__cta:focus-visible { transform: translateY(calc(-1 * var(--p))); outline: none; }
+.head__gift:active, .head__cta:active { transform: translateY(var(--p)); }
+.head__gift:focus-visible::after, .head__cta:focus-visible::after { content: ''; position: absolute; inset: calc(-1 * var(--p)); border: 2px solid #EE6A55; pointer-events: none; }
+.head__gift svg, .head__heart { flex: none; display: block; }
+
+/* The gift: the dock's leather bookmark, lit along the top, stitched, its box in gold. */
+.head__gift { color: #FFD27A; }
+.head__gift:hover, .head__gift:focus-visible { color: #FFE2A0; }
+.head__label { color: #C9BABE; }
+.head__gift:hover .head__label, .head__gift:focus-visible .head__label { color: #EDE3E5; }
+.head__face {
+  position: absolute;
+  inset: var(--p);
+  z-index: -1;
+  background: linear-gradient(180deg, #4E363F 0 var(--p), #33232A var(--p) calc(100% - var(--p)), #22161B calc(100% - var(--p)));
+  clip-path: var(--corners-in);
+}
+.head__face::before {
+  content: '';
+  position: absolute;
+  left: calc(2 * var(--p));
+  right: calc(2 * var(--p));
+  top: calc(2 * var(--p));
+  height: var(--p);
+  background: repeating-linear-gradient(90deg, #5A4049 0 var(--p), transparent var(--p) calc(2 * var(--p)));
+}
+
+/* The way in: the book's red cloth tab, with its white heart. */
+.head__cta, .head__cta:hover { color: #FFFFFF; text-shadow: 0 2px 0 #8E1F1A; }
+.head__cta > span:last-child { display: inline-flex; }
+.head__heart { filter: drop-shadow(0 2px 0 #8E1F1A); }
+.head__face--red { background: linear-gradient(180deg, #E8564A 0 var(--p), #CF312A var(--p) calc(100% - 2 * var(--p)), #8E1F1A calc(100% - 2 * var(--p))); }
+.head__face--red::before { content: none; }
+.head__cta:hover .head__face--red { background: linear-gradient(180deg, #F06A5C 0 var(--p), #E0453A var(--p) calc(100% - 2 * var(--p)), #9E261E calc(100% - 2 * var(--p))); }
 
 /* Over the wall: no bar, a fade from the ground so the wall shows through.
    Only the controls take clicks; the rest lets the wall be dragged. */
@@ -103,11 +176,10 @@ const emit = defineEmits<{ heart: [] }>()
 .head--wall .head__logo { justify-self: start; }
 .head--wall .head__right { justify-self: end; gap: var(--s-1); }
 .head__center { min-width: 0; }
-.head--wall .head__gift { width: var(--tap); padding: 0; background: transparent; box-shadow: none; }
-.head--wall .head__gift span { display: none; }
+/* On the wall the gift is its box alone, a square bookmark. */
+.head--wall .head__gift { width: calc(15 * var(--p)); padding: 0; }
+.head--wall .head__label { display: none; }
 .head--wall .head__link { min-height: var(--tap); padding: 0 var(--s-3); }
-/* "yourself" is a flex item of the button: no gap before it. */
-.head__cta { gap: 0; }
 /* Narrow desktops: the name and the chip go first, then "My frames" text. */
 @media (max-width: 1520px) {
   .head--wall .head__link span { display: none; }
@@ -126,10 +198,10 @@ const emit = defineEmits<{ heart: [] }>()
   .head--wall .head__logo { width: var(--tap); height: var(--tap); justify-content: center; }
   .head { padding: 8px 12px; flex-wrap: nowrap; }
   .head__name { font-size: 16px; white-space: nowrap; }
-  .head__right .btn { min-height: 38px; padding: 0 14px; font-size: 14px; }
+  .head__cta { padding: 0 calc(4 * var(--p)); }
   .head__more { display: none; }
   .head__right { gap: 6px; }
-  .head__gift { padding: 0 10px; }
-  .head__gift span, .head__link span { display: none; }
+  .head__gift { width: calc(15 * var(--p)); padding: 0; }
+  .head__label, .head__link span { display: none; }
 }
 </style>

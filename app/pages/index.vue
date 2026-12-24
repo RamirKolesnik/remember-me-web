@@ -20,7 +20,7 @@ const view = ref<WallView | null>(null)
 
 const panels = usePanels()
 const {
-  mobile, panel, selected, heartOpen, emptyCell, emptyGhost, litCommunity, communityOpen,
+  mobile, panel, selected, heartOpen, emptyCell, litCommunity, communityOpen,
   reported, notice, celebrate, liveUnseen, toast, findOpen, settingsOpen,
   select: onSelect, openEmpty: onEmpty, openHeart, openCommunity, closeCommunity,
   onArrived, setPanel, onLatest, report: onReport,
@@ -91,10 +91,10 @@ function fitZone(id: number) {
     highlightTimer = setTimeout(() => { highlightZone.value = null }, 4000)
   }
 }
-// A phone's frame card covers the bottom of the screen: its frame glides up
-// into the room between the header and the sheet.
+// A phone's card covers the bottom of the screen: its frame (or its free
+// cell) glides up into the room between the header and the sheet.
 function onSheet(top: number) {
-  const f = selected.value
+  const f = selected.value ?? (emptyCell.value && { ...emptyCell.value, size: 1 })
   if (f) wall.value?.reveal(f.x, f.y, f.size, 76, top)
 }
 const heartActive = computed(() => heartOpen.value || (!!selected.value && selected.value.x === HEART.x && selected.value.y === HEART.y))
@@ -161,7 +161,8 @@ watch([status, wall], ([s, w]) => {
           :heart-active="heartActive"
           :highlight-zone="highlightZone"
           :spotlight="spotlight"
-          :ghost="placing ? buyGhost : emptyGhost"
+          :ghost="placing ? buyGhost : null"
+          :picked-cell="placing ? null : emptyCell"
           :communities="communityShapes"
           :community-id="placing ? buyCommunity : litCommunity"
           :spot-community="communityFilter"
@@ -243,10 +244,8 @@ watch([status, wall], ([s, w]) => {
       <div v-else-if="heartOpen" class="selected">
         <HeartCard @close="heartOpen = false" />
       </div>
-      <div v-else-if="emptyCell" class="selected">
-        <SpotCard :cell="emptyCell" @close="emptyCell = null" />
-      </div>
-      <!-- A frame's card and a wrapped gift's: a leather folio of its own by the right edge (a phone: a sheet). -->
+      <!-- A free cell's card, a wrapped gift's and a frame's: a leather folio of its own by the right edge (a phone: a sheet). -->
+      <SpotCard v-else-if="emptyCell" :cell="emptyCell" :mobile="mobile" @close="emptyCell = null" @sheet="onSheet" />
       <GiftCard
         v-else-if="selected?.gift === 'wrapped'"
         :frame="selected"
@@ -358,7 +357,7 @@ watch([status, wall], ([s, w]) => {
     align-items: stretch;
     z-index: var(--z-sheet);
   }
-  .selected :deep(.heart), .selected :deep(.spot), .selected :deep(.comm) {
+  .selected :deep(.heart), .selected :deep(.comm) {
     width: 100%;
     border-radius: var(--r-sheet) var(--r-sheet) 0 0;
     padding-bottom: max(16px, env(safe-area-inset-bottom));

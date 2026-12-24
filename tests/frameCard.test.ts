@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CARD, cardFit, cardLayout, cardPad, photoFrameSize, SEAL, SEAL_DROP, sealRoom, sealSpots, sheetTop, WAX, type SealId,
+  CARD, cardFit, cardLayout, cardPad, paintEmptySlot, photoFrameSize, SEAL, SEAL_DROP, sealRoom, sealSpots, sheetTop, signSpot,
+  SPOT_PHOTO, SPOT_SIGNS, spotKind, WAX, type SealId, type SpotKind,
 } from '../app/canvas/frameCard.ts'
 import { GLYPHS } from '../app/shared/glyphs.ts'
 import { TAG_STYLE } from '../app/shared/tags.ts'
@@ -119,4 +120,72 @@ test('every tag and the heart has its wax and glyph', () => {
     assert.equal(GLYPHS[id].length, 7, id)
   }
   assert.deepEqual(photoFrameSize(50), { w: 50 + 2 * CARD.rail + 2, h: 50 + 2 * CARD.rail + 3 })
+})
+
+test('a free cell\'s card: the empty frame is smaller than a photo\'s, and shrinks on a short screen too', () => {
+  const l = cardLayout(1440, 900)
+  const few = cardFit(l, 260, 0, SPOT_PHOTO)
+  assert.equal(few.photo, SPOT_PHOTO.max)
+  assert.equal(few.h, CARD.top + Math.ceil(260 / 4) + SPOT_PHOTO.max + 2 * CARD.rail + CARD.bottom)
+  assert.ok(SPOT_PHOTO.max < CARD.photo.min, 'nothing hangs in it yet')
+  assert.equal(cardFit(l, 2000, 0, SPOT_PHOTO).photo, SPOT_PHOTO.min)
+  const p = cardLayout(390, 844, 3, true)
+  assert.equal(cardFit(p, 260, 0, SPOT_PHOTO).photo, SPOT_PHOTO.phoneMax)
+  // A photo's card is as it was.
+  assert.deepEqual(cardFit(l, 300), cardFit(l, 300, 0, CARD.photo))
+})
+
+test('a free cell\'s card says the ring is closed first, then that someone is paying, else that it is free', () => {
+  assert.equal(spotKind(false, false), 'closed')
+  assert.equal(spotKind(false, true), 'closed')
+  assert.equal(spotKind(true, true), 'held')
+  assert.equal(spotKind(true, false), 'free')
+})
+
+test('the empty frame\'s signs: whole sprites, one path per colour, in the middle of the smallest opening', () => {
+  for (const kind of ['free', 'held', 'closed'] as SpotKind[]) {
+    const { rows, colors } = SPOT_SIGNS[kind]
+    const w = rows[0]!.length
+    for (const row of rows) {
+      assert.equal(row.length, w, kind)
+      for (const ch of row) assert.ok(ch === '.' || colors[ch], `${kind}: ${ch}`)
+    }
+    // The card draws one path per colour, keyed by it.
+    const fills = Object.values(colors)
+    assert.equal(new Set(fills).size, fills.length, kind)
+    // A clear art pixel at least all round, however small the frame gets.
+    for (const opening of [SPOT_PHOTO.min, SPOT_PHOTO.phoneMin]) {
+      const s = signSpot(opening + 2, SPOT_SIGNS[kind])
+      assert.ok(s.x >= 2 && s.y >= 2, `${kind}: ${s.x}, ${s.y}`)
+      assert.ok(s.x + s.w <= opening && s.y + s.h <= opening, `${kind}: ${s.x + s.w}, ${s.y + s.h}`)
+    }
+  }
+  // The heart in a 28-pixel opening: the ground starts an art pixel under the rails.
+  assert.deepEqual(signSpot(30, SPOT_SIGNS.free), { x: 8, y: 9, w: 13, h: 11 })
+})
+
+test('the empty frame\'s ground: set back, its top and left in shadow; a closed ring hatched', () => {
+  const paint = (kind: SpotKind, n: number) => {
+    const at = new Map<string, string>()
+    let fill = ''
+    const ctx = {
+      canvas: { width: n, height: n },
+      clearRect() {},
+      set fillStyle(v: string) { fill = v },
+      get fillStyle() { return fill },
+      fillRect(x: number, y: number) { at.set(`${x},${y}`, fill) },
+    } as unknown as CanvasRenderingContext2D
+    paintEmptySlot(ctx, n, kind)
+    return at
+  }
+  const n = 30
+  const free = paint('free', n)
+  assert.equal(free.size, n * n, 'every art pixel')
+  assert.equal(free.get('5,1'), '#0A0407', 'the top edge in deep shadow')
+  assert.equal(free.get('1,5'), '#0A0407', 'the left edge too')
+  assert.equal(free.get(`5,${n - 2}`), '#2C1820', 'the bottom edge caught by the light')
+  const closed = paint('closed', n)
+  assert.equal(closed.get('12,12'), '#1A1015', 'a hatch line')
+  assert.equal(closed.get('12,13'), '#120A0E', 'between the lines')
+  assert.deepEqual(paint('free', n), free, 'the same grain every time')
 })

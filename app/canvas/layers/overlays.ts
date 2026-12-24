@@ -2,12 +2,12 @@
  * What is laid over the frames to point something out: the zones (the switch
  * and the zone lit from the stats panel), suggested free cells and the
  * filter's rims (under the communities and the heart), then, over everything
- * but the explosion and the finale, the closed rings' labels and the ghost of
- * the frame being placed.
+ * but the explosion and the finale, the closed rings' labels, the pewter rim
+ * of the free cell whose card is open and the ghost of the frame being placed.
  */
 import { ZONES } from '../../shared/wall.ts'
 import { tierOf } from '../../shared/tiers.ts'
-import { roundRectPath } from '../art.ts'
+import { drawPewterRim, roundRectPath } from '../art.ts'
 import { clamp } from '../motion.ts'
 import { boxOf, onScreen, type Scene } from './scene.ts'
 
@@ -141,6 +141,8 @@ export interface MarksInput {
   cy: number
   /** The frame being placed. */
   ghost: { x: number; y: number; size: number; valid: boolean } | null
+  /** The free cell whose card is open: a pewter rim round it, as round a selected frame. */
+  picked?: { x: number; y: number } | null
 }
 
 /**
@@ -207,7 +209,7 @@ export function drawZones(ctx: CanvasRenderingContext2D, sc: Scene, input: Zones
   if (hz >= 0) drawZoneRing(ctx, sc, hz, input.show ? Math.min(alpha + 0.15, 0.55) : alpha)
 }
 
-/** The closed rings' labels and the ghost of the frame being placed. */
+/** The closed rings' labels, the free cell whose card is open and the ghost of the frame being placed. */
 export function drawMarks(ctx: CanvasRenderingContext2D, sc: Scene, input: MarksInput) {
   const { s, sx, sy } = sc
   // Closed-ring labels, only on demand.
@@ -223,6 +225,11 @@ export function drawMarks(ctx: CanvasRenderingContext2D, sc: Scene, input: Marks
       }
     }
   }
+
+  // The free cell whose card is open (25.12.2026): the selected frame's pewter
+  // rim in place of the yellow ghost; too small to see far out, it keeps 4 px.
+  const p = input.picked
+  if (p) drawPewterRim(ctx, sx(p.x), sy(p.y), Math.max(s, 4))
 
   // Ghost of the frame being placed.
   const g = input.ghost

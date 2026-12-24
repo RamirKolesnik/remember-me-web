@@ -18,9 +18,8 @@ export function usePanels() {
   const panel = ref<PanelTab | null>(null)
   const selected = ref<WallFrame | null>(null)
   const heartOpen = ref(false)
-  // A free cell tapped on the wall: its card offers to buy it or gift it.
+  // A free cell tapped on the wall: its card offers to buy it or gift it (the wall rims it in pewter).
   const emptyCell = ref<{ x: number; y: number } | null>(null)
-  const emptyGhost = computed(() => emptyCell.value ? { ...emptyCell.value, size: 1, valid: true } : null)
   // Communities: a member's card lights its community's whole outline on the
   // wall and shows a line that opens its plate.
   const litCommunity = ref<number | null>(null)
@@ -151,7 +150,7 @@ export function usePanels() {
   }
 
   return {
-    mobile, panel, selected, heartOpen, emptyCell, emptyGhost, litCommunity, communityOpen,
+    mobile, panel, selected, heartOpen, emptyCell, litCommunity, communityOpen,
     reported, notice, celebrate, liveUnseen, toast, findOpen, settingsOpen,
     select, clearForFlight, closeSheet, openEmpty, openHeart, openCommunity, closeCommunity,
     onArrived, setPanel, togglePanel, onLatest, takeToast, escape, report,
