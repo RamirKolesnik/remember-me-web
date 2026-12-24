@@ -193,6 +193,20 @@ test('marks: the label asked for, and the ghost', () => {
   assert.equal(lit.count('strokeRect'), 0, 'the lit zone itself: drawZones')
 })
 
+test('marks: the free cell whose card is open has the selected frame\'s pewter rim, not the ghost', () => {
+  const sc = makeScene(cam({ s: 10 }), WHOLE, 0, false)
+  const r = recorder()
+  drawMarks(r.ctx, sc, { highlightZone: null, closed: [], tip: null, cx: 0, cy: 0, ghost: null, picked: { x: 500, y: 500 } })
+  const fills = r.sets.filter((x) => x.name === 'fillStyle').map((x) => x.value)
+  assert.deepEqual(fills, [PEWTER_RIM.light, PEWTER_RIM.dark])
+  assert.equal(r.count('strokeRect'), 2, 'a dark line either side')
+  assert.equal(r.count('fillRect'), 0, 'no yellow ghost')
+  assert.ok(!r.sets.some((x) => x.name === 'shadowBlur'), 'no glow')
+  const none = recorder()
+  drawMarks(none.ctx, sc, { highlightZone: null, closed: [], tip: null, cx: 0, cy: 0, ghost: null, picked: null })
+  assert.equal(none.count('strokeRect'), 0)
+})
+
 // The heart and the drop are drawn once into small canvases: a stand-in document gives them recording ones.
 ;(globalThis as { document?: unknown }).document = {
   createElement: () => ({ width: 0, height: 0, getContext: () => recorder().ctx }),
