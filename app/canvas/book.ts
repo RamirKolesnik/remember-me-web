@@ -22,6 +22,8 @@ export const SCENE = { w: 296, h: 198, artX: 16, artY: 13, page: { x: 143, w: 14
 
 /** CSS px a phone's page needs for its longest step (pay, a gift, two-line notes). */
 export const PHONE_PAGE_PX = 400
+/** And for the profile's pages (the ledger, the seals on their rods), where the screen has room. */
+export const PROFILE_PAGE_PX = 540
 
 export interface BookLayout {
   /** Two pages, or one (the right one) on a phone. */
@@ -32,16 +34,16 @@ export interface BookLayout {
   dh: number
 }
 
-/** How big the book can be on this screen. */
-export function bookLayout(vw: number, vh: number, dpr = 1): BookLayout {
+/** How big the book can be on this screen; `pagePx`: what a phone's page needs. */
+export function bookLayout(vw: number, vh: number, dpr = 1, pagePx = PHONE_PAGE_PX): BookLayout {
   const snap = (k: number) => Math.max(1, Math.floor(k * dpr + 1e-6)) / dpr
   if (vw >= 760) {
     return { kind: 'spread', k: snap(Math.min(4, (vw - 32) / SCENE.w, (vh - 24) / SCENE.h)), dh: 0 }
   }
   const k = snap(Math.min(3.5, vw / SCENE.page.w))
   // The page's text keeps a minimum size (13 px), so a smaller k needs more
-  // art pixels: the text box (108 art px tall at dh 0) gets PHONE_PAGE_PX.
-  const want = Math.ceil(PHONE_PAGE_PX / k) - 108
+  // art pixels: the text box (108 art px tall at dh 0) gets pagePx.
+  const want = Math.ceil(pagePx / k) - 108
   const room = Math.floor((vh - 16) / k) - SCENE.h
   const dh = Math.max(0, Math.min(120, want, room))
   return { kind: 'page', k, dh }

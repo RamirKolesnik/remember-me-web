@@ -1,0 +1,224 @@
+/* The book's words (components/PurchaseBook.vue and the profile's pages,
+   Profile*.vue): labels, headings, lines, fields, buttons. Each of them takes
+   it as a scoped style (<style scoped src>). Everything is measured in art
+   pixels: --p is one of them in CSS px, set by the book's scene. */
+
+.bk__label {
+  font-size: max(11px, calc(3 * var(--p)));
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #B3A3A7;
+}
+/* A page's picture and words, centred in what is left of the page. */
+.bk__show {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(3 * var(--p));
+  text-align: center;
+}
+.bk__show .bk__small { text-align: center; }
+/* Long text or an error can outgrow the page: then the page scrolls, its footer stays. */
+.bk__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(3 * var(--p));
+  margin-inline: -6px;
+  padding-inline: 6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #5E424B transparent;
+}
+.bk__row { display: flex; align-items: baseline; justify-content: space-between; gap: calc(2 * var(--p)); }
+.bk__hrow { display: flex; align-items: center; gap: calc(3 * var(--p)); }
+.bk__col { display: flex; flex-direction: column; gap: var(--p); min-width: 0; }
+
+.bk__who {
+  max-width: 100%;
+  font-family: var(--font);
+  font-weight: 600;
+  font-size: max(17px, calc(6 * var(--p)));
+  line-height: 1.15;
+  color: #EE6A55;
+  overflow-wrap: anywhere;
+}
+.bk__who--empty, .bk__words--empty { opacity: 0.55; }
+.bk__title { font-family: 'Jacquard 12', var(--font); font-weight: 400; font-size: max(26px, calc(9.5 * var(--p))); line-height: 1.05; color: #EE6A55; }
+.bk__rule { width: calc(21 * var(--p)); height: calc(2.5 * var(--p)); flex: none; }
+.bk__words { margin: 0; max-width: 100%; font-size: max(13px, calc(3.75 * var(--p))); line-height: 1.45; overflow-wrap: anywhere; }
+.bk__words--note { font-family: var(--font); white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+/* What people wrote: Inter. */
+.bk__people { margin: 0; font-family: var(--font); font-size: max(13px, calc(3.6 * var(--p))); line-height: 1.5; color: #EDE3E5; overflow-wrap: anywhere; }
+.bk__meta { font-size: max(12px, calc(3.5 * var(--p))); color: #B3A3A7; }
+/* Numbers: Inter (the pixel font's 5 looks like an S), as NumText sets them. */
+.bk__num { font-family: var(--font); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
+
+.bk__h {
+  margin: 0;
+  font-family: 'Jacquard 12', var(--font);
+  font-weight: 400;
+  font-size: max(28px, calc(10.5 * var(--p)));
+  line-height: 1;
+  color: #EE6A55;
+}
+.bk__h2 { margin: 0; font-family: 'Jacquard 12', var(--font); font-weight: 400; font-size: max(24px, calc(8 * var(--p))); line-height: 1; color: #EE6A55; }
+.bk__lead { margin: 0; font-size: max(13px, calc(3.5 * var(--p))); line-height: 1.4; color: #B3A3A7; }
+.bk__notice {
+  margin: 0;
+  padding: var(--p) calc(2 * var(--p));
+  font-size: max(12px, calc(3.25 * var(--p)));
+  line-height: 1.4;
+  color: #EDE3E5;
+  background: #2C1D24;
+  border-left: var(--p) solid #CF312A;
+}
+.bk__notice b { font-family: var(--font); font-weight: 600; }
+.bk__small { margin: 0; font-size: max(12px, calc(3.25 * var(--p))); line-height: 1.4; color: #B3A3A7; }
+.bk__small--ok { color: #6FD39A; }
+.bk__small--bad { color: #FF8A7A; }
+.bk__small--hot { color: #FFD27A; }
+
+.bk__acts { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(2 * var(--p)); }
+.bk__chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2 * var(--p));
+  min-height: max(32px, calc(9 * var(--p)));
+  padding: 0 calc(3.5 * var(--p));
+  border: 2px solid #07050A;
+  font: inherit;
+  font-size: max(13px, calc(3.75 * var(--p)));
+  color: #EDE3E5;
+  text-decoration: none;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #4A333B 0 2px, #2C1D24 2px calc(100% - 4px), #170E12 calc(100% - 4px));
+  cursor: pointer;
+}
+.bk__chip:hover { filter: brightness(1.25); }
+.bk__chip:active { transform: translateY(1px); }
+.bk__chip--wide { align-self: flex-start; }
+.bk__chip:focus-visible { outline: 2px solid #EE6A55; outline-offset: 2px; }
+.bk__chip svg { width: calc(3 * var(--p)); height: calc(3 * var(--p)); min-width: 12px; min-height: 12px; flex: none; }
+
+.bk__field { display: flex; flex-direction: column; gap: 2px; }
+.bk__ink {
+  width: 100%;
+  min-height: max(32px, calc(9 * var(--p)));
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 2px dashed rgba(238, 106, 85, 0.45);
+  border-radius: 0;
+  font-family: var(--font);
+  font-size: max(16px, calc(4.25 * var(--p)));
+  color: #EDE3E5;
+  background: transparent;
+  outline: none;
+}
+.bk__ink::placeholder { color: #7E6B73; }
+.bk__ink:focus { border-bottom-style: solid; border-bottom-color: #EE6A55; }
+.bk__ink--bad { border-bottom-color: #FF8A7A; }
+.bk__ink--lined {
+  --line: max(22px, calc(6 * var(--p)));
+  height: calc(3 * var(--line) + 2px);
+  padding-top: 1px;
+  resize: none;
+  line-height: var(--line);
+  background: repeating-linear-gradient(180deg, transparent 0 calc(var(--line) - 2px), rgba(238, 106, 85, 0.3) calc(var(--line) - 2px) var(--line));
+  border-bottom: 0;
+}
+.bk__ink--lined:focus { background: repeating-linear-gradient(180deg, transparent 0 calc(var(--line) - 2px), rgba(238, 106, 85, 0.6) calc(var(--line) - 2px) var(--line)); }
+/* A field with its button beside it (a key). */
+.bk__keyrow { display: flex; align-items: flex-end; gap: calc(2 * var(--p)); }
+.bk__keyrow .bk__ink { flex: 1; min-width: 0; }
+
+/* Rows with a dotted line under each: the payment, the ledger. */
+.bk__rows { margin: 0; display: flex; flex-direction: column; }
+.bk__rows > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: calc(2 * var(--p));
+  padding: calc(2 * var(--p)) 2px;
+  border-bottom: 2px dotted rgba(238, 106, 85, 0.3);
+}
+.bk__rows dt { color: #B3A3A7; }
+.bk__rows dd { margin: 0; display: flex; align-items: center; gap: calc(2 * var(--p)); font-weight: 600; }
+.bk__dot { width: calc(2.5 * var(--p)); height: calc(2.5 * var(--p)); min-width: 8px; min-height: 8px; border: 2px solid #07050A; }
+.bk__price { color: #EE6A55; font-size: max(15px, calc(4.5 * var(--p))); }
+.bk__link {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-size: max(12px, calc(3.25 * var(--p)));
+  font-weight: 500;
+  color: #EE6A55;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  cursor: pointer;
+}
+.bk__link:focus-visible { outline: 2px solid #EE6A55; outline-offset: 2px; }
+
+/* The book's red button. */
+.bk__cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2 * var(--p));
+  min-height: max(40px, calc(12 * var(--p)));
+  border: 2px solid #07050A;
+  font: inherit;
+  font-size: max(15px, calc(4.25 * var(--p)));
+  font-weight: 600;
+  color: #FFFFFF;
+  text-shadow: 0 2px 0 #8E1F1A;
+  background: linear-gradient(180deg, #E8564A 0 4px, #CF312A 4px calc(100% - 6px), #8E1F1A calc(100% - 6px));
+  cursor: pointer;
+}
+.bk__cta:hover { background: linear-gradient(180deg, #F06A5C 0 4px, #E0453A 4px calc(100% - 6px), #9E261E calc(100% - 6px)); }
+.bk__cta:active { transform: translateY(2px); }
+.bk__cta[aria-disabled='true'] { filter: saturate(0.4) brightness(0.8); cursor: default; transform: none; }
+.bk__cta:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
+.bk__cta svg { width: calc(4 * var(--p)); height: calc(4 * var(--p)); min-width: 14px; min-height: 14px; flex: none; filter: drop-shadow(0 2px 0 #8E1F1A); }
+
+/* Thumbnails in their pewter frames, with the number under each. */
+.bk__mini-row { display: flex; flex-wrap: wrap; gap: calc(3 * var(--p)); }
+.bk__mini {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--p);
+  padding: 0;
+  border: 0;
+  color: #B3A3A7;
+  background: none;
+  cursor: pointer;
+}
+.bk__mini:hover { color: #EDE3E5; }
+.bk__mini:hover :deep(canvas) { filter: brightness(1.15); }
+.bk__mini:focus-visible { outline: 2px solid #EE6A55; outline-offset: 2px; }
+.bk__mini-cap { font-family: var(--font); font-weight: 600; font-size: max(12px, calc(3 * var(--p))); font-variant-numeric: tabular-nums; }
+
+.bk__foot { flex: none; display: flex; justify-content: space-between; align-items: center; }
+.bk__nav {
+  min-height: 40px;
+  padding: 0 calc(1.5 * var(--p));
+  border: 0;
+  font: inherit;
+  font-size: max(14px, calc(4 * var(--p)));
+  font-weight: 600;
+  color: #EE6A55;
+  background: transparent;
+  cursor: pointer;
+}
+.bk__nav:hover:not(:disabled) { color: #FF8A7A; }
+.bk__nav:disabled { opacity: 0.3; cursor: default; }
+.bk__nav--hide { visibility: hidden; }
+.bk__nav:focus-visible { outline: 2px solid #EE6A55; outline-offset: 1px; }
+.bk__no { font-family: var(--font-pixel); font-weight: 900; font-size: max(14px, calc(4 * var(--p))); color: #B3A3A7; }

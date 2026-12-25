@@ -6,6 +6,7 @@ import { rememberMine } from '~/shared/mine'
 import { giftLink, readGifts } from '~/shared/gifts'
 import { emptyDraft } from '~/shared/draft'
 import { buyLink } from '~/shared/buy'
+import { meLink } from '~/shared/profileBook'
 
 useHead({ title: 'You are on the wall — The Living Wall' })
 
@@ -142,13 +143,13 @@ async function openFrame(id: number, status: unknown) {
             <button type="button" class="btn btn--lg" @click="shareGift">Send the gift</button>
             <button type="button" class="btn btn--ghost btn--lg" @click="copyGift">{{ copied ? 'Copied' : 'Copy link' }}</button>
           </div>
-          <p class="muted small">Keep it private until you send it: anyone with the link can open the gift. You can find it again under My frames.</p>
+          <p class="muted small">Keep it private until you send it: anyone with the link can open the gift. You can find it again in your profile, under Gifts.</p>
         </div>
         <p v-else-if="isDemo" class="muted">Demo: no gift link — the gift is on the demo wall in this tab.</p>
-        <p v-else class="muted">We couldn't find the gift link in this browser. Open My frames on the device you paid with.</p>
+        <p v-else class="muted">We couldn't find the gift link in this browser. Open your profile on the device you paid with, under Gifts.</p>
         <div class="actions">
           <NuxtLink :to="frame.number ? `/?n=${frame.number}` : `/?frame=${frame.id}`" class="btn btn--ghost btn--lg">See it on the wall</NuxtLink>
-          <NuxtLink to="/me" class="btn btn--ghost btn--lg">My frames</NuxtLink>
+          <NuxtLink :to="meLink('gifts')" class="btn btn--ghost btn--lg">Your gifts</NuxtLink>
         </div>
         <SaveKey />
       </template>
@@ -160,7 +161,7 @@ async function openFrame(id: number, status: unknown) {
         <div class="actions">
           <NuxtLink :to="frame.number ? `/?n=${frame.number}&mine=1` : `/?frame=${frame.id}&mine=1`" class="btn btn--ghost btn--lg">See it on the wall</NuxtLink>
           <NuxtLink :to="buyLink()" class="btn btn--ghost btn--lg">Add another frame</NuxtLink>
-          <NuxtLink to="/me" class="btn btn--ghost btn--lg">My frames</NuxtLink>
+          <NuxtLink :to="meLink()" class="btn btn--ghost btn--lg">Your profile</NuxtLink>
         </div>
         <SaveKey />
       </template>

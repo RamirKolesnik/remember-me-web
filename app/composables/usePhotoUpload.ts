@@ -2,7 +2,8 @@ import { ApiError } from '~/composables/useApi'
 import { squarePhoto } from '~/composables/useDraft'
 import { photoFileError } from '~/shared/draft'
 
-const PHOTO_ERRORS: Record<string, string> = {
+/** What the API's photo errors mean (the purchase's photo, the profile's own). */
+export const PHOTO_ERRORS: Record<string, string> = {
   rejected_by_moderation: "This photo didn't pass moderation. Try another one.",
   too_large: 'That image is too large.',
   not_an_image: "That file doesn't look like an image.",

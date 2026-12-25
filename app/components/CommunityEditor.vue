@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// My frames: the group round one of your frames. Under the threshold, how far
+// The profile's Frames page: the group round one of your frames. Under the threshold, how far
 // it is; past it, a form to name the community; once named, to rename it.
 import type { WallFrame } from '~/composables/useWall'
 import { ApiError } from '~/composables/useApi'
