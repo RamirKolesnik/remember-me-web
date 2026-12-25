@@ -1,8 +1,10 @@
 <script setup lang="ts">
-// A public profile: /p/?u=<handle>. Opt-in: an owner key publishes it from
-// "My frames". Its heartbeat line, its constellation of frames, the tags it
-// collected and every frame it shows. A prerendered page, so the link answers
-// 200 (/p/<handle> is sent here by p/[handle].vue).
+// A public profile: /p/?u=<handle>. Every owner key with a live frame has
+// one (made by the API from its first frame, 25.12.2026) and it shows every
+// frame of the key; its owner edits it in the book's Profile tab. Its
+// heartbeat line, its constellation of frames, the tags it collected and
+// its frames. A prerendered page, so the link answers 200 (/p/<handle> is
+// sent here by p/[handle].vue).
 import { ApiError } from '~/composables/useApi'
 import { profileFrames, type ApiProfile, type ProfileFrame } from '~/composables/useProfile'
 import { normalizeHandle, handleError } from '~/shared/profile'
@@ -12,6 +14,7 @@ import { frameAccent } from '~/shared/tags'
 import { isFounder, luckyKind } from '~/shared/wall'
 import { readOwnerKey } from '~/shared/owner'
 import { buyLink } from '~/shared/buy'
+import { meLink } from '~/shared/profileBook'
 import { copyText } from '~/shared/clipboard'
 
 const route = useRoute()
@@ -74,7 +77,7 @@ onMounted(() => {
 
 const now = ref(Date.now())
 const beats = computed(() => profile.value
-  ? beatsOf(frames.value, profile.value.giftsGiven, now.value, (f) => isFounder(f.number) || luckyKind(f.number) !== null)
+  ? beatsOf(frames.value, now.value, (f) => isFounder(f.number) || luckyKind(f.number) !== null)
   : [])
 const since = computed(() => beats.value[0]?.t ?? null)
 const days = computed(() => since.value ? Math.max(1, Math.round((now.value - since.value) / 86_400_000)) : 0)
@@ -121,7 +124,7 @@ const day = (t: number | null) => t ? new Date(t).toLocaleDateString('en-US', { 
       </div>
       <div v-else-if="state === 'missing'" class="empty">
         <h1>No one is @{{ handle || '…' }} yet</h1>
-        <p class="muted">The profile may have been taken down. The frames stay on the wall either way.</p>
+        <p class="muted">Check the handle: it may have changed. The frames stay on the wall either way.</p>
         <NuxtLink to="/" class="btn btn--ghost">Back to the wall</NuxtLink>
       </div>
       <div v-else-if="state === 'error'" class="empty">
@@ -163,13 +166,12 @@ const day = (t: number | null) => t ? new Date(t).toLocaleDateString('en-US', { 
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13" /></svg>
                 Share profile
               </button>
-              <NuxtLink v-if="mine" to="/me#profile" class="btn btn--ghost btn--lg">Edit profile</NuxtLink>
+              <NuxtLink v-if="mine" :to="meLink('edit')" class="btn btn--ghost btn--lg">Edit profile</NuxtLink>
             </div>
             <p v-if="toast" class="toast" role="status">{{ toast }}</p>
           </div>
           <dl class="stats">
             <div><dt>Heartbeats</dt><dd>{{ frames.length }}</dd></div>
-            <div><dt>Gifts given</dt><dd>{{ profile.giftsGiven.length }}</dd></div>
             <div><dt>Tags</dt><dd>{{ tagsHeld }}<small> / 6</small></dd></div>
             <div v-if="closest !== null"><dt>From the heart</dt><dd>{{ closest }}<small>&nbsp;{{ closest === 1 ? 'cell' : 'cells' }}</small></dd></div>
           </dl>

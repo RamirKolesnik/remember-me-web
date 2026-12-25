@@ -52,7 +52,6 @@ export function useApi() {
     request<T>(path, { method: 'POST', body: JSON.stringify(body), headers })
   const put = <T>(path: string, body: unknown, headers?: Headers) =>
     request<T>(path, { method: 'PUT', body: JSON.stringify(body), headers })
-  const del = <T>(path: string, headers?: Headers) => request<T>(path, { method: 'DELETE', headers })
 
   /** The owner key header (see shared/owner.ts): made on first use. */
   const owner = (): Headers => ({ [OWNER_HEADER]: ownerKey() })
@@ -64,7 +63,7 @@ export function useApi() {
 
   return {
     live,
-    /** Whether this browser has an owner key yet (one is made on the first purchase or profile). */
+    /** Whether this browser has an owner key yet (one is made on the first purchase or gift opened). */
     hasOwnerKey: () => readOwnerKey() !== null,
     /** A frame's 9:16 story picture. */
     storyUrl: (id: number) => `${base}/frames/${id}/story.jpg`,
@@ -96,7 +95,6 @@ export function useApi() {
       country: () => get<CountryAnswer>('/me/country'),
       profile: () => get<MyProfileAnswer>('/me/profile', ownerIfAny()),
       saveProfile: (body: ProfileRequest) => put<MyProfileAnswer>('/me/profile', body, owner()),
-      deleteProfile: () => del<unknown>('/me/profile', owner()),
       /** Name (or rename) the community a frame of yours heads. */
       nameCommunity: (body: CommunityRequest) => put<CommunityAnswer>('/me/communities', body, owner()),
     },

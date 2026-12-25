@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // A profile's heartbeat line: a spike per frame (gold for Founders and lucky
-// numbers), a fainter dashed one per gift given, and a live dot at "now".
-// A frame's label flies to it on the wall.
+// numbers) and a live dot at "now". A frame's label flies to it on the wall.
 import type { WallFrame } from '~/composables/useWall'
 import { ecgPaths, type Beat } from '~/shared/pulse'
 import { isFounder, luckyKind } from '~/shared/wall'
@@ -28,12 +27,11 @@ const first = computed(() => props.beats[0]?.t ?? null)
         <svg class="beats__line" viewBox="0 0 1000 160" preserveAspectRatio="none" aria-hidden="true">
           <path class="beats__path" :d="paths.line" />
           <path v-if="paths.gold" class="beats__gold" :d="paths.gold" />
-          <path v-if="paths.gifts" class="beats__gift" :d="paths.gifts" />
         </svg>
         <span class="beats__now" aria-hidden="true" />
         <template v-for="(b, i) in beats" :key="i">
           <NuxtLink
-            v-if="b.kind === 'frame' && b.frame?.number"
+            v-if="b.frame.number"
             class="beat"
             :class="{ 'beat--gold': b.gold, 'beat--low': b.row === 1 }"
             :style="{ left: left(b) }"
@@ -43,10 +41,6 @@ const first = computed(() => props.beats[0]?.t ?? null)
             <b>{{ mark(b.frame) }}{{ num(b.frame) }}</b>
             <span>{{ day(b.t) }}</span>
           </NuxtLink>
-          <span v-else-if="b.kind === 'gift'" class="beat beat--gift" :class="{ 'beat--low': b.row === 1 }" :style="{ left: left(b) }">
-            <b>{{ b.count === 1 ? 'Gift given' : `${b.count} gifts given` }}</b>
-            <span>{{ day(b.t) }}</span>
-          </span>
         </template>
       </div>
     </div>
@@ -85,7 +79,6 @@ h2 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
   filter: drop-shadow(0 0 6px rgba(229, 69, 58, 0.7));
 }
 .beats__gold { stroke: var(--amber-ink); stroke-width: 3; filter: drop-shadow(0 0 8px rgba(255, 210, 122, 0.8)); animation: beats-in 0.6s 1.2s both; }
-.beats__gift { stroke: var(--accent-ink); stroke-width: 2; stroke-dasharray: 4 3; animation: beats-in 0.6s 1.2s both; }
 /* The line is drawn left to right, like a monitor's trace. */
 @keyframes beats-draw { from { clip-path: inset(-40px 100% -40px 0); } to { clip-path: inset(-40px 0 -40px 0); } }
 @keyframes beats-in { from { opacity: 0; } to { opacity: 1; } }
@@ -125,12 +118,9 @@ h2 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
 .beat--low { top: 44px; }
 .beat--gold { border-color: color-mix(in srgb, var(--amber-ink) 45%, transparent); background: var(--amber-soft); color: var(--amber-ink); }
 .beat--gold:hover { background: color-mix(in srgb, var(--amber) 26%, transparent); color: var(--amber-ink); }
-.beat--gift { top: 206px; border-style: dashed; border-color: color-mix(in srgb, var(--accent-ink) 45%, transparent); background: none; }
-.beat--gift.beat--low { top: 248px; }
-.beat--gift b { font-family: var(--font); font-size: 12px; }
 .beats__axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
-  .beats__line, .beats__gold, .beats__gift, .beats__now { animation: none; }
+  .beats__line, .beats__gold, .beats__now { animation: none; }
 }
 :global(.rm-calm) .beats__now { animation: none; }
 

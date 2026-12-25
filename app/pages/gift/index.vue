@@ -9,6 +9,7 @@ import { ApiError } from '~/composables/useApi'
 import { fromApi, type WallFrame } from '~/composables/useWall'
 import { GIFT_TOKEN, parseGiftToken } from '~/shared/gifts'
 import { rememberMine } from '~/shared/mine'
+import { meLink } from '~/shared/profileBook'
 
 useHead({ title: 'A gift for you — The Living Wall', meta: [{ name: 'referrer', content: 'no-referrer' }] })
 
@@ -121,6 +122,7 @@ const UNWRAP_ERRORS: Record<string, string> = {
   captcha_failed: 'Captcha check failed. Try again.',
 }
 
+const me = useMe()
 async function unwrap() {
   touched.value = true
   if (!ready.value || busy.value) return
@@ -135,6 +137,8 @@ async function unwrap() {
     storyUrl.value = f.storyUrl || api.storyUrl(f.id)
     rememberMine(f.id)
     loadWall(true)
+    // The frame is theirs: their profile is made from it (the header's button shows it).
+    void me.load(true)
     state.value = 'done'
   } catch (err) {
     const code = err instanceof ApiError ? String(err.body.error ?? '') : ''
@@ -179,7 +183,7 @@ const initials = computed(() => name.value.trim().split(/\s+/).map((w) => w[0] ?
         <ShareStory :frame="frame" :story-url="storyUrl" />
         <div class="actions">
           <NuxtLink :to="frame.number ? `/?n=${frame.number}&mine=1&unwrapped=1` : `/?frame=${frame.id}&mine=1&unwrapped=1`" class="btn btn--ghost btn--lg">See it on the wall</NuxtLink>
-          <NuxtLink to="/me" class="btn btn--ghost btn--lg">My frames</NuxtLink>
+          <NuxtLink :to="meLink()" class="btn btn--ghost btn--lg">Your profile</NuxtLink>
         </div>
         <SaveKey />
       </template>

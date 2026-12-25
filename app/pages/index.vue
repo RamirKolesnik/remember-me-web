@@ -7,13 +7,15 @@ import { tierOf } from '~/shared/tiers'
 import { runBench, watchLongTasks } from '~/canvas/bench'
 import { openedQuery } from '~/shared/demo'
 import type { Cell } from '~/shared/nearby'
+import { profileOf } from '~/shared/profileBook'
 
 // The wall page: the wall, and over it the header, Find, the panels, the
 // controls and one card. The state lives in composables: usePanels (what is
 // open, one at a time), useWallFilter (the yellow light), useMine (the
 // visitor's frames), useWallSettings (the switches), useWallFlights (flights
 // and the page's query), useUnwrapped (gifts opened while the wall is open),
-// usePurchase (the purchase book, /?buy=…, over all of it).
+// usePurchase (the book over all of it: the purchase, /?buy=…, and the
+// profile, /?profile=…).
 const { frames, frameAt, status, load, byNumber } = useWall()
 const wall = ref<WallHandle | null>(null)
 const view = ref<WallView | null>(null)
@@ -46,12 +48,15 @@ const yourCommunities = computed(() => {
 })
 useUnwrapped(selected)
 
-// The purchase book. While it is open nothing else is: no panel, card or
-// Find; folded away, it leaves the wall to pick the cell.
+// The book: the purchase (?buy=…) or the profile (?profile=…). While it is
+// open nothing else is: no panel, card or Find; folded away, it leaves the
+// wall to pick the cell.
+const route = useRoute()
 const buy = usePurchase(wall)
 const { open: buyOpen, placing, ghost: buyGhost, suggestions: buySuggest, hover: buyHover, nearFrame: buyNear, communityId: buyCommunity } = buy
+const bookOpen = computed(() => buyOpen.value || profileOf(route.query) !== null)
 const NO_CELLS: Cell[] = []
-watch(buyOpen, (o) => {
+watch(bookOpen, (o) => {
   if (!o) return
   onSelect(null)
   emptyCell.value = null
@@ -140,7 +145,7 @@ watch([status, wall], ([s, w]) => {
 </script>
 
 <template>
-  <div class="page" :class="{ 'page--moving': moving, 'page--buying': buyOpen }">
+  <div class="page" :class="{ 'page--moving': moving, 'page--buying': bookOpen }">
     <main class="stage">
       <ClientOnly>
         <WallCanvas
@@ -273,7 +278,7 @@ watch([status, wall], ([s, w]) => {
       />
 
       <Transition name="bk" :duration="{ enter: 320, leave: 240 }">
-        <PurchaseBook v-if="buyOpen" :buy="buy" />
+        <PurchaseBook v-if="bookOpen" :buy="buy" />
       </Transition>
     </main>
   </div>

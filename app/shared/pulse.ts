@@ -1,6 +1,7 @@
-// A profile's pictures: the heartbeat line (one beat per frame, a fainter one
-// per gift given), the constellation of its frames on the wall, the tag
-// collection and how close it gets to the heart.
+// A profile's pictures: the heartbeat line (one beat per frame), the
+// constellation of its frames on the wall, the tag collection and how close
+// it gets to the heart. Gifts given are never on it: only their giver sees
+// them (the book's Gifts page, 25.12.2026).
 import { cellsToHeart, HEART, tagsOf, ZONES, type Milestones, type TagId } from './wall.ts'
 
 /** Where a profile lives: /p/?u=<handle> (a prerendered page, so the link answers 200). */
@@ -16,7 +17,6 @@ const DAY = 86_400_000
 interface Numbered { id: number; number: number | null; x: number; y: number; size: number }
 
 export interface Beat<F extends Numbered = Numbered> {
-  kind: 'frame' | 'gift'
   /** ms since epoch. */
   t: number
   /** 0…1 along the line, left to right. */
@@ -25,32 +25,24 @@ export interface Beat<F extends Numbered = Numbered> {
   row: 0 | 1
   /** Founder or lucky number: drawn in gold. */
   gold: boolean
-  /** Gifts given that day (gift beats: one per day). */
-  count: number
-  frame: F | null
+  frame: F
 }
 
 /**
- * The beats of a profile in time order: its frames (at `beatAt`) and the
- * days it gave gifts. The line runs from the first beat to `now`; beats are
- * kept at least `gap` apart so they don't sit on one another.
+ * The beats of a profile in time order: its frames, at `beatAt`. The line
+ * runs from the first beat to `now`; beats are kept at least `gap` apart so
+ * they don't sit on one another.
  */
 export function beatsOf<F extends Numbered>(
   frames: readonly (F & { beatAt: number | null })[],
-  giftDays: readonly string[],
   now: number,
   gold: (f: F) => boolean,
   gap = 0.06,
 ): Beat<F>[] {
-  // One gift beat per day, however many were given.
-  const perDay = new Map<string, number>()
-  for (const d of giftDays) perDay.set(d, (perDay.get(d) ?? 0) + 1)
-  const raw: Omit<Beat<F>, 'at' | 'row'>[] = [
-    ...frames.filter((f) => f.beatAt !== null).map((f) => ({ kind: 'frame' as const, t: f.beatAt!, gold: gold(f), count: 1, frame: f })),
-    // A gift day counts from its middle (UTC noon), so it sorts sensibly against frames.
-    ...[...perDay].map(([d, count]) => ({ t: Date.parse(`${d}T12:00:00Z`), count })).filter((g) => Number.isFinite(g.t))
-      .map((g) => ({ kind: 'gift' as const, t: Math.min(g.t, now), gold: false, count: g.count, frame: null })),
-  ].sort((a, b) => a.t - b.t || (a.kind === b.kind ? 0 : a.kind === 'frame' ? -1 : 1))
+  const raw: Omit<Beat<F>, 'at' | 'row'>[] = frames
+    .filter((f) => f.beatAt !== null)
+    .map((f) => ({ t: f.beatAt!, gold: gold(f), frame: f }))
+    .sort((a, b) => a.t - b.t)
   if (!raw.length) return []
   const start = raw[0]!.t
   const span = Math.max(now - start, DAY)
@@ -77,27 +69,23 @@ export function beatsOf<F extends Numbered>(
 }
 
 /** The heartbeat line in a 1000×160 box: flat at y = 100, a spike per beat. */
-export function ecgPaths(beats: readonly Pick<Beat, 'at' | 'kind' | 'gold'>[], width = 1000) {
+export function ecgPaths(beats: readonly Pick<Beat, 'at' | 'gold'>[], width = 1000) {
   const base = 100
   const xOf = (at: number) => 16 + at * (width - 32)
-  const spike = (x: number, gift: boolean) => {
-    const top = gift ? 60 : 20
+  const spike = (x: number) => {
     const r = (n: number) => Math.round(n * 10) / 10
-    return `L${r(x - 14)},${base} L${r(x - 8)},${gift ? 106 : 110} L${r(x)},${top} L${r(x + 8)},${gift ? 112 : 122} L${r(x + 16)},${base}`
+    return `L${r(x - 14)},${base} L${r(x - 8)},110 L${r(x)},20 L${r(x + 8)},122 L${r(x + 16)},${base}`
   }
   let line = `M0,${base}`
   const gold: string[] = []
-  const gifts: string[] = []
   for (const b of beats) {
     const x = xOf(b.at)
-    const s = spike(x, b.kind === 'gift')
+    const s = spike(x)
     line += ` ${s}`
-    const solo = `M${Math.round((x - 14) * 10) / 10},${base} ${s}`
-    if (b.kind === 'gift') gifts.push(solo)
-    else if (b.gold) gold.push(solo)
+    if (b.gold) gold.push(`M${Math.round((x - 14) * 10) / 10},${base} ${s}`)
   }
   line += ` L${width},${base}`
-  return { line, gold: gold.join(' '), gifts: gifts.join(' ') }
+  return { line, gold: gold.join(' ') }
 }
 
 /** Cells between a frame and the heart's glow (0: touching it). */
@@ -141,7 +129,11 @@ export function constellationOf(frames: readonly { id: number; x: number; y: num
   }
 }
 
-/** Every tag in the collection's order, with the numbers of the frames that have it. */
+/**
+ * Every tag in the collection's order, with the numbers of the frames that
+ * have it. "First wave" counts once the second wave opens (until then every
+ * frame has it), as on the cards and the book's seals (shared/tags.ts cardSeals).
+ */
 export const COLLECTION: readonly TagId[] = ['founder', 'lucky', 'heart-neighbour', 'first-wave', 'first-in-zone', 'last-spot']
 
 export function collectionOf(frames: readonly Numbered[], m: Milestones | null): { id: TagId; label: string; numbers: number[] }[] {
@@ -152,6 +144,7 @@ export function collectionOf(frames: readonly Numbered[], m: Milestones | null):
   return COLLECTION.map((id) => {
     const numbers: number[] = []
     let label = LABELS[id]
+    if (id === 'first-wave' && m && m.firstWaveLast === null) return { id, label, numbers }
     for (const f of frames) {
       const t = tagsOf(f, m).find((x) => x.id === id)
       if (!t) continue

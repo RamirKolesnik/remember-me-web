@@ -32,10 +32,8 @@ const emit = defineEmits<{ heart: [] }>()
     </NuxtLink>
     <div v-if="$slots.center" class="head__center"><slot name="center" /></div>
     <div class="head__right">
-      <NuxtLink to="/me" class="head__link" aria-label="My frames">
-        <UiIcon icon="user" />
-        <span>My frames</span>
-      </NuxtLink>
+      <!-- The profile (the book's Profile tab), where "My frames" was. -->
+      <ProfileButton />
       <!-- The gift and the way in: the dock's leather bookmark and the book's red cloth tab. -->
       <NuxtLink :to="buyLink({ gift: true })" class="head__gift" aria-label="Gift a spot">
         <span class="head__face" aria-hidden="true" />
@@ -88,8 +86,6 @@ const emit = defineEmits<{ heart: [] }>()
 }
 .head__name b { font-weight: 900; color: var(--heart); }
 .head__right { display: flex; align-items: center; gap: 10px; }
-.head__link { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-2); text-decoration: none; padding: 0 6px; }
-.head__link:hover { color: var(--ink); }
 
 /* The gift and the way in, in art pixels (--p): as tall as the Find strap (15). */
 .head__gift, .head__cta {
@@ -179,12 +175,6 @@ const emit = defineEmits<{ heart: [] }>()
 /* On the wall the gift is its box alone, a square bookmark. */
 .head--wall .head__gift { width: calc(15 * var(--p)); padding: 0; }
 .head--wall .head__label { display: none; }
-.head--wall .head__link { min-height: var(--tap); padding: 0 var(--s-3); }
-/* Narrow desktops: the name and the chip go first, then "My frames" text. */
-@media (max-width: 1520px) {
-  .head--wall .head__link span { display: none; }
-  .head--wall .head__link { width: var(--tap); padding: 0; justify-content: center; }
-}
 @media (max-width: 1180px) {
   .head--wall .head__name { display: none; }
 }
@@ -202,6 +192,6 @@ const emit = defineEmits<{ heart: [] }>()
   .head__more { display: none; }
   .head__right { gap: 6px; }
   .head__gift { width: calc(15 * var(--p)); padding: 0; }
-  .head__label, .head__link span { display: none; }
+  .head__label { display: none; }
 }
 </style>

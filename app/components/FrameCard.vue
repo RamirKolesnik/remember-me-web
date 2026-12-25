@@ -55,7 +55,7 @@ const caption = computed(() => {
   return parts.join(' · ')
 })
 
-// The owner's public profile, if they made one and show this frame on it.
+// The owner's public profile: every key with a live frame has one (25.12.2026).
 const profile = ref<FrameProfile | null>(null)
 watch(() => props.frame.id, async (id) => {
   profile.value = null
