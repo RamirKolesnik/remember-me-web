@@ -7,10 +7,12 @@
 // Every owner key has a profile from its first frame on (the API makes it):
 // every frame of the key is on it, always public. A key with no frame yet
 // sees what the profile will be; one that only gave gifts sees its gifts.
+//
+// Anybody else's profile opens in the same book, to read only (the guest
+// book, the owner's pick of 26.12.2026): /?who=<handle>, three bookmarks.
 
 import { withoutBuy, type BuyMode } from './buy.ts'
-import { BIO_MAX, handleError, normalizeHandle, PROFILE_NAME_MAX } from './profile.ts'
-import { COLLECTION } from './pulse.ts'
+import { BIO_MAX, HANDLE_MAX, handleError, normalizeHandle, PROFILE_NAME_MAX } from './profile.ts'
 import { RANK_PAGES, type RankPage } from './ranks.ts'
 import { cardSeals } from './tags.ts'
 import { containsLink, FOUNDERS, HEART_NEIGHBOURS, type Milestones, type TagId } from './wall.ts'
@@ -55,12 +57,59 @@ export function meLegacyPage(hash: string): ProfilePage {
   return 'overview'
 }
 
-/** What a page of the book shows: a step of the purchase, a page of the profile or one of the ranks (shared/ranks.ts). */
-export type BookLeaf = { tab: 'buy'; mode: BuyMode; step: number } | { tab: 'profile'; page: ProfilePage } | { tab: 'ranks'; page: RankPage }
+// ---- Somebody's profile, to read -----------------------------------------------
 
-/** The book's order: For me's steps, the gift's, the profile's pages, then the ranks, as the tabs and bookmarks sit. */
+/** The bookmarks of somebody's profile, top to bottom: no gifts, no key, nothing to edit. */
+export const GUEST_MARKS = ['overview', 'medals', 'frames'] as const
+export type GuestPage = typeof GUEST_MARKS[number]
+
+/** Whose profile /?who=<handle>&page=… opens and at which page; null without a handle. */
+export function guestOf(q: Query): { handle: string; page: GuestPage } | null {
+  const handle = normalizeHandle(typeof q.who === 'string' ? q.who : '').slice(0, HANDLE_MAX + 1)
+  if (!handle) return null
+  const p = String(q.page ?? '')
+  return { handle, page: (GUEST_MARKS as readonly string[]).includes(p) ? (p as GuestPage) : 'overview' }
+}
+
+/** The address with the book at a page of somebody's profile (Overview goes unsaid). */
+export function guestQuery(q: Query, handle: string, page: GuestPage = 'overview'): Query {
+  return { ...withoutBuy(q), who: handle, ...(page === 'overview' ? {} : { page }) }
+}
+
+/** A link that opens the book at somebody's profile. */
+export function guestLink(handle: string): { path: string; query: Record<string, string> } {
+  return { path: '/', query: { who: handle } }
+}
+
+/** A profile's link to share: /p/?u=<handle>, a prerendered page (it answers 200) that opens the book. */
+export function profileLink(origin: string, baseURL: string, handle: string): string {
+  const base = `/${baseURL.replace(/^\/+|\/+$/g, '')}/`.replace(/\/+/g, '/')
+  return `${origin.replace(/\/+$/, '')}${base}p/?u=${encodeURIComponent(handle)}`
+}
+
+/** "Fly through all": every frame in turn, oldest first (/?tour=…); null when there is nothing to tour. */
+export function tourLink(frames: readonly { number: number | null }[]): { path: string; query: { tour: string } } | null {
+  const numbers = frames.map((f) => f.number).filter((n) => n !== null)
+  return numbers.length > 1 ? { path: '/', query: { tour: numbers.join(',') } } : null
+}
+
+// ---- The pages' order ----------------------------------------------------------
+
+/**
+ * What a page of the book shows: a step of the purchase, a page of the
+ * profile, one of the ranks (shared/ranks.ts) or of somebody's profile (whose:
+ * useGuestBook).
+ */
+export type BookLeaf =
+  | { tab: 'buy'; mode: BuyMode; step: number }
+  | { tab: 'profile'; page: ProfilePage }
+  | { tab: 'ranks'; page: RankPage }
+  | { tab: 'guest'; page: GuestPage }
+
+/** The book's order: For me's steps, the gift's, the profile's pages, the ranks, then somebody's profile, as the tabs and bookmarks sit. */
 export function leafRank(l: BookLeaf): number {
   if (l.tab === 'buy') return (l.mode === 'gift' ? 10 : 0) + l.step
+  if (l.tab === 'guest') return 40 + GUEST_MARKS.indexOf(l.page)
   if (l.tab === 'ranks') return 30 + RANK_PAGES.indexOf(l.page)
   return 20 + PAGES.indexOf(l.page)
 }
@@ -98,7 +147,7 @@ export interface Seal {
 }
 
 /** Every seal, in the board's order. */
-export const SEAL_ORDER: readonly TagId[] = COLLECTION
+export const SEAL_ORDER: readonly TagId[] = ['founder', 'lucky', 'heart-neighbour', 'first-wave', 'first-in-zone', 'last-spot']
 
 const SEAL_WORDS: Record<TagId, { label: string; title: string }> = {
   'founder': { label: 'Founder', title: `One of the first ${FOUNDERS.toLocaleString('en-US')} frames on the wall` },
@@ -148,7 +197,7 @@ export function hasNewSeal(seals: readonly Seal[], seen: string | null): boolean
 
 const DAY = 86_400_000
 
-/** Days on the wall since the first frame became the key's (at least 1; as the public profile counts them). */
+/** Days on the wall since the first frame became the key's (at least 1). */
 export function daysOnWall(first: number | null, now: number): number {
   return first === null ? 0 : Math.max(1, Math.round((now - first) / DAY))
 }
@@ -156,6 +205,11 @@ export function daysOnWall(first: number | null, now: number): number {
 /** "Dec 7": a day in the book. */
 export function shortDay(ms: number | null): string {
   return ms === null ? '' : new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
+/** The portrait's side on a profile's left page, art pixels: smaller over a two-line name or a long bio, so the words fit under it. */
+export function portraitOf(p: { name: string; bio: string }): number {
+  return p.bio.length + (p.name.length > 20 ? 40 : 0) > 90 ? 20 : 30
 }
 
 /** #4,812 */

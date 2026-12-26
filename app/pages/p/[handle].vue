@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { guestLink } from '~/shared/profileBook'
+
 // /p/<handle>: reached through the SPA fallback (404.html) and sent on to the
-// profile page, /p/?u=<handle>, which answers 200 for link previews.
+// book over the wall, open at that profile.
 const route = useRoute()
-await navigateTo({ path: '/p', query: { u: String(route.params.handle ?? '') } }, { replace: true })
+await navigateTo(guestLink(String(route.params.handle ?? '')), { replace: true })
 </script>
 
 <template>

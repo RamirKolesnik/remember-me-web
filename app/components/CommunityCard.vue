@@ -6,7 +6,7 @@ import type { WallFrame } from '~/composables/useWall'
 import type { CommunityInfo } from '~/composables/useCommunities'
 import { communityLink } from '~/shared/share'
 import { copyText } from '~/shared/clipboard'
-import { profileRoute } from '~/shared/pulse'
+import { guestLink, meLink } from '~/shared/profileBook'
 import { ordinal } from '~/shared/countries'
 import { buyLink } from '~/shared/buy'
 
@@ -14,6 +14,7 @@ const props = defineProps<{ id: number }>()
 const emit = defineEmits<{ close: []; head: [frame: WallFrame] }>()
 const config = useRuntimeConfig()
 const { info } = useCommunities()
+const me = useMe()
 
 const c = ref<CommunityInfo | null>(null)
 const state = ref<'loading' | 'ok' | 'missing'>('loading')
@@ -26,6 +27,11 @@ watch(() => props.id, async (id) => {
 }, { immediate: true })
 
 const fmt = (n: number) => n.toLocaleString('en-US')
+/** The head's profile in the book; the visitor's own at their Profile tab. */
+const headProfile = computed(() => {
+  const h = c.value?.headHandle
+  return !h ? null : me.profile.value?.handle === h ? meLink() : guestLink(h)
+})
 const headNumber = computed(() => c.value?.head.number ? `Heartbeat #${fmt(c.value.head.number)}` : '')
 
 const toast = ref<string | null>(null)
@@ -74,7 +80,7 @@ async function share() {
         </span>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
       </button>
-      <NuxtLink v-if="c.headHandle" class="comm__profile" :to="profileRoute(c.headHandle)">@{{ c.headHandle }} · Profile →</NuxtLink>
+      <NuxtLink v-if="headProfile" class="comm__profile" :to="headProfile">@{{ c.headHandle }} · Profile →</NuxtLink>
       <div class="comm__actions">
         <button type="button" class="act" @click="share">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 6l-4-4-4 4M12 2v13" /></svg>

@@ -4,13 +4,13 @@
 // communities by members, buyers by the points of the zones they bought in
 // (ZONE_POINTS in wall.ts). Open to everyone, with or without a frame.
 
-import type { WallFrame } from '../composables/useWall.ts'
 import type { BuyerRow, BuyersTop, CommunityTopRow, CountryStats, MyRankAnswer } from './api.ts'
 import { withoutBuy } from './buy.ts'
 import { countryName } from './countries.ts'
+import type { DemoPerson } from './demoPeople.ts'
 import { initialsOf } from './frames.ts'
 import { tierOf } from './tiers.ts'
-import { byPoints, isHeart, NOTHING_SOLD, pointsOf, ZONE_POINTS, zoneOfCell, ZONES, type ZoneCounts, type ZoneId } from './wall.ts'
+import { byPoints, NOTHING_SOLD, pointsOf, ZONE_POINTS, zoneOfCell, ZONES, type ZoneCounts, type ZoneId } from './wall.ts'
 
 /** The bookmarks, top to bottom; each is one page. */
 export const RANK_PAGES = ['countries', 'communities', 'buyers'] as const
@@ -100,44 +100,22 @@ export function pointsLines(n: ZoneCounts): PointsLine[] {
 
 // ---- The demo wall (no API) ----------------------------------------------------
 
-/** Someone on the demo site: their profile and their frames. */
-export interface DemoBuyer { handle: string; name: string; photoUrl: string | null; frames: readonly WallFrame[] }
-
-const scramble = (id: number) => {
-  let h = Math.imul(id ^ 0x9e3779b9, 0x85ebca6b)
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
-  return (h ^ (h >>> 16)) >>> 0
-}
-
 /**
- * The buyers' ranking of the demo wall. Its frames have no owners, so they are
- * dealt out, the same way every time: most people have one frame, a few dozen
- * have several. `me`: the visitor's own demo frames, theirs and nobody else's.
- * Gifts count for nobody, as in the API.
+ * The buyers' ranking of the demo wall's people (dealOut in
+ * shared/demoPeople.ts; 'me' is the visitor). Gifts count for nobody, as in
+ * the API.
  */
-export function demoRanks(wall: readonly WallFrame[], me: DemoBuyer | null, limit = 50): BuyersTop & { mine: MyRankAnswer } {
-  const COLLECTORS = 40
-  const own = new Set(me?.frames.map((f) => f.id))
-  const people = new Map<string, DemoBuyer & { frames: WallFrame[] }>()
-  for (const f of wall) {
-    if (f.gift || own.has(f.id) || isHeart(f.x, f.y, f.size)) continue
-    const h = scramble(f.id)
-    // One frame in six goes to a collector, more often to the first of them.
-    const key = h % 6 === 0 ? `c${Math.floor(COLLECTORS * ((h >>> 8) / 0x1000000) ** 2)}` : `f${f.id}`
-    const p = people.get(key)
-    if (p) p.frames.push(f)
-    else people.set(key, { handle: `hb${f.number ?? f.id}`, name: f.name, photoUrl: f.photoUrl, frames: [f] })
-  }
-  const bought = me?.frames.filter((f) => !f.gift) ?? []
-  if (me && bought.length) people.set('me', { ...me, frames: bought })
-  const list = [...people].map(([key, p]) => {
+export function demoRanks(people: ReadonlyMap<string, DemoPerson>, limit = 50): BuyersTop & { mine: MyRankAnswer } {
+  const list = [...people].flatMap(([key, p]) => {
+    const bought = p.frames.filter((f) => !f.gift)
+    if (!bought.length) return []
     const zones: Record<ZoneId, number> = { ...NOTHING_SOLD }
     let reachedAt = 0
-    for (const f of p.frames) {
+    for (const f of bought) {
       zones[zoneOfCell(f.x, f.y).id]++
       reachedAt = Math.max(reachedAt, f.number ?? f.id)
     }
-    return { key, reachedAt, points: pointsOf(zones), row: { place: 0, handle: p.handle, name: p.name, photoUrl: p.photoUrl, points: pointsOf(zones), zones } }
+    return [{ key, reachedAt, points: pointsOf(zones), row: { place: 0, handle: p.handle, name: p.name, photoUrl: p.photoUrl, points: pointsOf(zones), zones } }]
   }).sort(byPoints)
   list.forEach((b, i) => { b.row.place = i + 1 })
   return {

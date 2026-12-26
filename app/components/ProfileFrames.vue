@@ -1,30 +1,33 @@
 <script setup lang="ts">
-import type { MeFrame } from '~/composables/useMe'
+import type { ShownFrame } from '~/composables/useShownProfile'
 import { hashNum, shortDay } from '~/shared/profileBook'
 import { cardSeals } from '~/shared/tags'
 import { tierOf } from '~/shared/tiers'
 import { zoneOfCell, type TagId } from '~/shared/wall'
 
-// Every frame of the key, newest first, each with its seals' glyphs; the one
-// picked on the right page in its pewter frame, its note and seals, a flight
-// to it on the wall, and the community round it when it has people round it
-// or heads one (CommunityEditor, from the old My frames page). Every frame is
-// always on the public profile too.
+// Every frame of the profile shown (the visitor's own or somebody's,
+// useShownProfile), newest first, each with its seals' glyphs; the one picked
+// on the right page in its pewter frame, its note and seals and a flight to it
+// on the wall. On your own, also the community round it when it has people
+// round it or heads one (CommunityEditor, from the old My frames page); on
+// somebody's, the flight through all of them. Every frame is always on the
+// public profile too.
 defineProps<{ side: 'left' | 'right' | 'phone' }>()
 const me = useMe()
-const book = useProfileBook()
+const { own, frames, flyThrough, book } = useShownProfile()
 const { milestones } = usePricing()
 const ui = book.ui
 
-const list = computed(() => [...me.frames.value].reverse())
-const sel = computed<MeFrame | null>(() => me.frames.value.find((f) => f.id === ui.frame) ?? list.value[0] ?? null)
-const zone = (f: MeFrame) => tierOf(zoneOfCell(f.x, f.y).id).name
-const sealsOf = (f: MeFrame) => cardSeals(f, milestones.value).map((s) => s.id).filter((id): id is TagId => id !== 'heart')
+const list = computed(() => [...frames.value].reverse())
+const sel = computed<ShownFrame | null>(() => frames.value.find((f) => f.id === ui.frame) ?? list.value[0] ?? null)
+const zone = (f: ShownFrame) => tierOf(zoneOfCell(f.x, f.y).id).name
+const sealsOf = (f: ShownFrame) => cardSeals(f, milestones.value).map((s) => s.id).filter((id): id is TagId => id !== 'heart')
 const community = computed(() => {
   const f = sel.value
-  if (!f) return null
-  const own = me.communities.value.find((c) => c.headFrameId === f.id) ?? null
-  return own || (f.members > 0 && !f.inGroup) ? { members: f.members, own } : null
+  if (!own || !f) return null
+  const members = f.members ?? 0
+  const headed = me.communities.value.find((c) => c.headFrameId === f.id) ?? null
+  return headed || (members > 0 && !f.inGroup) ? { members, own: headed } : null
 })
 function pick(id: number) {
   ui.frame = id
@@ -36,7 +39,7 @@ function pick(id: number) {
   <!-- The list. -->
   <template v-if="side === 'left'">
     <div class="bk__row">
-      <span class="bk__label">Your frames</span>
+      <span class="bk__label">{{ own ? 'Your frames' : 'Their frames' }}</span>
       <span class="bk__meta"><span class="bk__num">{{ list.length }}</span> {{ list.length === 1 ? 'heartbeat' : 'heartbeats' }}</span>
     </div>
     <div class="bk__body pf__list">
@@ -49,7 +52,7 @@ function pick(id: number) {
         </span>
       </button>
     </div>
-    <p class="bk__small">Every frame bought with your key is here, and on your public profile.</p>
+    <p v-if="own" class="bk__small">Every frame bought with your key is here, and on your public profile.</p>
   </template>
 
   <!-- The frame picked, or its community. -->
@@ -77,11 +80,13 @@ function pick(id: number) {
         <template v-else>
           <span class="bk__label pf__head">Heartbeat <span class="bk__num">{{ hashNum(sel.number) }}</span></span>
           <p v-if="sel.note" class="bk__people">{{ sel.note }}</p>
-          <div class="pf__acts">
-            <button type="button" class="bk__chip" @click="book.flyTo(sel)"><BookIcon icon="plane" /> Fly to it</button>
-            <button v-if="community" type="button" class="bk__chip" @click="ui.community = true"><BookIcon icon="people" /> {{ community.own ? community.own.name : 'Community' }}</button>
-          </div>
         </template>
+      </div>
+      <!-- Under the list, however long it is. -->
+      <div v-if="!(ui.community && community)" class="pf__acts">
+        <button type="button" class="bk__chip" @click="book.flyTo(sel)"><BookIcon icon="plane" /> Fly to it</button>
+        <button v-if="flyThrough && list.length > 1" type="button" class="bk__chip" @click="flyThrough">Fly to all</button>
+        <button v-if="community" type="button" class="bk__chip" @click="ui.community = true"><BookIcon icon="people" /> {{ community.own ? community.own.name : 'Community' }}</button>
       </div>
     </template>
 
@@ -105,6 +110,7 @@ function pick(id: number) {
         </div>
         <div class="pf__acts">
           <button type="button" class="bk__chip" @click="book.flyTo(sel)"><BookIcon icon="plane" /> Fly to it</button>
+          <button v-if="flyThrough && list.length > 1" type="button" class="bk__chip" @click="flyThrough">Fly through all</button>
           <button v-if="community" type="button" class="bk__chip" @click="ui.community = true"><BookIcon icon="people" /> {{ community.own ? community.own.name : 'Community' }}</button>
         </div>
       </template>

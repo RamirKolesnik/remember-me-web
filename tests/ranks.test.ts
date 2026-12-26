@@ -5,6 +5,7 @@ import {
 } from '../app/shared/ranks.ts'
 import { NOTHING_SOLD, pointsOf, ZONE_POINTS, zoneOfCell, type ZoneId } from '../app/shared/wall.ts'
 import { tierOf } from '../app/shared/tiers.ts'
+import { dealOut } from '../app/shared/demoPeople.ts'
 import type { WallFrame } from '../app/composables/useWall.ts'
 
 const frame = (id: number, x: number, y: number, over: Partial<WallFrame> = {}): WallFrame => ({
@@ -70,18 +71,18 @@ test('the demo ranking: the same every time, gifts for nobody, the visitor on th
   const mine = [frame(1, near.x, near.y), frame(2, far.x, far.y, { gift: 'unwrapped' })]
   const all = [...wall, ...mine, frame(3, near.x, near.y, { gift: 'wrapped' })]
   const me = { handle: 'me', name: 'Me', photoUrl: null, frames: mine }
-  const top = demoRanks(all, me, 5)
-  assert.deepEqual(demoRanks(all, me, 5), top)
+  const top = demoRanks(dealOut(all, me), 5)
+  assert.deepEqual(demoRanks(dealOut(all, me), 5), top)
   assert.equal(top.buyers.length, 5)
   assert.deepEqual(top.buyers.map((b) => b.place), [1, 2, 3, 4, 5])
   assert.equal(top.mine.of, top.total)
   // One frame in the Chambers; the gift they opened brings nothing.
   assert.equal(top.mine.rank!.points, ZONE_POINTS[1])
   // Every point of the wall is somebody's, once.
-  const everyone = demoRanks(all, me, 1000).buyers
+  const everyone = demoRanks(dealOut(all, me), 1000).buyers
   const outer = wall.reduce((s, f) => s + ZONE_POINTS[zoneOfCell(f.x, f.y).id], 0)
   assert.equal(everyone.reduce((s, b) => s + b.points, 0), outer + ZONE_POINTS[1])
   assert.ok(everyone.every((b, i) => !i || everyone[i - 1]!.points >= b.points))
   // Nobody's frames: no place, and the wall is ranked all the same.
-  assert.equal(demoRanks(all, null).mine.rank, null)
+  assert.equal(demoRanks(dealOut(all, null)).mine.rank, null)
 })

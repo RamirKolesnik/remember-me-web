@@ -18,6 +18,8 @@ const state = {
   at: { communities: 0, buyers: 0 },
   /** The owner key `me` was asked for with. */
   key: null as string | null,
+  /** How far each page's list is scrolled while the book is open, px. */
+  scroll: { countries: 0, communities: 0, buyers: 0 } as Record<RankPage, number>,
 }
 
 /**
@@ -32,6 +34,7 @@ export function useRanks() {
   const api = useApi()
   const me = useMe()
   const { frames } = useWall()
+  const people = useDemoPeople()
   const { stats, mine: myCountry } = useCountries()
   const { top: shortTop, info } = useCommunities()
 
@@ -65,11 +68,10 @@ export function useRanks() {
     }
   }
 
-  // Demo: dealt out from the wall; the visitor's own frames are the ones of the demo profile.
+  // Demo: the wall's people; the visitor's own frames are the ones of the demo profile.
   const demo = computed(() => {
     if (api.live || !frames.value.length) return null
-    const p = me.profile.value
-    return demoRanks(frames.value, p ? { handle: p.handle, name: p.name, photoUrl: p.photoUrl, frames: me.frames.value } : null, LIST)
+    return demoRanks(people.value, LIST)
   })
   const buyers = computed(() => (api.live ? state.buyers.value : demo.value))
   const myRank = computed(() => (api.live ? state.me.value : demo.value?.mine)?.rank ?? null)
@@ -107,5 +109,5 @@ export function useRanks() {
     buyers: myRank.value && buyerRow(myRank.value, myRank.value.handle),
   }))
 
-  return { page, go, load, rows, totals, own, myRank, myCountry, stats, failed: state.failed }
+  return { page, go, load, rows, totals, own, myRank, myCountry, stats, failed: state.failed, scroll: state.scroll }
 }

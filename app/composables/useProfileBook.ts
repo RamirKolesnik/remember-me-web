@@ -1,4 +1,5 @@
 import type { WallFrame } from '~/composables/useWall'
+import { flyAfresh } from '~/composables/useWallFlights'
 import type { ProfilePic } from '~/composables/useMe'
 import { withoutBuy, type BuyMode } from '~/shared/buy'
 import { buyQuery, profileOf, profileQuery, type ProfilePage } from '~/shared/profileBook'
@@ -40,6 +41,7 @@ export function useProfileBook() {
   }
   /** The book closes and the wall flies to the frame. */
   function flyTo(f: Pick<WallFrame, 'id' | 'number'>) {
+    flyAfresh()
     navigateTo({ path: '/', query: f.number ? { n: String(f.number) } : { frame: String(f.id) } })
   }
   function pickSeal(id: TagId) {

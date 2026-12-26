@@ -1,5 +1,5 @@
-/* The book's words (components/PurchaseBook.vue and the profile's pages,
-   Profile*.vue): labels, headings, lines, fields, buttons. Each of them takes
+/* The book's words (components/PurchaseBook.vue and the profiles' pages,
+   Profile*.vue, Guest*.vue): labels, headings, lines, fields, buttons. Each of them takes
    it as a scoped style (<style scoped src>). Everything is measured in art
    pixels: --p is one of them in CSS px, set by the book's scene. */
 
@@ -21,6 +21,8 @@
   text-align: center;
 }
 .bk__show .bk__small { text-align: center; }
+/* What people wrote can outgrow the page: then it scrolls, from its top. */
+.bk__show--long { justify-content: safe center; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5E424B transparent; }
 /* Long text or an error can outgrow the page: then the page scrolls, its footer stays. */
 .bk__body {
   flex: 1;

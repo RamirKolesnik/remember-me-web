@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  buyQuery, daysOnWall, hashNum, hasNewSeal, keyFileText, leafRank, leafTurn, markOpen, maskedKey, meLegacyPage, meLink,
-  PROFILE_MARKS, profileFormErrors, profileOf, profileQuery, sealsOf, sealTally, shownPage, type BookLeaf,
+  buyQuery, daysOnWall, GUEST_MARKS, guestLink, guestOf, guestQuery, hashNum, hasNewSeal, keyFileText, leafRank, leafTurn, markOpen, maskedKey, meLegacyPage, meLink,
+  PROFILE_MARKS, portraitOf, profileFormErrors, profileLink, profileOf, profileQuery, sealsOf, sealTally, shownPage, tourLink, type BookLeaf,
 } from '../app/shared/profileBook.ts'
 import { NO_MILESTONES } from '../app/shared/wall.ts'
 
@@ -20,6 +20,34 @@ test('the tabs swap the purchase for the profile in the address and back', () =>
   const q = { buy: 'gift', at: '3,4', n: '12' }
   assert.deepEqual(profileQuery(q, 'frames'), { n: '12', profile: 'frames' })
   assert.deepEqual(buyQuery({ profile: 'key', n: '12' }, 'gift'), { n: '12', buy: 'gift' })
+})
+
+test("?who opens the book at somebody's profile", () => {
+  assert.equal(guestOf({}), null)
+  for (const v of ['', ' @ ', undefined, null, ['a', 'b']]) assert.equal(guestOf({ who: v }), null)
+  assert.deepEqual(guestOf({ who: '@Aziza ' }), { handle: 'aziza', page: 'overview' })
+  assert.deepEqual(guestOf({ who: 'hb2', page: 'frames' }), { handle: 'hb2', page: 'frames' })
+  for (const p of ['key', 'gifts', 'edit', 'nope']) assert.equal(guestOf({ who: 'hb2', page: p })!.page, 'overview', 'nothing of the owner only')
+  assert.deepEqual(guestLink('hb2'), { path: '/', query: { who: 'hb2' } })
+})
+
+test("somebody's profile and the book's other tabs swap in the address", () => {
+  assert.deepEqual(guestQuery({ ranks: 'buyers', n: '12' }, 'hb2'), { n: '12', who: 'hb2' })
+  assert.deepEqual(guestQuery({ who: 'hb2', page: 'frames' }, 'hb2', 'medals'), { who: 'hb2', page: 'medals' })
+  assert.deepEqual(guestQuery({ who: 'hb2', page: 'frames' }, 'hb2'), { who: 'hb2' })
+  assert.deepEqual(profileQuery({ who: 'hb2', page: 'frames' }, 'overview'), { profile: 'overview' })
+  assert.deepEqual(buyQuery({ who: 'hb2', page: 'frames' }, 'me'), { buy: 'me' })
+})
+
+test("a profile's link to share: a prerendered page with the handle in the query", () => {
+  assert.equal(profileLink('https://ramirkolesnik.github.io', '/remember-me-web/', 'aziza'), 'https://ramirkolesnik.github.io/remember-me-web/p/?u=aziza')
+  assert.equal(profileLink('http://localhost:3000/', '/', 'a_b'), 'http://localhost:3000/p/?u=a_b')
+})
+
+test('the flight through all the frames needs two of them', () => {
+  assert.equal(tourLink([]), null)
+  assert.equal(tourLink([{ number: 7 }, { number: null }]), null)
+  assert.deepEqual(tourLink([{ number: 212 }, { number: 777 }]), { path: '/', query: { tour: '212,777' } })
 })
 
 test('old My frames addresses land on the profile', () => {
@@ -44,6 +72,11 @@ test('the book turns forward from the purchase to the profile and along its book
   assert.equal(leafTurn({ tab: 'profile', page: 'edit' }, { tab: 'ranks', page: 'countries' }), 1)
   assert.equal(leafTurn({ tab: 'ranks', page: 'communities' }, buyers), 1)
   assert.equal(leafTurn(buyers, me0), -1)
+  // Somebody's profile after them: opened from the ranks it turns forward, closed it turns back.
+  const guest = GUEST_MARKS.map((page): BookLeaf => ({ tab: 'guest', page }))
+  assert.equal(leafTurn(buyers, guest[0]!), 1)
+  assert.equal(leafTurn(guest[2]!, buyers), -1)
+  assert.deepEqual(guest.map(leafRank), guest.map(leafRank).sort((a, b) => a - b))
   // The purchase's own order stays: For me's steps, then the gift's.
   assert.equal(leafTurn({ tab: 'buy', mode: 'me', step: 2 }, { tab: 'buy', mode: 'gift', step: 0 }), 1)
   const ranks = PROFILE_MARKS.map((page) => leafRank({ tab: 'profile', page }))
@@ -97,6 +130,13 @@ test('the ledger: days on the wall, numbers', () => {
   assert.equal(daysOnWall(0, 18 * day), 18)
   assert.equal(hashNum(4812), '#4,812')
   assert.equal(hashNum(null), '')
+})
+
+test('the portrait makes room for a long name and a long bio', () => {
+  assert.equal(portraitOf({ name: 'Aziza', bio: '' }), 30)
+  assert.equal(portraitOf({ name: 'Aziza', bio: 'x'.repeat(80) }), 30)
+  assert.equal(portraitOf({ name: 'Aziza', bio: 'x'.repeat(160) }), 20)
+  assert.equal(portraitOf({ name: 'Aleksandra Konstantinopolskaya', bio: 'x'.repeat(60) }), 20)
 })
 
 test('the profile form says what is wrong, field by field', () => {

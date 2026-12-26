@@ -3,7 +3,7 @@ import type { WallFrame } from '~/composables/useWall'
 import { isHeart, zoneOfFrame, type TagId } from '~/shared/wall'
 import { cardSeals } from '~/shared/tags'
 import { tierOf } from '~/shared/tiers'
-import { profileRoute } from '~/shared/pulse'
+import { guestLink, meLink } from '~/shared/profileBook'
 import { buyLink } from '~/shared/buy'
 import type { FrameProfile } from '~/composables/useProfile'
 import type { CommunityInfo } from '~/composables/useCommunities'
@@ -38,7 +38,6 @@ const emit = defineEmits<{
   sheet: [top: number]
 }>()
 
-const api = useApi()
 // A frame of the wall comes without its note: it arrives a moment later.
 const whole = useFrameDetail(() => props.frame)
 const note = computed(() => whole.value.note)
@@ -56,13 +55,17 @@ const caption = computed(() => {
 })
 
 // The owner's public profile: every key with a live frame has one (25.12.2026).
+// It opens in the book; the visitor's own at their Profile tab.
+const me = useMe()
+const ownerOf = useFrameOwner()
 const profile = ref<FrameProfile | null>(null)
 watch(() => props.frame.id, async (id) => {
   profile.value = null
-  if (!api.live || props.frame.gift === 'wrapped' || heart.value) return
-  const p = await profileOf(api, id)
+  if (heart.value) return
+  const p = await ownerOf(props.frame)
   if (props.frame.id === id) profile.value = p
 }, { immediate: true })
+const own = computed(() => !!profile.value && me.profile.value?.handle === profile.value.handle)
 
 // The community this frame is in (as a member or its head): a line that opens its plate.
 const { info } = useCommunities()
@@ -118,7 +121,7 @@ const seals = computed(() => cardSeals(props.frame, milestones.value))
         <UiIcon icon="plus" :size="12" />
         Claim a spot nearby
       </button>
-      <NuxtLink v-if="profile" class="fc__who" :to="profileRoute(profile.handle)" title="Public profile">
+      <NuxtLink v-if="profile" class="fc__who" :to="own ? meLink() : guestLink(profile.handle)" :title="own ? 'Your profile' : `The profile of ${profile.name}`">
         <UiIcon icon="user" :size="12" />
         <span>@{{ profile.handle }}</span>
       </NuxtLink>
@@ -130,18 +133,6 @@ const seals = computed(() => cardSeals(props.frame, milestones.value))
     </button>
   </CardFolio>
 </template>
-
-<script lang="ts">
-// Profiles a card has looked up, by frame id (null: none), for a minute.
-const profiles = new Map<number, { at: number; p: Promise<FrameProfile | null> }>()
-function profileOf(api: ReturnType<typeof useApi>, id: number): Promise<FrameProfile | null> {
-  const hit = profiles.get(id)
-  if (hit && Date.now() - hit.at < 60_000) return hit.p
-  const p = api.frames.profile(id).catch(() => null)
-  profiles.set(id, { at: Date.now(), p })
-  return p
-}
-</script>
 
 <style scoped src="../assets/charter.css"></style>
 

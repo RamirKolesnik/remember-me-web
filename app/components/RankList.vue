@@ -25,6 +25,10 @@ const own = computed(() => ranks.own.value[props.page])
 /** Lines of the list a phone surely shows without scrolling. */
 const IN_SIGHT = 6
 const pinned = computed(() => (props.phone && !rows.value?.slice(0, IN_SIGHT).some((r) => r.mine) ? own.value : null))
+// Back from somebody's profile, the list is where it was left (until the book closes).
+const list = ref<HTMLElement | null>(null)
+watch(list, (el) => { if (el) el.scrollTop = ranks.scroll[props.page] }, { flush: 'post' })
+const onScroll = () => { if (list.value) ranks.scroll[props.page] = list.value.scrollTop }
 const failed = computed(() => ranks.failed[props.page] && !rows.value?.length)
 const zones = pointsLines(NOTHING_SOLD)
 const fmt = (n: number) => n.toLocaleString('en-US')
@@ -47,7 +51,7 @@ const fmt = (n: number) => n.toLocaleString('en-US')
     <template v-if="page === 'communities'">No communities yet. When more than <span class="bk__num">{{ COMMUNITY_THRESHOLD }}</span> people settle round one frame, its owner can name it.</template>
     <template v-else>Nobody yet. <button type="button" class="bk__link" @click="profile.toBuy('me')">Be the first</button></template>
   </p>
-  <ol v-else :key="page" class="bk__body rt__list">
+  <ol v-else :key="page" ref="list" class="bk__body rt__list" @scroll.passive="onScroll">
     <li v-for="r in rows" :key="r.key"><RankLine :row="r" :unit="words.unit" @light="emit('light', $event)" /></li>
     <li v-if="total > rows.length" class="bk__small rt__more">and <span class="bk__num">{{ fmt(total - rows.length) }}</span> more</li>
   </ol>
