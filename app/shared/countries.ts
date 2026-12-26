@@ -76,14 +76,16 @@ export function demoCountry(id: number): string {
   return DEMO_COUNTRIES[0]![0]
 }
 
-/** Country stats of the demo wall. */
-export function demoStats(frames: readonly { id: number }[]): CountryStats {
+/** Country stats of the demo wall; a gift nobody opened has no country yet, as in the API. */
+export function demoStats(frames: readonly { id: number; country?: string | null }[]): CountryStats {
   const by = new Map<string, number>()
+  let unknown = 0
   for (const f of frames) {
-    const c = demoCountry(f.id)
+    const c = f.country === undefined ? demoCountry(f.id) : f.country
+    if (!c) { unknown++; continue }
     by.set(c, (by.get(c) ?? 0) + 1)
   }
-  return { total: frames.length, unknown: 0, countries: [...by].map(([code, count]) => ({ code, count })) }
+  return { total: frames.length, unknown, countries: [...by].map(([code, count]) => ({ code, count })) }
 }
 
 /** Every ISO 3166-1 alpha-2 country, for the country search. */

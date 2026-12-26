@@ -34,6 +34,8 @@ test('demo frames keep their country and follow the pool', () => {
   assert.ok(s.countries.every((c) => DEMO_COUNTRIES.some(([code]) => code === c.code)))
   const top = countryTable(s, 1).top[0]!
   assert.equal(top.code, 'US')
+  // A frame's own country counts; a gift nobody opened has none.
+  assert.deepEqual(demoStats([{ id: 1, country: 'FR' }, { id: 2, country: null }]), { total: 2, unknown: 1, countries: [{ code: 'FR', count: 1 }] })
 })
 
 import { ALL_COUNTRIES, countryFromLocale, countryPlace, ordinal, searchCountries } from '../app/shared/countries.ts'

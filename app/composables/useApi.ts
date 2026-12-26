@@ -1,6 +1,6 @@
 import type {
-  ApiErrorBody, ApiFrame, ApiFrameCard, ApiProfile, CellsAnswer, CommunityAnswer, CommunityRequest, CommunityTop, CountryAnswer, FrameProfile,
-  HandleAnswer, HoldsAnswer, LiveAnswer, MyFramesAnswer, MyProfileAnswer, PhotoAnswer, ProfileRequest,
+  ApiErrorBody, ApiFrame, ApiFrameCard, ApiProfile, BuyersTop, CellsAnswer, CommunityAnswer, CommunityRequest, CommunityTop, CountryAnswer, FrameProfile,
+  HandleAnswer, HoldsAnswer, LiveAnswer, MyFramesAnswer, MyProfileAnswer, MyRankAnswer, PhotoAnswer, ProfileRequest,
   ReserveAnswer, ReserveRequest, UnwrapRequest,
 } from '~/shared/api'
 import { OWNER_HEADER, ownerKey, readOwnerKey } from '~/shared/owner'
@@ -94,6 +94,8 @@ export function useApi() {
       frames: () => get<MyFramesAnswer>('/me/frames', ownerIfAny()),
       country: () => get<CountryAnswer>('/me/country'),
       profile: () => get<MyProfileAnswer>('/me/profile', ownerIfAny()),
+      /** The owner key's own place among the buyers. */
+      rank: () => get<MyRankAnswer>('/me/rank', ownerIfAny()),
       saveProfile: (body: ProfileRequest) => put<MyProfileAnswer>('/me/profile', body, owner()),
       /** Name (or rename) the community a frame of yours heads. */
       nameCommunity: (body: CommunityRequest) => put<CommunityAnswer>('/me/communities', body, owner()),
@@ -103,6 +105,12 @@ export function useApi() {
       /** Is this handle free (your own counts as free)? */
       handle: (handle: string) => get<HandleAnswer>(`/handles/${handle}`, ownerIfAny()),
     },
+    ranks: {
+      /** The buyers with the most points. */
+      buyers: (limit: number) => get<BuyersTop>(`/ranks/buyers?limit=${limit}`),
+    },
+    /** The communities with the most members (the shared poll brings the first ten). */
+    communities: (limit: number) => get<CommunityTop>(`/communities?limit=${limit}`),
     community: (id: number) => get<CommunityAnswer>(`/communities/${id}`),
     /** Communities whose name has the text in it, wherever they stand. */
     searchCommunities: (q: string, limit = 5) => get<CommunityTop>(`/communities?q=${encodeURIComponent(q)}&limit=${limit}`),

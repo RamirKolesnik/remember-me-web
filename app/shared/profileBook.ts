@@ -11,6 +11,7 @@
 import { withoutBuy, type BuyMode } from './buy.ts'
 import { BIO_MAX, handleError, normalizeHandle, PROFILE_NAME_MAX } from './profile.ts'
 import { COLLECTION } from './pulse.ts'
+import { RANK_PAGES, type RankPage } from './ranks.ts'
 import { cardSeals } from './tags.ts'
 import { containsLink, FOUNDERS, HEART_NEIGHBOURS, type Milestones, type TagId } from './wall.ts'
 
@@ -54,12 +55,13 @@ export function meLegacyPage(hash: string): ProfilePage {
   return 'overview'
 }
 
-/** What a page of the book shows: a step of the purchase or a page of the profile. */
-export type BookLeaf = { tab: 'buy'; mode: BuyMode; step: number } | { tab: 'profile'; page: ProfilePage }
+/** What a page of the book shows: a step of the purchase, a page of the profile or one of the ranks (shared/ranks.ts). */
+export type BookLeaf = { tab: 'buy'; mode: BuyMode; step: number } | { tab: 'profile'; page: ProfilePage } | { tab: 'ranks'; page: RankPage }
 
-/** The book's order: For me's steps, the gift's, then the profile's pages, as the tabs and bookmarks sit. */
+/** The book's order: For me's steps, the gift's, the profile's pages, then the ranks, as the tabs and bookmarks sit. */
 export function leafRank(l: BookLeaf): number {
   if (l.tab === 'buy') return (l.mode === 'gift' ? 10 : 0) + l.step
+  if (l.tab === 'ranks') return 30 + RANK_PAGES.indexOf(l.page)
   return 20 + PAGES.indexOf(l.page)
 }
 

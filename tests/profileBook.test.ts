@@ -39,6 +39,11 @@ test('the book turns forward from the purchase to the profile and along its book
   assert.equal(leafTurn(medals, over), -1)
   assert.equal(leafTurn(over, { tab: 'profile', page: 'edit' }), 1)
   assert.equal(leafTurn(medals, medals), 0)
+  // The ranks come last.
+  const buyers: BookLeaf = { tab: 'ranks', page: 'buyers' }
+  assert.equal(leafTurn({ tab: 'profile', page: 'edit' }, { tab: 'ranks', page: 'countries' }), 1)
+  assert.equal(leafTurn({ tab: 'ranks', page: 'communities' }, buyers), 1)
+  assert.equal(leafTurn(buyers, me0), -1)
   // The purchase's own order stays: For me's steps, then the gift's.
   assert.equal(leafTurn({ tab: 'buy', mode: 'me', step: 2 }, { tab: 'buy', mode: 'gift', step: 0 }), 1)
   const ranks = PROFILE_MARKS.map((page) => leafRank({ tab: 'profile', page }))

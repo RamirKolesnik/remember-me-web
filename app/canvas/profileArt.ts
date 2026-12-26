@@ -36,6 +36,8 @@ export type Sprite =
   /** The pewter rod the seals hang from, `w` long. */
   | { kind: 'rod'; w: number }
   | { kind: 'rule'; w: number }
+  /** The wax of the first three places in the ranks: gold, silver, bronze, the place pressed in. */
+  | { kind: 'place'; n: 1 | 2 | 3 }
   | { kind: 'lock' }
   | { kind: 'key' }
   | { kind: 'chest'; n: number }
@@ -57,6 +59,7 @@ export function spriteSize(s: Sprite): { w: number; h: number } {
     case 'glyph': return { w: 7, h: 8 }
     case 'rod': return { w: s.w, h: 5 }
     case 'rule': return { w: s.w, h: 5 }
+    case 'place': return { w: 13, h: 13 }
     case 'lock': return { w: 9, h: 9 }
     case 'key': return { w: 22, h: 12 }
     case 'chest': return { w: s.n, h: s.n }
@@ -83,6 +86,7 @@ export function paintSprite(ctx: Ctx, s: Sprite): void {
     case 'glyph': return paintGlyph(ctx, s.id)
     case 'rod': return paintRod(ctx, s.w)
     case 'rule': return paintRule(ctx, s.w)
+    case 'place': return paintPlace(ctx, s.n)
     case 'lock': return paintLock(ctx)
     case 'key': return paintKey(ctx)
     case 'chest': return paintChest(ctx, s.n)
@@ -190,6 +194,37 @@ function paintRule(ctx: Ctx, W: number) {
   for (let x = 0; x < mid - 1; x++) if ((mid - 2 - x) % 2 === 0 || mid - 2 - x < 4) put('#5E424B', x, 2)
   for (let x = mid + 6; x < W; x++) if ((x - mid - 6) % 2 === 0 || x - mid - 6 < 4) put('#5E424B', x, 2)
   rows(ctx, DIAMOND, { '#': '#CF312A' }, mid, 0)
+}
+
+const PLACE_WAX = {
+  1: { deep: '#43300A', dark: '#8A6416', base: '#C4932E', light: '#E8BC54', hi: '#FFE9A8' },
+  2: { deep: '#241C21', dark: '#75646D', base: '#A8979F', light: '#CDBEC5', hi: '#F6EEF1' },
+  3: { deep: '#371706', dark: '#6E3516', base: '#9C5428', light: '#C67A44', hi: '#F2B78A' },
+} as const
+const PLACE_DIGIT = {
+  1: ['.#.', '##.', '.#.', '.#.', '###'],
+  2: ['##.', '..#', '.#.', '#..', '###'],
+  3: ['##.', '..#', '.#.', '..#', '##.'],
+} as const
+
+/** A small lump of wax, lit from the top left, with the place pressed into it. */
+function paintPlace(ctx: Ctx, n: 1 | 2 | 3) {
+  const put = painter(ctx), C = PLACE_WAX[n], c = 6
+  for (let y = 1; y < 12; y++) {
+    for (let x = 1; x < 12; x++) {
+      const dx = x - c, dy = y - c, rr = Math.hypot(dx, dy)
+      // Not quite round: it ran out a little at the lower left and the upper right.
+      const out = Math.max(0, Math.abs(dx - dy) / (Math.SQRT2 * (rr || 1)) - 0.6)
+      if (rr > 4.7 + 1.6 * out) continue
+      const lit = rr < 0.01 ? 0 : -(dx + dy) / (Math.SQRT2 * rr)
+      put(rr > 3.7 ? (lit > 0.3 ? C.light : lit < -0.3 ? C.dark : C.base) : C.base, x, y)
+    }
+  }
+  put(C.hi, 3, 3)
+  put(C.hi, 4, 2)
+  rows(ctx, PLACE_DIGIT[n], { '#': C.light }, 5, 5)
+  rows(ctx, PLACE_DIGIT[n], { '#': C.deep }, 5, 4)
+  outline(ctx, '#07050A')
 }
 
 function paintLock(ctx: Ctx) {
