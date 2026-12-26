@@ -26,6 +26,27 @@ export function finaleOf(q: Query): 'select' | 'birth' | 'unwrap' {
   return q.unwrapped === '1' ? 'unwrap' : 'birth'
 }
 
+/**
+ * Where a buyer goes as soon as the payment is through, and whoever opened a
+ * gift: the wall, where the finale plays on their frame (see finaleOf).
+ */
+export function finaleLink(f: { id: number; number: number | null }, unwrapped = false): { path: string; query: Record<string, string> } {
+  return {
+    path: '/',
+    query: { ...(f.number ? { n: String(f.number) } : { frame: String(f.id) }), mine: '1', ...(unwrapped ? { unwrapped: '1' } : {}) },
+  }
+}
+
+/**
+ * The address once the finale has played: the frame alone, so a reload or a
+ * copied link flies to it like any other. Null when there is nothing to drop.
+ */
+export function afterFinale(q: Query): Query | null {
+  if (!('mine' in q) && !('unwrapped' in q)) return null
+  const { mine: _mine, unwrapped: _unwrapped, ...rest } = q
+  return rest
+}
+
 /** /?tour=212,777,1004: the frame numbers, at most 50; anything else is dropped. */
 export function tourNumbers(t: string): number[] {
   return t.split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50)

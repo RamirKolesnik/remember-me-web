@@ -1,7 +1,6 @@
 // How tags look on the site and what the wall's filter shows. The rules of
 // which frame gets which tag are in wall.ts (tagsOf), shared with the API.
-// Keep the colours in step with TAG_COLOR in the API's story.ts.
-import { isHeart, tagsOf, zoneOfFrame, type Milestones, type TagId } from './wall.ts'
+import { cardTagsOf, isHeart, tagsOf, zoneOfFrame, type Milestones, type TagId } from './wall.ts'
 import { tierOf } from './tiers.ts'
 
 /** The heart's own red (--heart). */
@@ -73,8 +72,7 @@ export interface CardSeal {
 export function cardSeals(f: Framed, m: Milestones | null): CardSeal[] {
   const list: CardSeal[] = []
   if (isHeart(f.x, f.y, f.size)) list.push({ id: 'heart', label: 'The heart', title: 'One of one: the heart of the wall', filter: null })
-  for (const tag of tagsOf(f, m)) {
-    if (tag.id === 'first-wave' && m && m.firstWaveLast === null) continue
+  for (const tag of cardTagsOf(f, m)) {
     list.push({ id: tag.id, label: tag.label, title: tag.title, filter: isFilterTag(tag.id) ? tag.id : null })
   }
   return list

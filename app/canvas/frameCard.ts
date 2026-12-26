@@ -249,10 +249,9 @@ export function paintSeal(ctx: Ctx, id: SealId, spot: SealSpot, phone: boolean) 
 
 // ---- the photo's frame ----
 
-/** The pewter frame's canvas for a photo this big, art pixels: the frame and its shadow. */
-export function photoFrameSize(photo: number): { w: number; h: number } {
-  const side = photo + 2 * CARD.rail
-  return { w: side + 2, h: side + 3 }
+/** The pewter frame's canvas for a photo this big (`tall`: a picture that is not square), art pixels: the frame and its shadow. */
+export function photoFrameSize(photo: number, tall = photo): { w: number; h: number } {
+  return { w: photo + 2 * CARD.rail + 2, h: tall + 2 * CARD.rail + 3 }
 }
 
 /**
@@ -260,16 +259,16 @@ export function photoFrameSize(photo: number): { w: number; h: number } {
  * the top and left rails lit, the bottom and right in shadow, a faint grain;
  * its hard shadow down and to the right. The photo shows through the middle.
  */
-export function paintPewterFrame(ctx: Ctx, photo: number) {
-  const T = CARD.rail, F = photo + 2 * T
+export function paintPewterFrame(ctx: Ctx, photo: number, tall = photo) {
+  const T = CARD.rail, W = photo + 2 * T, H = tall + 2 * T
   const put = painter(ctx)
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
   // From the outer edge in, one colour per row of the rail.
   const lit = ['#07050A', '#86707B', '#4E3A43', '#3A2830', '#22161B', '#07050A']
   const shade = ['#07050A', '#22161B', '#3A2830', '#33232A', '#5E424B', '#07050A']
-  for (let y = 0; y < F; y++) {
-    for (let x = 0; x < F; x++) {
-      const dl = x, dr = F - 1 - x, dt = y, db = F - 1 - y
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dl = x, dr = W - 1 - x, dt = y, db = H - 1 - y
       const m = Math.min(dl, dr, dt, db)
       if (m >= T) continue
       // Mitred: the nearest edge decides which rail a pixel is on.
@@ -280,9 +279,9 @@ export function paintPewterFrame(ctx: Ctx, photo: number) {
     }
   }
   const r = rng(17)
-  for (let y = 2; y < F - 2; y++) {
-    for (let x = 2; x < F - 2; x++) {
-      const m = Math.min(x, F - 1 - x, y, F - 1 - y)
+  for (let y = 2; y < H - 2; y++) {
+    for (let x = 2; x < W - 2; x++) {
+      const m = Math.min(x, W - 1 - x, y, H - 1 - y)
       if ((m === 2 || m === 3) && r() < 0.08) put('#2C1D24', x, y)
     }
   }

@@ -322,8 +322,10 @@ useHead(() => {
   const p = tab.value === 'guest' ? guest.profile.value : null
   return p ? { title: `${p.name} (@${p.handle}) — The Living Wall` } : {}
 })
+const { frame: postcard } = usePostcard()
 function onKey(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || e.defaultPrevented) return
+  // The postcard over the book closes first.
+  if (e.key !== 'Escape' || e.defaultPrevented || postcard.value) return
   e.preventDefault()
   if (placing.value) buy.unfold()
   else close()

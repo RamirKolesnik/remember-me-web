@@ -27,8 +27,12 @@ import { boxOf } from './layers/scene.ts'
 import type { FlightSound } from './heartFx.ts'
 import type { Wave } from './layers/waves.ts'
 
-/** How a flight to a frame ends: its card ('select'), or the purchase finale for a frame just bought or a gift just opened. */
-export type Finale = 'select' | 'birth' | 'unwrap'
+/**
+ * How a flight to a frame ends: its card ('select'), or the purchase finale
+ * for a frame just bought ('birth'), a gift just bought (its chest stays
+ * sealed) or a gift just opened ('unwrap').
+ */
+export type Finale = 'select' | 'birth' | 'gift' | 'unwrap'
 export interface FlightTarget { id?: number | null; x: number; y: number; size: number }
 
 /** The view's center for a frame: the heart's own center for the heart. */

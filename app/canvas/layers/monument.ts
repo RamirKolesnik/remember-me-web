@@ -21,7 +21,7 @@ import type { Scene } from './scene.ts'
 export interface MonumentInput {
   plan: MonumentPlan
   look: MonumentLook
-  /** The visitor's frame as it will show (a gift: unwrapped); null when it is not known. */
+  /** The visitor's frame as it will show (a gift just opened: unwrapped); null when it is not known. */
   face: Face | null
   /** The frames in a box of cells (the ripple's reach). */
   near: (box: CellBox) => Iterable<WallFrame>
@@ -76,18 +76,19 @@ function drawRipple(ctx: CanvasRenderingContext2D, sc: Scene, plan: MonumentPlan
   for (const [f, L] of lifted) drawLifted(ctx, sc, f, L, input.photo)
 }
 
-/** The frame in its cell since `age` ms: its face (a gift unwrapped), a gold glow that fades, a gold rim that fades slower. */
+/** The frame in its cell since `age` ms: its face (a gift just opened: unwrapped; one just bought: its chest), a gold glow that fades, a gold rim that fades slower. */
 function drawLanded(ctx: CanvasRenderingContext2D, sc: Scene, plan: MonumentPlan, input: MonumentInput, age: number) {
   const size = Math.max(plan.side * sc.s, 3)
   const px = sc.sx(plan.c.x) - size / 2, py = sc.sy(plan.c.y) - size / 2
   const glow = input.still || sc.calm ? 0 : Math.max(0, 1 - age / 2600)
-  if (input.face) {
+  const sealed = plan.finale === 'gift'
+  if (input.face || sealed) {
     ctx.save()
     if (glow > 0) {
       ctx.shadowColor = `rgba(255, 200, 100, ${0.9 * glow})`
       ctx.shadowBlur = Math.min(40, 8 + size * 0.15) * glow
     }
-    drawFace(ctx, input.face, false, px, py, size, sc.seam / 2, input.photo)
+    drawFace(ctx, input.face ?? NO_FACE, sealed, px, py, size, sc.seam / 2, input.photo)
     ctx.restore()
   }
   const rim = Math.max(0, 1 - age / 6000)
@@ -131,15 +132,15 @@ function drawGrit(ctx: CanvasRenderingContext2D, x: number, y: number, tt: numbe
   ctx.restore()
 }
 
-/** "Heartbeat #N" over the screen (W × H) once the wall lies flat again, fading in and out by the end. */
-export function drawMonumentPlate(ctx: CanvasRenderingContext2D, t: number, W: number, H: number, num: number | null) {
+/** "Heartbeat #N" over the screen (W × H) once the wall lies flat again, fading in and out by the end; `gift`: a gift just bought, not the visitor's own. */
+export function drawMonumentPlate(ctx: CanvasRenderingContext2D, t: number, W: number, H: number, num: number | null, gift = false) {
   if (num === null) return
   const from = T.up1 + 200
   const k = (t - from) / (T.end - from)
   if (k <= 0 || k >= 1) return
   ctx.save()
   ctx.globalAlpha = k < 0.08 ? k / 0.08 : k > 0.9 ? (1 - k) / 0.1 : 1
-  drawCongrats(ctx, W / 2, H * 0.2, W - 16, W < 720, num)
+  drawCongrats(ctx, W / 2, H * 0.2, W - 16, W < 720, num, gift ? 'Your gift is on the wall' : 'You are part of the heart now')
   ctx.restore()
 }
 

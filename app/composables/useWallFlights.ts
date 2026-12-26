@@ -4,7 +4,7 @@ import { fromApi, type WallFrame } from '~/composables/useWall'
 import type { WallView } from '~/components/WallCanvas.vue'
 import type { Finale } from '~/canvas/flight'
 import type { View } from '~/canvas/bench'
-import { finaleOf, tourNumbers } from '~/shared/wallPage'
+import { afterFinale, finaleOf, tourNumbers } from '~/shared/wallPage'
 import type { Panels } from '~/composables/usePanels'
 
 /** What WallCanvas exposes to the page (its defineExpose). */
@@ -24,6 +24,8 @@ export type WallHandle = {
 
 // The frame and the tour the address last flew to, so nothing flies there again by itself.
 const flown = { frame: '', tour: '' }
+/** What of the address asks for a flight to a frame, and how it ends. */
+const flightKey = (q: Record<string, unknown>) => `${q.n ?? ''}|${q.frame ?? ''}|${finaleOf(q)}`
 /** The book is about to send the wall flying: it goes even where it has flown before. */
 export function flyAfresh() {
   flown.frame = ''
@@ -34,13 +36,15 @@ export function flyAfresh() {
  * The flights over the wall page: to a frame (search, the Live tab, the toast,
  * /f/<n>), the purchase finale back from the payment (/?n=…&mine=1), a
  * profile's tour (/?tour=…) and a community's link (/?community=<id>). The
- * card opens as the flight lands, or when the finale is over.
+ * card opens as the flight lands; when the finale is over, the postcard to
+ * share slides out first (usePostcard), the card is there once it is closed.
  */
 export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView | null>, panels: Panels, addMine: (ids: number[]) => void) {
-  const { status, byId, byNumber } = useWall()
+  const { status, byId, byNumber, addFrames, updateFrames } = useWall()
   const api = useApi()
   const route = useRoute()
   const { shapes: communityShapes, info: communityInfo } = useCommunities()
+  const postcard = usePostcard()
 
   /** Straight to a frame, no flight. */
   function show(f: WallFrame) {
@@ -56,33 +60,57 @@ export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView 
   }
 
   /**
-   * The flight to a frame (search, /f/<n>, "See it on the wall"): its card
-   * opens as it lands (canvas/flight.ts). A frame just bought or a gift just
-   * opened has the purchase finale instead (canvas/monument.ts: it falls into
-   * its cell before the heart); both then get the gold rings.
+   * The flight to a frame (search, /f/<n>): its card opens as it lands
+   * (canvas/flight.ts). A frame just bought or a gift just opened has the
+   * purchase finale instead (canvas/monument.ts: it falls into its cell before
+   * the heart), the gold rings and the postcard to share. A gift just bought
+   * has the finale too, its chest sealed: it is not the buyer's frame, and its
+   * card has the link to send.
    */
-  async function fly(f: WallFrame, finale: Finale = 'select') {
+  async function fly(f: WallFrame, asked: Finale = 'select') {
+    const finale = asked === 'birth' && f.gift === 'wrapped' ? 'gift' : asked
+    const own = finale === 'birth' || finale === 'unwrap'
     panels.clearForFlight()
+    // Asked for now, the picture is ready when the finale is over.
+    if (own) postcard.picture(f).catch(() => { /* the postcard asks again and says so */ })
     const arrived = wall.value ? await wall.value.flyTo(f, finale) : true
     if (!arrived) return
     panels.select(f)
-    if (finale !== 'select') celebrateFrame(f)
+    if (own) {
+      celebrateFrame(f)
+      postcard.open(f, true)
+    }
+    if (finale !== 'select') settle()
   }
 
-  /** Frame #n: the wall loaded at page open may not have it yet (bought since), so the API is asked too. */
-  async function frameByNumber(n: number): Promise<WallFrame | null> {
+  /** The finale has played: the address keeps the frame alone, so a reload or a copied link does not play it again. */
+  function settle() {
+    const query = afterFinale(route.query)
+    if (!query) return
+    flown.frame = flightKey(query)
+    void navigateTo({ path: route.path, query: query as Record<string, string> }, { replace: true })
+  }
+
+  /**
+   * Frame #n. The wall's list is a few seconds old at best, so it may not have
+   * a frame just bought, or still show a gift just opened (`opened`) as a
+   * chest: then the API is asked, and the wall gets what it says.
+   */
+  async function frameByNumber(n: number, opened = false): Promise<WallFrame | null> {
     const f = byNumber(n)
-    if (f || !api.live) return f
+    if (!api.live || (f && !(opened && f.gift === 'wrapped'))) return f
     try {
-      return fromApi(await api.frames.byNumber(n))
+      const now = fromApi(await api.frames.byNumber(n))
+      if (!updateFrames([now]).length) addFrames([now])
+      return now
     } catch {
-      return null
+      return f
     }
   }
 
   /** Flies to frame #n. False when there is no such frame. */
   async function goToNumber(n: number, finale: Finale = 'select'): Promise<boolean> {
-    const f = await frameByNumber(n)
+    const f = await frameByNumber(n, finale === 'unwrap')
     if (!f) return false
     void fly(f, finale)
     return true
@@ -145,7 +173,7 @@ export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView 
     if (s !== 'ready' || !w) return
     const { n, frame: id } = route.query
     const finale = finaleOf(route.query)
-    const key = `${n ?? ''}|${id ?? ''}|${finale}`
+    const key = flightKey(route.query)
     if (key === flown.frame) return
     if (Number(n) > 0) {
       flown.frame = key

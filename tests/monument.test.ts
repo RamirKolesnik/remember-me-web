@@ -361,6 +361,12 @@ test('drawMonument: the empty cell before the landing; the frame, its rim and th
   assert.equal(landed.count('drawImage'), 1)
   assert.ok(landed.count('strokeRect') >= 2, 'the rim and the lifted neighbour')
   assert.equal(run(T.impact + reachMs, { still: true }).count('strokeRect'), 1, 'no ripple with the effects off')
+  // A gift just bought lands as its chest, still sealed, whatever its face.
+  const gift = { ...p, finale: 'gift' as const }
+  const sealed = run(T.impact + reachMs, { plan: gift, still: true })
+  assert.equal(sealed.count('drawImage'), 0, 'no photo')
+  assert.ok(sealed.count('fillRect') > landed.count('fillRect'), 'the chest')
+  assert.ok(run(T.impact + reachMs, { plan: gift, face: null, still: true }).count('fillRect') > landed.count('fillRect'))
   // The rim fades: gone 6 s after the landing.
   assert.equal(run(T.impact + 6100).count('strokeRect'), 0)
 })
@@ -384,6 +390,9 @@ test('the landing\'s flash and grit; "Heartbeat #N" once the wall lies flat', ()
   assert.deepEqual(plate((T.up1 + T.end) / 2), ['Heartbeat #4,812', 'You are part of the heart now'])
   assert.deepEqual(plate(T.end), [])
   assert.deepEqual(plate((T.up1 + T.end) / 2, null), [])
+  const gift = recorder()
+  drawMonumentPlate(gift.ctx, (T.up1 + T.end) / 2, 1440, 900, 4812, true)
+  assert.deepEqual(gift.calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]), ['Heartbeat #4,812', 'Your gift is on the wall'])
 })
 
 test('the tile: the face in a gold mount; a gift, its chest', () => {

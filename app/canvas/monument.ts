@@ -8,7 +8,8 @@
  * dust, the neighbours jump), and the heart answers with a beat. The wall lies
  * back down as the view closes in on the frame: confetti, the fanfare,
  * "Heartbeat #N", then its card. ~5 s to the celebration, 8.4 s in all. A gift
- * just opened plays it too: its chest falls and opens as it lands.
+ * just bought plays it too: its chest falls and stays sealed; so does one just
+ * opened: its chest opens as it lands.
  *
  * Pure: planMonument (where everything goes: the plane in 3D, its tilt and
  * turn, the cell size on it, how tall the heart stands, where the frame hangs)
@@ -25,7 +26,7 @@ import { smoothZoom } from '../shared/flight.ts'
 import { beatShape, clamp, cruise, easeOutBack, lerp, smooth, span } from './motion.ts'
 import { clampCenter, type Camera } from './camera.ts'
 import { boxOf } from './layers/scene.ts'
-import { endScale, keySkips, type FlightTarget } from './flight.ts'
+import { endScale, keySkips, type Finale, type FlightTarget } from './flight.ts'
 import { onPlane } from './stage.ts'
 import type { FinaleSound } from './heartFx.ts'
 import type { Blood, Drop } from './layers/heart.ts'
@@ -66,8 +67,10 @@ export const HINGE = 0.15
 export const RIPPLE_SPEED = 430
 export const RIPPLE_MAX = 760
 
+export type MonumentFinale = Exclude<Finale, 'select'>
+
 export interface MonumentPlan {
-  finale: 'birth' | 'unwrap'
+  finale: MonumentFinale
   /** The frame, as given. */
   id: number | null
   x: number; y: number; size: number
@@ -109,7 +112,7 @@ export function screenYOf(p: Pick<MonumentPlan, 'H' | 'alpha' | 'perspective'>, 
 }
 
 /** Plans the finale from the camera as it is now to the visitor's frame. */
-export function planMonument(cam: Camera, target: FlightTarget, finale: 'birth' | 'unwrap'): MonumentPlan {
+export function planMonument(cam: Camera, target: FlightTarget, finale: MonumentFinale): MonumentPlan {
   const W = cam.width, H = cam.height
   const onHeart = isHeart(target.x, target.y, target.size)
   const box = boxOf(target)
@@ -318,7 +321,7 @@ export function createMonument(deps: MonumentDeps) {
   }
 
   /** Plays the finale for the visitor's frame; true once it is on its cell (false: something else replaced it). */
-  function play(target: FlightTarget, finale: 'birth' | 'unwrap'): Promise<boolean> {
+  function play(target: FlightTarget, finale: MonumentFinale): Promise<boolean> {
     skip(false)
     if (deps.reduced() || !cam.width) {
       const b = boxOf(target)

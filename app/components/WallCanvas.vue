@@ -244,7 +244,7 @@ function paintFlat(ctx: CanvasRenderingContext2D, now: number, hf: HeartFrame, d
   if (!still() && fx.hold && hf.hk > 0.05) drawHoldEdge(ctx, sc, hf.hk)
   // "Heartbeat #N" at the end of the purchase finale, over everything (canvas/layers/monument.ts).
   const look = monument.look
-  if (look) drawMonumentPlate(ctx, look.t, width, height, faceNumber)
+  if (look) drawMonumentPlate(ctx, look.t, width, height, faceNumber, monument.plan?.finale === 'gift')
   lap('top')
   return heartOnScreen(sc)
 }
@@ -528,7 +528,7 @@ function paintTile() {
   const plan = monument.plan
   const t = plan && stage.value?.tileCanvas()
   if (!plan || !t) return
-  const wrapped = plan.finale === 'unwrap'
+  const wrapped = plan.finale !== 'birth'
   drawTileFace(t.ctx, t.size, face, wrapped, (url) => photos.get(url))
   facePhoto = wrapped || !face?.photoUrl || !!photos.get(face.photoUrl)
 }

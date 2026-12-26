@@ -12,7 +12,7 @@ Live: https://ramirkolesnik.github.io/remember-me-web/
 
 ## Sharing
 
-After payment, `/immortalize/done` is the Share screen: the frame's 9:16 story card from the API (`GET /frames/:id/story.jpg`), the system share sheet (Web Share API), a download button and the frame's link `/f/:id`. On GitHub Pages `/f/:id` is served by the SPA fallback and opens the wall on the frame.
+After payment the buyer lands on the wall and watches their frame drop into its cell; then a postcard slides out: the frame's 9:16 story card from the API (`GET /frames/:id/story.jpg`), the system share sheet (Web Share API), a download button and the frame's link `/f/:n`. The same postcard opens from Share on any frame in the profile. On GitHub Pages `/f/:n` is served by the SPA fallback and opens the wall on the frame.
 
 ## Run locally
 
