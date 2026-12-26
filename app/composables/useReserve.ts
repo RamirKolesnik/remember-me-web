@@ -69,7 +69,7 @@ export function useReserve() {
             ...from,
           }
       const res = await api.reserve(body)
-      // The gift link works once it's paid; the done page shows it from here.
+      // The gift link works once it's paid; the gift's card shows it from here.
       if (res.giftToken) rememberGift(res.id, res.giftToken)
       window.location.href = res.checkoutUrl
     } catch (err) {

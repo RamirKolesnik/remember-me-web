@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The gift link: /gift/?t=<token>. The recipient opens their gift here:
-// photo, name and note, once, like any frame. A prerendered page, so the link
+// photo, name and note, once, like any frame; then the wall opens and the
+// finale plays on it, as after a purchase. A prerendered page, so the link
 // answers 200 (old /gift/<token> links are sent here by gift/[token].vue).
 import { containsLink, NAME_MAX, NOTE_MAX, zoneOfCell } from '~/shared/wall'
 import { tierOf } from '~/shared/tiers'
@@ -9,7 +10,7 @@ import { ApiError } from '~/composables/useApi'
 import { fromApi, type WallFrame } from '~/composables/useWall'
 import { GIFT_TOKEN, parseGiftToken } from '~/shared/gifts'
 import { rememberMine } from '~/shared/mine'
-import { meLink } from '~/shared/profileBook'
+import { finaleLink } from '~/shared/wallPage'
 
 useHead({ title: 'A gift for you — The Living Wall', meta: [{ name: 'referrer', content: 'no-referrer' }] })
 
@@ -17,9 +18,8 @@ const route = useRoute()
 const api = useApi()
 const { load: loadWall } = useWall()
 
-const state = ref<'loading' | 'wrapped' | 'opened' | 'done' | 'missing' | 'demo'>('loading')
+const state = ref<'loading' | 'wrapped' | 'opened' | 'missing' | 'demo'>('loading')
 const frame = ref<WallFrame | null>(null)
-const storyUrl = ref('')
 const token = computed(() => parseGiftToken(String(route.query.t ?? '')) ?? '')
 
 async function open(t: string) {
@@ -133,13 +133,12 @@ async function unwrap() {
     const f = await api.gifts.unwrap(token.value, {
       name: name.value.trim(), note: note.value.trim(), photoKey: photoKey.value ?? undefined,
     })
-    frame.value = fromApi(f)
-    storyUrl.value = f.storyUrl || api.storyUrl(f.id)
     rememberMine(f.id)
-    loadWall(true)
     // The frame is theirs: their profile is made from it (the header's button shows it).
     void me.load(true)
-    state.value = 'done'
+    // The wall first, so the finale starts the moment it opens.
+    await loadWall(true)
+    await navigateTo(finaleLink(f, true), { replace: true })
   } catch (err) {
     const code = err instanceof ApiError ? String(err.body.error ?? '') : ''
     error.value = UNWRAP_ERRORS[code] ?? "Couldn't open the gift. Try again."
@@ -175,17 +174,6 @@ const initials = computed(() => name.value.trim().split(/\s+/).map((w) => w[0] ?
         <h1>This gift was already opened</h1>
         <p class="muted">{{ numberText }} belongs to {{ frame.name }} now. A gift can only be opened once.</p>
         <NuxtLink :to="frame.number ? `/?n=${frame.number}` : '/'" class="btn btn--lg">See it on the wall</NuxtLink>
-      </template>
-
-      <template v-else-if="state === 'done' && frame">
-        <span class="pill pill--ok">Gift opened</span>
-        <h1>You're on the wall. Forever.</h1>
-        <ShareStory :frame="frame" :story-url="storyUrl" />
-        <div class="actions">
-          <NuxtLink :to="frame.number ? `/?n=${frame.number}&mine=1&unwrapped=1` : `/?frame=${frame.id}&mine=1&unwrapped=1`" class="btn btn--ghost btn--lg">See it on the wall</NuxtLink>
-          <NuxtLink :to="meLink()" class="btn btn--ghost btn--lg">Your profile</NuxtLink>
-        </div>
-        <SaveKey />
       </template>
 
       <form v-else-if="state === 'wrapped' && frame" class="form" novalidate @submit.prevent="unwrap">
@@ -311,7 +299,6 @@ h1 { margin: 0; font-family: var(--font-pixel); font-weight: 800; letter-spacing
 .captcha span { flex: 1; }
 .captcha small { font-size: 11px; color: var(--muted); }
 .next { align-self: flex-start; }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 8px; border-top: 1px solid var(--line-soft); width: 100%; }
 @media (max-width: 640px) {
   .main { padding: 28px 16px 48px; }
   h1 { font-size: 26px; }

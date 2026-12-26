@@ -64,6 +64,11 @@ function lightFromBook(l: RankLight) {
   else void flyToCommunity(l.community)
 }
 const NO_CELLS: Cell[] = []
+// The postcard to share a frame: by itself after the purchase finale, and from
+// the profile's Frames, over the book. It goes when the book opens or closes.
+const { frame: postcard, fresh: postcardFresh, close: closePostcard } = usePostcard()
+watch(bookOpen, closePostcard)
+onBeforeUnmount(closePostcard)
 // Somebody's profile opened from a frame's card or a community's plate keeps
 // it: it is there again once the book closes.
 watch([bookOpen, guestOpen], ([o, guest]) => {
@@ -254,8 +259,8 @@ watch([status, wall], ([s, w]) => {
         <WallToast v-if="toast && !selected" :key="toast.id" class="toast ui" :frame="toast" @open="openToast" @close="toast = null" />
       </Transition>
 
-      <!-- One card, out of the way while the book is open. -->
-      <template v-if="!bookOpen">
+      <!-- One card, out of the way while the book or the postcard is open. -->
+      <template v-if="!bookOpen && !postcard">
         <div v-if="communityOpen && litCommunity" class="selected">
           <CommunityCard :id="litCommunity" @close="closeCommunity" @head="openHead" />
         </div>
@@ -292,7 +297,11 @@ watch([status, wall], ([s, w]) => {
       </template>
 
       <Transition name="bk" :duration="{ enter: 320, leave: 240 }">
-        <PurchaseBook v-if="bookOpen" :buy="buy" @light="lightFromBook" />
+        <PurchaseBook v-if="bookOpen" :buy="buy" :inert="!!postcard || undefined" @light="lightFromBook" />
+      </Transition>
+
+      <Transition name="pc" :duration="{ enter: 620, leave: 260 }">
+        <SharePostcard v-if="postcard" :key="postcard.id" :frame="postcard" :fresh="postcardFresh" :mobile="mobile" @close="closePostcard" />
       </Transition>
     </main>
   </div>

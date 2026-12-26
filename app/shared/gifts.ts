@@ -1,6 +1,6 @@
 // Gifts: the giver pays for a spot, the frame goes live wrapped (a sealed chest on
 // the wall) and whoever has the gift link names it once. The giver's browser
-// remembers each gift's link, by frame id, so the done page and the profile's
+// remembers each gift's link, by frame id, so the gift's card and the profile's
 // Gifts page can show it again; the API gives it back to the giver's owner key too.
 
 const KEY = 'rm.gifts'
@@ -41,7 +41,7 @@ export function rememberGift(id: number, token: string): void {
   if (!GIFT_TOKEN.test(token)) return
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...readGifts(), [id]: token }))
-  } catch { /* private mode: the link is still on the done page */ }
+  } catch { /* private mode: the API still gives it to the giver's owner key */ }
 }
 
 /**

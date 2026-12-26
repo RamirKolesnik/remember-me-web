@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { escapeStep, finaleOf, tourNumbers } from '../app/shared/wallPage.ts'
+import { afterFinale, escapeStep, finaleLink, finaleOf, tourNumbers } from '../app/shared/wallPage.ts'
 import { escapeLit, litFrames, litLabel, type Lit } from '../app/shared/lit.ts'
 import { NO_MILESTONES } from '../app/shared/wall.ts'
 
@@ -21,6 +21,18 @@ test('the finale from the query', () => {
   assert.equal(finaleOf({ n: '12', unwrapped: '1' }), 'select')
   assert.equal(finaleOf({ n: '12', mine: '1' }), 'birth')
   assert.equal(finaleOf({ n: '12', mine: '1', unwrapped: '1' }), 'unwrap')
+})
+
+test('the payment and an opened gift lead to the finale; once it has played the address is plain', () => {
+  const bought = finaleLink({ id: 9, number: 4812 })
+  assert.deepEqual(bought, { path: '/', query: { n: '4812', mine: '1' } })
+  assert.equal(finaleOf(bought.query), 'birth')
+  const opened = finaleLink({ id: 9, number: 4812 }, true)
+  assert.equal(finaleOf(opened.query), 'unwrap')
+  assert.deepEqual(finaleLink({ id: 9, number: null }).query, { frame: '9', mine: '1' })
+  assert.deepEqual(afterFinale(opened.query), { n: '4812' })
+  assert.deepEqual(afterFinale({ n: '4812', mine: '1', profile: 'key' }), { n: '4812', profile: 'key' })
+  assert.equal(afterFinale({ n: '4812' }), null)
 })
 
 test('a tour keeps whole positive numbers, at most 50', () => {

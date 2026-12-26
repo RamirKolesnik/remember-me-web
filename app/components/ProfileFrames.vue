@@ -9,13 +9,15 @@ import { zoneOfCell, type TagId } from '~/shared/wall'
 // useShownProfile), newest first, each with its seals' glyphs; the one picked
 // on the right page in its pewter frame, its note and seals and a flight to it
 // on the wall. On your own, also the community round it when it has people
-// round it or heads one (CommunityEditor, from the old My frames page); on
-// somebody's, the flight through all of them. Every frame is always on the
+// round it or heads one (CommunityEditor, from the old My frames page) and
+// the postcard to share it (usePostcard), at any time; on somebody's, the
+// flight through all of them. Every frame is always on the
 // public profile too.
 defineProps<{ side: 'left' | 'right' | 'phone' }>()
 const me = useMe()
 const { own, frames, flyThrough, book } = useShownProfile()
 const { milestones } = usePricing()
+const postcard = usePostcard()
 const ui = book.ui
 
 const list = computed(() => [...frames.value].reverse())
@@ -84,6 +86,7 @@ function pick(id: number) {
       </div>
       <!-- Under the list, however long it is. -->
       <div v-if="!(ui.community && community)" class="pf__acts">
+        <button v-if="own" type="button" class="bk__chip" @click="postcard.open(sel)"><BookIcon icon="share" /> Share</button>
         <button type="button" class="bk__chip" @click="book.flyTo(sel)"><BookIcon icon="plane" /> Fly to it</button>
         <button v-if="flyThrough && list.length > 1" type="button" class="bk__chip" @click="flyThrough">Fly to all</button>
         <button v-if="community" type="button" class="bk__chip" @click="ui.community = true"><BookIcon icon="people" /> {{ community.own ? community.own.name : 'Community' }}</button>
@@ -109,6 +112,7 @@ function pick(id: number) {
           </div>
         </div>
         <div class="pf__acts">
+          <button v-if="own" type="button" class="bk__chip" @click="postcard.open(sel)"><BookIcon icon="share" /> Share</button>
           <button type="button" class="bk__chip" @click="book.flyTo(sel)"><BookIcon icon="plane" /> Fly to it</button>
           <button v-if="flyThrough && list.length > 1" type="button" class="bk__chip" @click="flyThrough">Fly through all</button>
           <button v-if="community" type="button" class="bk__chip" @click="ui.community = true"><BookIcon icon="people" /> {{ community.own ? community.own.name : 'Community' }}</button>

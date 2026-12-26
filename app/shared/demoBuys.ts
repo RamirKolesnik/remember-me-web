@@ -1,6 +1,6 @@
 // Purchases on the demo site (no API): "Pay" puts the frame straight on the
-// demo wall, with no checkout and no money, so the whole purchase (done page,
-// the finale on the wall, "You") can be tried locally. Kept in this tab's
+// demo wall, with no checkout and no money, so the whole purchase (the
+// finale on the wall, the postcard, "You") can be tried locally. Kept in this tab's
 // sessionStorage: a reload keeps them, a new tab starts clean.
 
 import type { WallFrame } from '../composables/useWall.ts'

@@ -1,7 +1,7 @@
 // The rings of the living wall, from the heart outwards: the heart chambers,
 // the arteries, the veins and the capillaries at the edge. Colours (09.12.2026):
 // Chambers in the site's own red (--accent), Arteries blue, Veins green,
-// Capillaries light grey. The API's story.ts keeps its own copy: change both.
+// Capillaries light grey. The API's story.ts has the names too: change both.
 //
 // tint:   faint fill of the zone on the dark wall (zones switch)
 // map:    minimap fill

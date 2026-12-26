@@ -95,7 +95,7 @@ export function drawPewterRim(ctx: CanvasRenderingContext2D, x: number, y: numbe
  * in the pixel font and a line under it, on a solid plate with strong pixel
  * corners (owner, 09.12.2026), centred at x, its title's baseline at y.
  */
-export function drawCongrats(ctx: CanvasRenderingContext2D, x: number, y: number, maxW: number, narrow: boolean, num: number) {
+export function drawCongrats(ctx: CanvasRenderingContext2D, x: number, y: number, maxW: number, narrow: boolean, num: number, line: string) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
   const title = `Heartbeat #${num.toLocaleString('en-US')}`
@@ -113,5 +113,5 @@ export function drawCongrats(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.fillText(title, x, y)
   ctx.fillStyle = '#F3E9EA'
   ctx.font = `500 ${narrow ? 13 : 16}px Inter, system-ui, sans-serif`
-  ctx.fillText('You are part of the heart now', x, y + 28)
+  ctx.fillText(line, x, y + 28)
 }
