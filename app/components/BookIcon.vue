@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The book's own 12×12 pixel icons (bookmarks, chips, the header's profile
 // button): on the art-pixel grid like the book, sized by the CSS round them.
-export type BookIconName = 'heart' | 'bust' | 'medal' | 'frame' | 'gift' | 'key' | 'lock' | 'pencil' | 'share' | 'plane' | 'copy' | 'down' | 'people'
+export type BookIconName = 'heart' | 'bust' | 'medal' | 'frame' | 'gift' | 'key' | 'lock' | 'pencil' | 'share' | 'plane' | 'copy' | 'down' | 'people' | 'globe' | 'crown' | 'eye'
 
 interface Part { d: string; fill?: string; opacity?: number; evenodd?: true }
 const ICONS: Record<BookIconName, Part[]> = {
@@ -18,6 +18,9 @@ const ICONS: Record<BookIconName, Part[]> = {
   copy: [{ d: 'M4 1h7v7H9V3H4zM1 4h7v7H1zM2 5v5h5V5z', evenodd: true }],
   down: [{ d: 'M5 1h2v5h2v1H8v1H7v1H5V8H4V7H3V6h2zM1 9h1v1h8V9h1v2H1z' }],
   people: [{ d: 'M2 1h3v1h1v3H5v1H2V5H1V2h1zM7 1h3v1h1v3h-1v1H7zM0 8h1V7h6v1h1v3H0zM8 7h3v1h1v3H9V8H8z' }],
+  globe: [{ d: 'M4 0h4v1H4zM2 1h3v1H2zM7 1h3v1H7zM1 2h2v1H1zM4 2h1v2H4zM7 2h1v2H7zM9 2h2v1H9zM1 3h1v1H1zM10 3h1v1H10zM0 4h12v1H0zM0 5h1v2H0zM4 5h1v2H4zM7 5h1v2H7zM11 5h1v2H11zM0 7h12v1H0zM1 8h1v1H1zM4 8h1v2H4zM7 8h1v2H7zM10 8h1v1H10zM1 9h2v1H1zM9 9h2v1H9zM2 10h3v1H2zM7 10h3v1H7zM4 11h4v1H4z' }],
+  crown: [{ d: 'M5 1h2v2H5zM0 2h1v2H0zM11 2h1v2H11zM4 3h4v3H4zM0 4h2v1H0zM10 4h2v1H10zM0 5h3v1H0zM9 5h3v1H9zM0 6h12v2H0zM1 8h10v1H1zM1 10h10v1H1z' }],
+  eye: [{ d: 'M3 3h6v1H3zM1 4h2v1H1zM9 4h2v1H9zM0 5h1v2H0zM11 5h1v2h-1zM1 7h2v1H1zM9 7h2v1H9zM3 8h6v1H3zM5 5h2v2H5z' }],
 }
 defineProps<{ icon: BookIconName }>()
 </script>

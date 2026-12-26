@@ -2,6 +2,7 @@
 import { countryPlace, countryTable, ordinal, searchCountries } from '~/shared/countries'
 import { formatShare } from '~/shared/stats'
 import { buyLink } from '~/shared/buy'
+import { ranksLink } from '~/shared/ranks'
 import { MAGNIFIER, spritePaths } from '~/canvas/folio'
 
 // Where the wall's people come from: the top countries by share of frames.
@@ -36,7 +37,7 @@ const { top: communities } = useCommunities()
 const MAG = spritePaths(MAGNIFIER, { a: '#A08A96', d: '#56434C', b: '#2C1D24', g: '#E8DCE0', h: '#86707B' })
 
 const { stats, mine } = useCountries()
-// Always the top 5; "Show more" will lead to a page with every country.
+// Always the top 5; "Show more" opens the book's ranks, with every country.
 const TOP = 5
 const table = computed(() => (stats.value ? countryTable(stats.value, TOP) : null))
 const fmt = (n: number) => n.toLocaleString('en-US')
@@ -238,8 +239,7 @@ const open = computed(() => props.embedded || !collapsed.value)
           <span>+{{ fmt(table.rest.countries) }} more {{ table.rest.countries === 1 ? 'country' : 'countries' }}</span>
           <b class="cty__n">{{ pct(table.rest.share, table.known) }}</b>
         </p>
-        <!-- TODO: lead to the page with every country once it exists. -->
-        <button v-if="table.rest && !query" type="button" class="cty__more">Show more</button>
+        <NuxtLink v-if="table.rest && !query" :to="ranksLink('countries')" class="cty__more">Show more</NuxtLink>
       </template>
       </template>
     </div>
@@ -392,6 +392,7 @@ const open = computed(() => props.embedded || !collapsed.value)
 .cty__rest { margin: 0; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: #B3A3A7; }
 .cty__more { align-self: flex-start; padding: 0; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: #EE6A55; cursor: pointer; }
 .cty__more:hover { color: #FF8A75; }
+.cty__more { text-decoration: none; }
 .cty__more:focus-visible { outline: 2px solid #EE6A55; outline-offset: 2px; }
 @media (max-width: 720px) {
   .cty__input { font-size: 16px; } /* no zoom-in on focus on iOS */

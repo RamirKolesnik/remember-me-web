@@ -41,6 +41,8 @@ test('closing the book keeps the rest of the address', () => {
   assert.deepEqual(withoutBuy({ buy: 'gift', at: '1,2', near: '3,4', join: '5', cancelled: '1', n: '12', tour: '1,2' }), { n: '12', tour: '1,2' })
   // The profile is in the same book.
   assert.deepEqual(withoutBuy({ profile: 'medals', n: '12' }), { n: '12' })
+  // So are the ranks.
+  assert.deepEqual(withoutBuy({ ranks: 'buyers', n: '12' }), { n: '12' })
 })
 
 test('pages: a gift has no details', () => {

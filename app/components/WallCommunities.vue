@@ -9,6 +9,7 @@
 // heads, else how to start one.
 import { COMMUNITY_THRESHOLD, searchCommunities } from '~/shared/community'
 import { ordinal } from '~/shared/countries'
+import { ranksLink } from '~/shared/ranks'
 import type { CommunityTopRow } from '~/composables/useCommunities'
 import { MAGNIFIER, spritePaths } from '~/canvas/folio'
 
@@ -39,10 +40,9 @@ const plaque = computed<Plaque | null>(() => {
   if (row) return { id, name: row.name, members: row.members, place: row.place, of: top.value!.total, photoUrl: row.head.photoUrl, headName: row.head.name }
   return plate.value?.id === id ? plate.value : null
 })
+// Always the top 5; "Show more" opens the book's ranks.
 const SHORT = 5
-const LONG = 10
-const all = ref(false)
-const rows = computed(() => (top.value?.communities ?? []).slice(0, all.value ? LONG : SHORT))
+const rows = computed(() => (top.value?.communities ?? []).slice(0, SHORT))
 // Under the list, like the countries' "+N more": the communities not shown and
 // their people (from the frames on the loaded wall, as the top doesn't carry them).
 const { frames } = useWall()
@@ -225,10 +225,7 @@ function onKey(e: KeyboardEvent) {
           <span>+{{ fmt(rest.communities) }} more {{ rest.communities === 1 ? 'community' : 'communities' }}</span>
           <span><b class="cm__n cm__n--sm">{{ fmt(rest.people) }}</b> {{ rest.people === 1 ? 'person' : 'people' }}</span>
         </p>
-        <hr v-else class="cm__rule">
-        <button type="button" class="cm__more" :aria-expanded="all" @click="all = !all">
-          {{ all ? 'Show less' : 'Show more' }}
-        </button>
+        <NuxtLink :to="ranksLink('communities')" class="cm__more">Show more</NuxtLink>
       </template>
     </template>
   </div>
@@ -343,9 +340,9 @@ function onKey(e: KeyboardEvent) {
 .cm__hitmeta { display: inline-flex; align-items: baseline; gap: 6px; font-size: 13px; color: #B3A3A7; white-space: nowrap; }
 .cm__hitmeta .cm__n { font-size: 13px; }
 .cm__rest { margin: 0; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: #B3A3A7; }
-.cm__rule { width: 100%; margin: 0; border: 0; border-top: 2px solid #4E1D23; }
 .cm__more { align-self: flex-start; padding: 0; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: #EE6A55; cursor: pointer; }
 .cm__more:hover { color: #FF8A75; }
+.cm__more { text-decoration: none; }
 .cm__more:focus-visible, .cm__me-cta:focus-visible { outline: 2px solid #EE6A55; outline-offset: 2px; }
 @media (max-width: 720px) {
   .cm__input { font-size: 16px; } /* no zoom-in on focus on iOS */

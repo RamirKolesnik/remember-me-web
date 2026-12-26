@@ -3,7 +3,7 @@ import { photoInset, spriteSize } from '~/canvas/profileArt'
 
 // A picture in a pewter frame, in the book's art pixels (--p): a portrait's
 // frame (the cards') or a thumbnail's. Without a photo: the initials on the
-// frame's colour, as on the wall.
+// frame's colour, as on the wall. Or a country's flag (the ranks).
 const props = withDefaults(defineProps<{
   /** The photo's side, art pixels. */
   photo: number
@@ -12,7 +12,9 @@ const props = withDefaults(defineProps<{
   color?: string
   ink?: string
   mini?: boolean
-}>(), { initials: '', color: '#3A2830', ink: '#FFFFFF', mini: false })
+  /** ISO country code: its flag, square, in the photo's place. */
+  flag?: string
+}>(), { flag: '', initials: '', color: '#3A2830', ink: '#FFFFFF', mini: false })
 
 const kind = computed(() => (props.mini ? 'mini' as const : 'frame' as const))
 const sprite = computed(() => ({ kind: kind.value, photo: props.photo }))
@@ -34,7 +36,8 @@ const pic = computed(() => {
 
 <template>
   <span class="pp" :style="box">
-    <img v-if="src" class="pp__pic" :src="src" alt="" :style="pic">
+    <span v-if="flag" class="pp__pic fi fis" :class="`fi-${flag.toLowerCase()}`" :style="pic" aria-hidden="true" />
+    <img v-else-if="src" class="pp__pic" :src="src" alt="" :style="pic">
     <span v-else class="pp__pic pp__initials" :style="[pic, { background: color, color: ink }]" aria-hidden="true">{{ initials }}</span>
     <PixelSprite class="pp__frame" :sprite="sprite" />
   </span>

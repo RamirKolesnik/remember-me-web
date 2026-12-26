@@ -6,20 +6,26 @@ import { tierOf } from '~/shared/tiers'
 import { initialsOf } from '~/shared/draft'
 import { nextStepText } from '~/shared/news'
 import { leafTurn, markOpen, PROFILE_MARKS, shownPage, type BookLeaf, type ProfileMark } from '~/shared/profileBook'
+import { RANK_PAGES, type RankLight, type RankPage } from '~/shared/ranks'
 import type { BookIconName } from '~/components/BookIcon.vue'
 import type { Purchase } from '~/composables/usePurchase'
 
-// The book over the wall (21.12.2026), with two tabs. Immortalize (the
+// The book over the wall (21.12.2026), with three tabs. Immortalize (the
 // purchase) has two bookmarks, For me and Gift: the left page shows the frame
 // as people will see it, the right one the step: details, spot, pay.
 // Profile (25.12.2026, "the charter and its seals") has five: Overview,
 // Seals, Frames, Gifts, Key (components/Profile*.vue); a key with no frame
 // yet sees only Overview, one that only gave gifts its Gifts and Key too.
+// Ranks (26.12.2026, "the ledger") has three, open to everyone: Countries,
+// Communities, Buyers (components/Rank*.vue).
 // Pages turn over (canvas/book.ts); with Effects off or reduced motion they
 // simply change. "Pick the exact cell on the wall" folds the book away and
 // leaves a ribbon at the bottom while the wall picks. The book follows the
-// address (?buy=…, usePurchase; ?profile=…, useProfileBook); it only shows it.
+// address (?buy=…, usePurchase; ?profile=…, useProfileBook; ?ranks=…,
+// useRanks); it only shows it. `light`: a country or a community picked on
+// the ranks, to show on the wall once the book is closed.
 const props = defineProps<{ buy: Purchase }>()
+const emit = defineEmits<{ light: [l: RankLight] }>()
 const buy = props.buy
 const {
   ask, mode, draft, photo, nameError, noteError, detailsReady,
@@ -30,15 +36,17 @@ const { state: photoState, error: photoError, onPhoto } = photo
 const me = useMe()
 const profile = useProfileBook()
 const { page: asked } = profile
-const tab = computed<'buy' | 'profile'>(() => (asked.value ? 'profile' : 'buy'))
+const ranks = useRanks()
+const { page: askedRank } = ranks
+const tab = computed<BookLeaf['tab']>(() => (asked.value ? 'profile' : askedRank.value ? 'ranks' : 'buy'))
 
 // ---- size: whole device pixels per art pixel; phones see one tall page ----
-// (taller for the profile's pages, where the screen has room)
+// (taller for the profile's pages and the ranks, where the screen has room)
 const layout = ref<BookLayout>({ kind: 'spread', k: 4, dh: 0 })
 const vp = ref({ w: 1280, h: 800, dpr: 1 })
 function measure() {
   vp.value = { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 }
-  layout.value = bookLayout(vp.value.w, vp.value.h, vp.value.dpr, tab.value === 'profile' ? PROFILE_PAGE_PX : PHONE_PAGE_PX)
+  layout.value = bookLayout(vp.value.w, vp.value.h, vp.value.dpr, tab.value === 'buy' ? PHONE_PAGE_PX : PROFILE_PAGE_PX)
 }
 const geo = computed(() => bookGeo(layout.value.dh))
 const viewStyle = computed(() => {
@@ -85,7 +93,7 @@ function calm() {
 /**
  * Turns to a page. Forward, the new right page shows under the sheet as it
  * lifts and the left one changes when it lands; back, the other way round.
- * The purchase's pages come first, then the profile's, as the tabs sit.
+ * The purchase's pages come first, then the profile's and the ranks', as the tabs sit.
  */
 function turnTo(to: BookLeaf) {
   if (turning.value) {
@@ -125,27 +133,30 @@ function turnTo(to: BookLeaf) {
   raf = requestAnimationFrame(tick)
 }
 
-// The purchase's pages as they show; null on the profile's.
+// The purchase's pages as they show; null on the others.
 const rightBuy = computed(() => (right.value.tab === 'buy' ? right.value : null))
 const leftMode = computed<BuyMode | null>(() => (left.value.tab === 'buy' ? left.value.mode : null))
 const steps = computed(() => (rightBuy.value ? bookSteps(rightBuy.value.mode) : []))
 const stepName = computed(() => (rightBuy.value ? steps.value[rightBuy.value.step] ?? 'details' : null))
 const spotStep = computed(() => (at.value.tab === 'buy' ? bookSteps(at.value.mode).indexOf('spot') : -1))
 
-// What the address asks for: the bookmark of the purchase, or a page of the
-// profile (one still locked shows Overview, until the profile has loaded).
+// What the address asks for: the bookmark of the purchase, a page of the
+// profile (one still locked shows Overview, until the profile has loaded) or
+// of the ranks.
 function askedLeaf(): BookLeaf {
   const p = asked.value
   if (p) return { tab: 'profile', page: shownPage(p, me.has.value) }
+  if (askedRank.value) return { tab: 'ranks', page: askedRank.value }
   return { tab: 'buy', mode: mode.value, step: 0 }
 }
 const askedKey = computed(() => {
   const l = askedLeaf()
-  return l.tab === 'profile' ? `p:${l.page}` : `b:${l.mode}`
+  return `${l.tab}:${l.tab === 'buy' ? l.mode : l.page}`
 })
 watch(askedKey, () => turnTo(askedLeaf()))
-// The profile is loaded afresh whenever its tab opens.
-watch(tab, (t) => { if (t === 'profile') void me.load(true) }, { immediate: true })
+// The profile is loaded afresh whenever its tab opens, and for the ranks (the
+// visitor's own lines).
+watch(tab, (t) => { if (t !== 'buy') void me.load(true) }, { immediate: true })
 watch(tab, () => { if (import.meta.client) measure() })
 
 const touched = reactive({ name: false, note: false, next: false })
@@ -173,14 +184,21 @@ function toStep(step: number) {
 }
 
 // ---- the tabs and the bookmarks ----
-/** Immortalize: from the profile, to the purchase; on the purchase, to its first page. */
+/** Immortalize: from another tab, to the purchase; on the purchase, to its first page. */
 function onBuyTab() {
-  if (tab.value === 'profile') profile.toBuy(mode.value)
+  if (tab.value !== 'buy') profile.toBuy(mode.value)
   else toStep(0)
 }
 function onProfileTab() {
-  if (tab.value === 'buy') profile.go('overview')
-  else if (asked.value !== 'overview') profile.go('overview')
+  if (asked.value !== 'overview') profile.go('overview')
+}
+function onRanksTab() {
+  if (tab.value !== 'ranks') ranks.go('countries')
+}
+const RANK_MARKS: Record<RankPage, { label: string; icon: BookIconName; top: number }> = {
+  countries: { label: 'Countries', icon: 'globe', top: 37 },
+  communities: { label: 'Communities', icon: 'people', top: 59 },
+  buyers: { label: 'Buyers', icon: 'crown', top: 81 },
 }
 const MARKS: Record<ProfileMark, { label: string; icon: BookIconName; top: number }> = {
   overview: { label: 'Overview', icon: 'bust', top: 37 },
@@ -189,14 +207,18 @@ const MARKS: Record<ProfileMark, { label: string; icon: BookIconName; top: numbe
   gifts: { label: 'Gifts', icon: 'gift', top: 103 },
   key: { label: 'Key', icon: 'key', top: 125 },
 }
-const marks = computed(() => PROFILE_MARKS.map((id) => ({
-  id,
-  ...MARKS[id],
-  on: asked.value === id || (id === 'overview' && asked.value === 'edit'),
-  locked: !markOpen(id, me.has.value),
-})))
-function onMark(m: { id: ProfileMark; locked: boolean }) {
-  if (!m.locked) profile.go(m.id)
+/** The open tab's bookmarks (the purchase's two are its own, below). */
+const marks = computed(() => (tab.value === 'ranks'
+  ? RANK_PAGES.map((id) => ({ id, ...RANK_MARKS[id], on: askedRank.value === id, locked: false, go: () => ranks.go(id) }))
+  : PROFILE_MARKS.map((id) => ({
+      id,
+      ...MARKS[id],
+      on: asked.value === id || (id === 'overview' && asked.value === 'edit'),
+      locked: !markOpen(id, me.has.value),
+      go: () => profile.go(id),
+    }))))
+function onMark(m: { locked: boolean; go: () => void }) {
+  if (!m.locked) m.go()
 }
 
 // ---- what the pages say ----
@@ -270,7 +292,7 @@ function onResize() {
   measure()
 }
 onMounted(() => {
-  const first: BookLeaf = asked.value
+  const first: BookLeaf = tab.value !== 'buy'
     ? askedLeaf()
     : { tab: 'buy', mode: mode.value, step: firstStep(mode.value, !!ask.value?.cancelled, detailsReady.value) }
   at.value = first
@@ -300,7 +322,7 @@ onBeforeUnmount(() => {
         class="bk__scene"
         role="dialog"
         aria-modal="true"
-        :aria-label="tab === 'profile' ? 'Your profile' : mode === 'gift' ? 'Gift a spot on the wall' : 'Immortalize yourself'"
+        :aria-label="tab === 'profile' ? 'Your profile' : tab === 'ranks' ? 'The ranks of the wall' : mode === 'gift' ? 'Gift a spot on the wall' : 'Immortalize yourself'"
         tabindex="-1"
         :style="sceneStyle"
       >
@@ -316,6 +338,12 @@ onBeforeUnmount(() => {
           <span class="bk__tab-face">
             <svg class="bk__tab-icon" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 0h4v1h1v2H6v1H2V3H1V1h1zM1 5h6v1h1v2H0V6h1z" fill="currentColor" /></svg>
             Profile
+          </span>
+        </button>
+        <button type="button" class="bk__tab bk__tab--ranks" :class="{ 'bk__tab--on': tab === 'ranks' }" :aria-pressed="tab === 'ranks'" @click="onRanksTab">
+          <span class="bk__tab-face">
+            <svg class="bk__tab-icon" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 0h2v8H3zM0 2h2v6H0zM6 4h2v4H6z" fill="currentColor" /></svg>
+            Ranks
           </span>
         </button>
 
@@ -343,7 +371,7 @@ onBeforeUnmount(() => {
             :key="m.id"
             type="button"
             class="bk__mark"
-            :class="{ 'bk__mark--on': m.on, 'bk__mark--lock': m.locked }"
+            :class="{ 'bk__mark--on': m.on, 'bk__mark--lock': m.locked, 'bk__mark--wide': tab === 'ranks' }"
             :style="{ top: `calc(${m.top} * var(--p))` }"
             :aria-pressed="m.on"
             :aria-disabled="m.locked || undefined"
@@ -361,9 +389,10 @@ onBeforeUnmount(() => {
 
         <canvas ref="pagesEl" class="bk__art" :width="geo.w" :height="geo.h" aria-hidden="true" />
 
-        <!-- The left page: the frame as people will see it, the gift's chest, or the profile's. -->
+        <!-- The left page: the frame as people will see it, the gift's chest, the profile's or the ranks'. -->
         <div v-if="layout.kind === 'spread'" class="bk__page bk__page--left" :inert="turning || undefined">
           <ProfileLeaf v-if="left.tab === 'profile'" :page="left.page" side="left" />
+          <RankLeaf v-else-if="left.tab === 'ranks'" :page="left.page" side="left" @light="emit('light', $event)" />
           <template v-else>
             <span class="bk__label">{{ leftMode === 'gift' ? 'The gift' : 'Your frame' }}</span>
             <div class="bk__show">
@@ -390,9 +419,10 @@ onBeforeUnmount(() => {
           </template>
         </div>
 
-        <!-- The right page: the step, or the profile's page (a phone's one page). -->
+        <!-- The right page: the step, or the profile's or the ranks' page (a phone's one page). -->
         <div class="bk__page bk__page--right" :inert="turning || undefined">
           <ProfileLeaf v-if="right.tab === 'profile'" :page="right.page" :side="layout.kind === 'page' ? 'phone' : 'right'" />
+          <RankLeaf v-else-if="right.tab === 'ranks'" :page="right.page" :side="layout.kind === 'page' ? 'phone' : 'right'" @light="emit('light', $event)" />
           <template v-else-if="rightBuy">
             <div class="bk__body">
               <template v-if="stepName === 'details'">
@@ -583,8 +613,9 @@ onBeforeUnmount(() => {
 .bk-enter-from .bk__view { opacity: 0; transform: translateY(36px) scale(0.94); }
 .bk-leave-to .bk__view { opacity: 0; transform: translateY(24px) scale(0.97); }
 
-/* The tabs over the top edge: Immortalize and Profile. The open one is red
-   and stands a pixel higher; the other is leather. */
+/* The tabs over the top edge: Immortalize and Profile on the left page, Ranks
+   on the right one. The open one is red and stands a pixel higher; the
+   others are leather. */
 .bk__tab {
   position: absolute;
   left: calc(50 * var(--p));
@@ -599,6 +630,7 @@ onBeforeUnmount(() => {
   transition: transform 0.16s steps(2, end);
 }
 .bk__tab--profile { left: calc(97 * var(--p)); width: calc(37 * var(--p)); }
+.bk__tab--ranks { left: calc(166 * var(--p)); width: calc(33 * var(--p)); }
 .bk__tab--on { top: calc(3 * var(--p)); }
 .bk__tab:hover { transform: translateY(calc(-1 * var(--p))); }
 .bk__tab:focus-visible { outline: none; transform: translateY(calc(-1 * var(--p))); }
@@ -622,7 +654,7 @@ onBeforeUnmount(() => {
 .bk__tab--on .bk__tab-icon { filter: drop-shadow(0 2px 0 #8E1F1A); }
 
 /* The bookmarks under the pages, sticking out on the right: For me and Gift,
-   or the profile's five (a locked one dark, with a lock). */
+   the profile's five (a locked one dark, with a lock) or the ranks' three. */
 .bk__mark {
   position: absolute;
   left: calc(254 * var(--p));
@@ -662,6 +694,8 @@ onBeforeUnmount(() => {
 .bk__mark-label svg { width: calc(6 * var(--p)); height: calc(6 * var(--p)); }
 .bk__mark--on .bk__mark-label { color: #FFFFFF; }
 .bk--spread .bk__mark { width: calc(36 * var(--p)); }
+/* Room for "Communities", whose letters stop shrinking at 11 px. */
+.bk--spread .bk__mark--wide { width: max(calc(43 * var(--p)), calc(20 * var(--p) + 72px)); }
 .bk__mark--lock { cursor: default; }
 .bk__mark--lock:hover { translate: none; }
 .bk__mark--lock .bk__mark-face { background: linear-gradient(180deg, #33232A 0 var(--p), #22161B var(--p) calc(100% - var(--p)), #170E12 calc(100% - var(--p))); }
@@ -796,8 +830,9 @@ onBeforeUnmount(() => {
 .bk__close:focus-visible { outline: none; color: #FFFFFF; background: #CF312A; }
 
 /* Phones: one page; the tabs move over it, the bookmarks keep their icons. */
-.bk--page .bk__tab { left: calc(176 * var(--p)); }
-.bk--page .bk__tab--profile { left: calc(223 * var(--p)); }
+.bk--page .bk__tab { left: calc(155 * var(--p)); width: calc(43 * var(--p)); }
+.bk--page .bk__tab--profile { left: calc(200 * var(--p)); width: calc(31 * var(--p)); }
+.bk--page .bk__tab--ranks { left: calc(233 * var(--p)); width: calc(29 * var(--p)); }
 .bk--page .bk__mark-text { display: none; }
 .bk--page .bk__close { left: calc(266 * var(--p)); top: calc(6 * var(--p)); }
 
@@ -857,6 +892,10 @@ onBeforeUnmount(() => {
 }
 .bk-ribbon-enter-active, .bk-ribbon-leave-active { transition: transform 0.26s var(--ease), opacity 0.2s var(--ease); }
 .bk-ribbon-enter-from, .bk-ribbon-leave-to { opacity: 0; transform: translate(-50%, 120%); }
+/* Narrow phones: three tabs fit without their icons. */
+@media (max-width: 374px) {
+  .bk--page .bk__tab-icon { display: none; }
+}
 @media (max-width: 759px) {
   .bk__ribbon {
     left: 12px;
