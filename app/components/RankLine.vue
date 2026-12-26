@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { profileRoute } from '~/shared/pulse'
+import { guestLink, meLink } from '~/shared/profileBook'
 import type { RankLight, RankRow } from '~/shared/ranks'
 
 // One line of the ranks' ledger: the place (wax for the first three), the
-// flag or the photo, the name, dots, the number. A buyer's leads to their
-// public profile; a country lights up on the wall, a community is flown to.
+// flag or the photo, the name, dots, the number. A buyer's turns to their
+// profile (the visitor's own to the Profile tab); a country lights up on the
+// wall, a community is flown to.
 const props = defineProps<{ row: RankRow; unit: string }>()
 const emit = defineEmits<{ light: [l: RankLight] }>()
 
@@ -17,7 +18,7 @@ const title = computed(() => `${props.row.name}: ${fmt(props.row.value)} ${props
 <template>
   <component
     :is="row.handle ? NuxtLink : 'button'"
-    v-bind="row.handle ? { to: profileRoute(row.handle) } : { type: 'button' }"
+    v-bind="row.handle ? { to: row.mine ? meLink() : guestLink(row.handle) } : { type: 'button' }"
     class="rl"
     :class="{ 'rl--mine': row.mine }"
     :title="title"

@@ -7,7 +7,7 @@ import { tierOf } from '~/shared/tiers'
 import { runBench, watchLongTasks } from '~/canvas/bench'
 import { openedQuery } from '~/shared/demo'
 import type { Cell } from '~/shared/nearby'
-import { profileOf } from '~/shared/profileBook'
+import { guestOf, profileOf } from '~/shared/profileBook'
 import { ranksOf, type RankLight } from '~/shared/ranks'
 
 // The wall page: the wall, and over it the header, Find, the panels, the
@@ -16,7 +16,7 @@ import { ranksOf, type RankLight } from '~/shared/ranks'
 // visitor's frames), useWallSettings (the switches), useWallFlights (flights
 // and the page's query), useUnwrapped (gifts opened while the wall is open),
 // usePurchase (the book over all of it: the purchase, /?buy=…, the
-// profile, /?profile=…, and the ranks, /?ranks=…).
+// profile, /?profile=…, the ranks, /?ranks=…, and somebody's profile, /?who=…).
 const { frames, frameAt, status, load, byNumber } = useWall()
 const wall = ref<WallHandle | null>(null)
 const view = ref<WallView | null>(null)
@@ -49,13 +49,14 @@ const yourCommunities = computed(() => {
 })
 useUnwrapped(selected)
 
-// The book: the purchase (?buy=…), the profile (?profile=…) or the ranks
-// (?ranks=…). While it is open nothing else is: no panel, card or Find; folded away, it leaves the
-// wall to pick the cell.
+// The book: the purchase (?buy=…), the profile (?profile=…), the ranks
+// (?ranks=…) or somebody's profile (?who=…). While it is open nothing else is:
+// no panel, card or Find; folded away, it leaves the wall to pick the cell.
 const route = useRoute()
 const buy = usePurchase(wall)
 const { open: buyOpen, placing, ghost: buyGhost, suggestions: buySuggest, hover: buyHover, nearFrame: buyNear, communityId: buyCommunity } = buy
-const bookOpen = computed(() => buyOpen.value || profileOf(route.query) !== null || ranksOf(route.query) !== null)
+const guestOpen = computed(() => guestOf(route.query) !== null)
+const bookOpen = computed(() => buyOpen.value || guestOpen.value || profileOf(route.query) !== null || ranksOf(route.query) !== null)
 /** Picked on the ranks: the book closes; a country lights up all over the wall, a community is flown to. */
 function lightFromBook(l: RankLight) {
   buy.close()
@@ -63,14 +64,17 @@ function lightFromBook(l: RankLight) {
   else void flyToCommunity(l.community)
 }
 const NO_CELLS: Cell[] = []
-watch(bookOpen, (o) => {
+// Somebody's profile opened from a frame's card or a community's plate keeps
+// it: it is there again once the book closes.
+watch([bookOpen, guestOpen], ([o, guest]) => {
   if (!o) return
-  onSelect(null)
-  emptyCell.value = null
   panel.value = null
   settingsOpen.value = false
-  communityOpen.value = false
   findOpen.value = false
+  if (guest) return
+  onSelect(null)
+  emptyCell.value = null
+  communityOpen.value = false
 }, { immediate: true })
 
 // While the wall moves (drag, zoom, a flight) the floating UI fades back; it
@@ -250,39 +254,42 @@ watch([status, wall], ([s, w]) => {
         <WallToast v-if="toast && !selected" :key="toast.id" class="toast ui" :frame="toast" @open="openToast" @close="toast = null" />
       </Transition>
 
-      <div v-if="communityOpen && litCommunity" class="selected">
-        <CommunityCard :id="litCommunity" @close="closeCommunity" @head="openHead" />
-      </div>
-      <div v-else-if="heartOpen" class="selected">
-        <HeartCard @close="heartOpen = false" />
-      </div>
-      <!-- A free cell's card, a wrapped gift's and a frame's: a leather folio of its own by the right edge (a phone: a sheet). -->
-      <SpotCard v-else-if="emptyCell" :cell="emptyCell" :mobile="mobile" @close="emptyCell = null" @sheet="onSheet" />
-      <GiftCard
-        v-else-if="selected?.gift === 'wrapped'"
-        :frame="selected"
-        :mobile="mobile"
-        :counts="counts"
-        :active-tag="filter"
-        @close="onSelect(null)"
-        @filter="applyFilter"
-        @sheet="onSheet"
-      />
-      <FrameCard
-        v-else-if="selected"
-        :frame="selected"
-        :mine="mine.includes(selected.id)"
-        :mobile="mobile"
-        :counts="counts"
-        :active-tag="filter"
-        :notice="notice"
-        :reported="reported"
-        @close="onSelect(null)"
-        @report="onReport"
-        @filter="applyFilter"
-        @community="openCommunity($event, true)"
-        @sheet="onSheet"
-      />
+      <!-- One card, out of the way while the book is open. -->
+      <template v-if="!bookOpen">
+        <div v-if="communityOpen && litCommunity" class="selected">
+          <CommunityCard :id="litCommunity" @close="closeCommunity" @head="openHead" />
+        </div>
+        <div v-else-if="heartOpen" class="selected">
+          <HeartCard @close="heartOpen = false" />
+        </div>
+        <!-- A free cell's card, a wrapped gift's and a frame's: a leather folio of its own by the right edge (a phone: a sheet). -->
+        <SpotCard v-else-if="emptyCell" :cell="emptyCell" :mobile="mobile" @close="emptyCell = null" @sheet="onSheet" />
+        <GiftCard
+          v-else-if="selected?.gift === 'wrapped'"
+          :frame="selected"
+          :mobile="mobile"
+          :counts="counts"
+          :active-tag="filter"
+          @close="onSelect(null)"
+          @filter="applyFilter"
+          @sheet="onSheet"
+        />
+        <FrameCard
+          v-else-if="selected"
+          :frame="selected"
+          :mine="mine.includes(selected.id)"
+          :mobile="mobile"
+          :counts="counts"
+          :active-tag="filter"
+          :notice="notice"
+          :reported="reported"
+          @close="onSelect(null)"
+          @report="onReport"
+          @filter="applyFilter"
+          @community="openCommunity($event, true)"
+          @sheet="onSheet"
+        />
+      </template>
 
       <Transition name="bk" :duration="{ enter: 320, leave: 240 }">
         <PurchaseBook v-if="bookOpen" :buy="buy" @light="lightFromBook" />

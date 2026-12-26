@@ -1,32 +1,35 @@
 <script setup lang="ts">
-import type { MeFrame } from '~/composables/useMe'
+import type { ShownFrame } from '~/composables/useShownProfile'
 import { hashNum, type Seal } from '~/shared/profileBook'
 import type { TagId } from '~/shared/wall'
 
-// The seals: every tag the key's frames carry, as the wax seals of the
+// The seals of the profile shown (the visitor's own or somebody's,
+// useShownProfile): every tag its frames carry, as the wax seals of the
 // frames' cards, hanging from two pewter rods, three on each, how many of
 // each under it; one not earned yet hangs dark. The one picked shows big on
-// the left page with the frames that carry it. Seeing this page puts out the
+// the left page with the frames that carry it. Seeing your own puts out the
 // header's red dot (useMe.seeSeals).
 defineProps<{ side: 'left' | 'right' | 'phone' }>()
 const me = useMe()
-const book = useProfileBook()
+const shown = useShownProfile()
+const { own, seals, book } = shown
 const ui = book.ui
 
 /** Each seal's ribbon, art pixels: they hang a little differently. */
 const RIBBON: Record<TagId, number> = { 'founder': 5, 'lucky': 8, 'heart-neighbour': 6, 'first-wave': 7, 'first-in-zone': 5, 'last-spot': 8 }
 
-const seals = computed(() => me.seals.value)
 const rows = computed(() => [seals.value.slice(0, 3), seals.value.slice(3)])
 const earned = computed(() => seals.value.filter((s) => s.count > 0))
 const total = computed(() => seals.value.reduce((n, s) => n + s.count, 0))
 const sel = computed<Seal>(() => seals.value.find((s) => s.id === ui.seal) ?? earned.value[0] ?? seals.value[0]!)
-const byId = computed(() => new Map(me.frames.value.map((f) => [f.id, f])))
-const on = computed(() => sel.value.frames.map((id) => byId.value.get(id)).filter((f): f is MeFrame => !!f))
+const byId = computed(() => new Map(shown.frames.value.map((f) => [f.id, f])))
+const on = computed(() => sel.value.frames.map((id) => byId.value.get(id)).filter((f): f is ShownFrame => !!f))
 const times = (s: Seal) => (s.count ? `×${s.count}` : 'Not yet')
 
-onMounted(() => me.seeSeals())
-watch(total, () => me.seeSeals())
+if (own) {
+  onMounted(() => me.seeSeals())
+  watch(total, () => me.seeSeals())
+}
 </script>
 
 <template>
@@ -38,7 +41,7 @@ watch(total, () => me.seeSeals())
       <b class="bk__title">{{ sel.label }}<span v-if="sel.count > 1" class="bk__num ps__count">×{{ sel.count }}</span></b>
       <p class="bk__small ps__line">{{ sel.title }}</p>
       <template v-if="on.length">
-        <span class="bk__label">On your frames</span>
+        <span class="bk__label">{{ own ? 'On your frames' : 'On their frames' }}</span>
         <div class="bk__mini-row ps__frames">
           <button v-for="f in on.slice(0, 4)" :key="f.id" type="button" class="bk__mini" :title="f.name" @click="book.pickFrame(f.id)">
             <PewterPhoto mini :photo="11" :src="f.photoUrl" :initials="f.initials" :color="f.color" :ink="f.ink" />

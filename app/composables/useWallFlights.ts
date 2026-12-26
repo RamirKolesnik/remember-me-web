@@ -22,6 +22,14 @@ export type WallHandle = {
   viewport: () => { w: number; h: number }
 }
 
+// The frame and the tour the address last flew to, so nothing flies there again by itself.
+const flown = { frame: '', tour: '' }
+/** The book is about to send the wall flying: it goes even where it has flown before. */
+export function flyAfresh() {
+  flown.frame = ''
+  flown.tour = ''
+}
+
 /**
  * The flights over the wall page: to a frame (search, the Live tab, the toast,
  * /f/<n>), the purchase finale back from the payment (/?n=…&mine=1), a
@@ -130,30 +138,31 @@ export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView 
   }
 
   // /?n=4812 (from /f/4812) and /?frame=123 open the wall on that frame. The
-  // query is watched: on a direct load it only appears after hydration.
-  let flownFor = ''
-  watch([status, wall, () => route.query.n, () => route.query.frame], ([s, w, n, id]) => {
+  // query is watched: on a direct load it only appears after hydration. The
+  // whole address is, for a flight from the book that ends where it began.
+  flyAfresh()
+  watch([status, wall, () => route.fullPath], ([s, w]) => {
     if (s !== 'ready' || !w) return
+    const { n, frame: id } = route.query
     const finale = finaleOf(route.query)
     const key = `${n ?? ''}|${id ?? ''}|${finale}`
-    if (key === flownFor) return
+    if (key === flown.frame) return
     if (Number(n) > 0) {
-      flownFor = key
+      flown.frame = key
       goToNumber(Number(n), finale)
       return
     }
     const f = Number(id) > 0 ? byId(Number(id)) : null
     if (f) {
-      flownFor = key
+      flown.frame = key
       void fly(f, finale)
     }
   }, { immediate: true })
 
   // /?tour=212,777,1004 (a profile's "Fly through all").
-  let tourFor = ''
   watch([status, wall, () => route.query.tour], ([s, w, t]) => {
-    if (s !== 'ready' || !w || typeof t !== 'string' || t === tourFor) return
-    tourFor = t
+    if (s !== 'ready' || !w || typeof t !== 'string' || t === flown.tour) return
+    flown.tour = t
     void tour(tourNumbers(t))
   }, { immediate: true })
 

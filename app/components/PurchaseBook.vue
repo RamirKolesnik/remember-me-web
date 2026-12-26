@@ -5,7 +5,7 @@ import { formatUsd, NAME_MAX, NOTE_MAX, ZONES, type ZoneId } from '~/shared/wall
 import { tierOf } from '~/shared/tiers'
 import { initialsOf } from '~/shared/draft'
 import { nextStepText } from '~/shared/news'
-import { leafTurn, markOpen, PROFILE_MARKS, shownPage, type BookLeaf, type ProfileMark } from '~/shared/profileBook'
+import { GUEST_MARKS, leafTurn, markOpen, PROFILE_MARKS, shownPage, type BookLeaf, type ProfileMark } from '~/shared/profileBook'
 import { RANK_PAGES, type RankLight, type RankPage } from '~/shared/ranks'
 import type { BookIconName } from '~/components/BookIcon.vue'
 import type { Purchase } from '~/composables/usePurchase'
@@ -17,12 +17,15 @@ import type { Purchase } from '~/composables/usePurchase'
 // Seals, Frames, Gifts, Key (components/Profile*.vue); a key with no frame
 // yet sees only Overview, one that only gave gifts its Gifts and Key too.
 // Ranks (26.12.2026, "the ledger") has three, open to everyone: Countries,
-// Communities, Buyers (components/Rank*.vue).
+// Communities, Buyers (components/Rank*.vue). Somebody else's profile
+// (26.12.2026, "the guest book") opens as a fourth tab with their handle, to
+// read only: Overview, Seals, Frames (components/Guest*.vue); opened from the
+// ranks or the visitor's own profile, closing it turns back to them.
 // Pages turn over (canvas/book.ts); with Effects off or reduced motion they
 // simply change. "Pick the exact cell on the wall" folds the book away and
 // leaves a ribbon at the bottom while the wall picks. The book follows the
 // address (?buy=…, usePurchase; ?profile=…, useProfileBook; ?ranks=…,
-// useRanks); it only shows it. `light`: a country or a community picked on
+// useRanks; ?who=…, useGuestBook); it only shows it. `light`: a country or a community picked on
 // the ranks, to show on the wall once the book is closed.
 const props = defineProps<{ buy: Purchase }>()
 const emit = defineEmits<{ light: [l: RankLight] }>()
@@ -38,7 +41,9 @@ const profile = useProfileBook()
 const { page: asked } = profile
 const ranks = useRanks()
 const { page: askedRank } = ranks
-const tab = computed<BookLeaf['tab']>(() => (asked.value ? 'profile' : askedRank.value ? 'ranks' : 'buy'))
+const guest = useGuestBook()
+const { asked: askedGuest, handle: guestHandle } = guest
+const tab = computed<BookLeaf['tab']>(() => (asked.value ? 'profile' : askedRank.value ? 'ranks' : askedGuest.value ? 'guest' : 'buy'))
 
 // ---- size: whole device pixels per art pixel; phones see one tall page ----
 // (taller for the profile's pages and the ranks, where the screen has room)
@@ -141,22 +146,33 @@ const stepName = computed(() => (rightBuy.value ? steps.value[rightBuy.value.ste
 const spotStep = computed(() => (at.value.tab === 'buy' ? bookSteps(at.value.mode).indexOf('spot') : -1))
 
 // What the address asks for: the bookmark of the purchase, a page of the
-// profile (one still locked shows Overview, until the profile has loaded) or
-// of the ranks.
+// profile (one still locked shows Overview, until the profile has loaded), of
+// the ranks or of somebody's profile (Overview until it has loaded).
 function askedLeaf(): BookLeaf {
   const p = asked.value
   if (p) return { tab: 'profile', page: shownPage(p, me.has.value) }
   if (askedRank.value) return { tab: 'ranks', page: askedRank.value }
+  if (askedGuest.value) return { tab: 'guest', page: guest.status.value === 'ready' ? askedGuest.value.page : 'overview' }
   return { tab: 'buy', mode: mode.value, step: 0 }
 }
 const askedKey = computed(() => {
   const l = askedLeaf()
   return `${l.tab}:${l.tab === 'buy' ? l.mode : l.page}`
 })
-watch(askedKey, () => turnTo(askedLeaf()))
+/** The page somebody's profile was opened from inside the book: closing it goes back there. */
+const back = ref<BookLeaf | null>(null)
+let last = askedLeaf()
+watch(askedKey, () => {
+  const to = askedLeaf()
+  if (to.tab !== 'guest') back.value = null
+  else if (last.tab !== 'guest') back.value = last
+  last = to
+  turnTo(to)
+})
+watch(() => askedGuest.value?.handle, (h) => { if (h) void guest.open(h) }, { immediate: true })
 // The profile is loaded afresh whenever its tab opens, and for the ranks (the
 // visitor's own lines).
-watch(tab, (t) => { if (t !== 'buy') void me.load(true) }, { immediate: true })
+watch(tab, (t) => { if (t !== 'buy') void me.load(t !== 'guest') }, { immediate: true })
 watch(tab, () => { if (import.meta.client) measure() })
 
 const touched = reactive({ name: false, note: false, next: false })
@@ -208,15 +224,21 @@ const MARKS: Record<ProfileMark, { label: string; icon: BookIconName; top: numbe
   key: { label: 'Key', icon: 'key', top: 125 },
 }
 /** The open tab's bookmarks (the purchase's two are its own, below). */
-const marks = computed(() => (tab.value === 'ranks'
-  ? RANK_PAGES.map((id) => ({ id, ...RANK_MARKS[id], on: askedRank.value === id, locked: false, go: () => ranks.go(id) }))
-  : PROFILE_MARKS.map((id) => ({
-      id,
-      ...MARKS[id],
-      on: asked.value === id || (id === 'overview' && asked.value === 'edit'),
-      locked: !markOpen(id, me.has.value),
-      go: () => profile.go(id),
-    }))))
+const marks = computed(() => {
+  if (tab.value === 'ranks') return RANK_PAGES.map((id) => ({ id, ...RANK_MARKS[id], on: askedRank.value === id, locked: false, why: '', go: () => ranks.go(id) }))
+  if (tab.value === 'guest') {
+    const shut = guest.status.value !== 'ready'
+    return GUEST_MARKS.map((id) => ({ id, ...MARKS[id], on: shut ? id === 'overview' : askedGuest.value?.page === id, locked: shut && id !== 'overview', why: '', go: () => guest.go(id) }))
+  }
+  return PROFILE_MARKS.map((id) => ({
+    id,
+    ...MARKS[id],
+    on: asked.value === id || (id === 'overview' && asked.value === 'edit'),
+    locked: !markOpen(id, me.has.value),
+    why: 'after your first frame',
+    go: () => profile.go(id),
+  }))
+})
 function onMark(m: { locked: boolean; go: () => void }) {
   if (!m.locked) m.go()
 }
@@ -281,12 +303,30 @@ function useSpot() {
   }, calm() ? 0 : 280)
 }
 
-// ---- keys, opening ----
+// ---- closing, keys, opening ----
+/** Closes the book; somebody's profile opened from its own pages turns back to them instead. */
+function close() {
+  const b = tab.value === 'guest' ? back.value : null
+  if (b?.tab === 'ranks') ranks.go(b.page)
+  else if (b?.tab === 'profile') profile.go(b.page)
+  else buy.close()
+}
+const closeWord = computed(() => (back.value?.tab === 'ranks' ? 'Back to the ranks' : back.value?.tab === 'profile' ? 'Back to your profile' : 'Close the book'))
+const label = computed(() => {
+  if (tab.value === 'profile') return 'Your profile'
+  if (tab.value === 'ranks') return 'The ranks of the wall'
+  if (tab.value === 'guest') return `The profile of @${guestHandle.value}`
+  return mode.value === 'gift' ? 'Gift a spot on the wall' : 'Immortalize yourself'
+})
+useHead(() => {
+  const p = tab.value === 'guest' ? guest.profile.value : null
+  return p ? { title: `${p.name} (@${p.handle}) — The Living Wall` } : {}
+})
 function onKey(e: KeyboardEvent) {
   if (e.key !== 'Escape' || e.defaultPrevented) return
   e.preventDefault()
   if (placing.value) buy.unfold()
-  else buy.close()
+  else close()
 }
 function onResize() {
   measure()
@@ -308,21 +348,22 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   cancelAnimationFrame(raf)
+  Object.assign(ranks.scroll, { countries: 0, communities: 0, buyers: 0 })
   window.removeEventListener('resize', onResize)
   window.removeEventListener('keydown', onKey, true)
 })
 </script>
 
 <template>
-  <div class="bk" :class="[`bk--${layout.kind}`, { 'bk--folded': placing }]">
-    <div class="bk__scrim" aria-hidden="true" @click="buy.close()" />
+  <div class="bk" :class="[`bk--${layout.kind}`, { 'bk--folded': placing, 'bk--guest': tab === 'guest' }]">
+    <div class="bk__scrim" aria-hidden="true" @click="close()" />
     <div class="bk__view" :style="viewStyle">
       <section
         ref="sceneEl"
         class="bk__scene"
         role="dialog"
         aria-modal="true"
-        :aria-label="tab === 'profile' ? 'Your profile' : tab === 'ranks' ? 'The ranks of the wall' : mode === 'gift' ? 'Gift a spot on the wall' : 'Immortalize yourself'"
+        :aria-label="label"
         tabindex="-1"
         :style="sceneStyle"
       >
@@ -344,6 +385,12 @@ onBeforeUnmount(() => {
           <span class="bk__tab-face">
             <svg class="bk__tab-icon" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 0h2v8H3zM0 2h2v6H0zM6 4h2v4H6z" fill="currentColor" /></svg>
             Ranks
+          </span>
+        </button>
+        <button v-if="tab === 'guest'" type="button" class="bk__tab bk__tab--guest bk__tab--on" aria-pressed="true" @click="guest.go('overview')">
+          <span class="bk__tab-face">
+            <svg class="bk__tab-icon" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 0h4v1h1v2H6v1H2V3H1V1h1zM1 5h6v1h1v2H0V6h1z" fill="currentColor" /></svg>
+            <span class="bk__tab-name">@{{ guestHandle }}</span>
           </span>
         </button>
 
@@ -376,7 +423,7 @@ onBeforeUnmount(() => {
             :aria-pressed="m.on"
             :aria-disabled="m.locked || undefined"
             :aria-label="m.label"
-            :title="m.locked ? `${m.label}: after your first frame` : undefined"
+            :title="m.locked && m.why ? `${m.label}: ${m.why}` : undefined"
             @click="onMark(m)"
           >
             <span class="bk__mark-face" aria-hidden="true" />
@@ -389,10 +436,11 @@ onBeforeUnmount(() => {
 
         <canvas ref="pagesEl" class="bk__art" :width="geo.w" :height="geo.h" aria-hidden="true" />
 
-        <!-- The left page: the frame as people will see it, the gift's chest, the profile's or the ranks'. -->
+        <!-- The left page: the frame as people will see it, the gift's chest, a profile's or the ranks'. -->
         <div v-if="layout.kind === 'spread'" class="bk__page bk__page--left" :inert="turning || undefined">
           <ProfileLeaf v-if="left.tab === 'profile'" :page="left.page" side="left" />
           <RankLeaf v-else-if="left.tab === 'ranks'" :page="left.page" side="left" @light="emit('light', $event)" />
+          <GuestLeaf v-else-if="left.tab === 'guest'" :page="left.page" side="left" />
           <template v-else>
             <span class="bk__label">{{ leftMode === 'gift' ? 'The gift' : 'Your frame' }}</span>
             <div class="bk__show">
@@ -419,10 +467,11 @@ onBeforeUnmount(() => {
           </template>
         </div>
 
-        <!-- The right page: the step, or the profile's or the ranks' page (a phone's one page). -->
+        <!-- The right page: the step, or a profile's or the ranks' page (a phone's one page). -->
         <div class="bk__page bk__page--right" :inert="turning || undefined">
           <ProfileLeaf v-if="right.tab === 'profile'" :page="right.page" :side="layout.kind === 'page' ? 'phone' : 'right'" />
           <RankLeaf v-else-if="right.tab === 'ranks'" :page="right.page" :side="layout.kind === 'page' ? 'phone' : 'right'" @light="emit('light', $event)" />
+          <GuestLeaf v-else-if="right.tab === 'guest'" :page="right.page" :side="layout.kind === 'page' ? 'phone' : 'right'" />
           <template v-else-if="rightBuy">
             <div class="bk__body">
               <template v-if="stepName === 'details'">
@@ -537,7 +586,7 @@ onBeforeUnmount(() => {
 
         <canvas ref="flipEl" class="bk__art bk__art--flip" :width="geo.w" :height="geo.h" aria-hidden="true" />
 
-        <button type="button" class="bk__close" aria-label="Close the book" title="Close (Esc)" @click="buy.close()">
+        <button type="button" class="bk__close" :aria-label="closeWord" :title="`${closeWord} (Esc)`" @click="close()">
           <UiIcon icon="close" :size="24" />
         </button>
       </section>
@@ -614,7 +663,7 @@ onBeforeUnmount(() => {
 .bk-leave-to .bk__view { opacity: 0; transform: translateY(24px) scale(0.97); }
 
 /* The tabs over the top edge: Immortalize and Profile on the left page, Ranks
-   on the right one. The open one is red and stands a pixel higher; the
+   on the right one, and by it somebody's profile while it is open. The open one is red and stands a pixel higher; the
    others are leather. */
 .bk__tab {
   position: absolute;
@@ -631,6 +680,7 @@ onBeforeUnmount(() => {
 }
 .bk__tab--profile { left: calc(97 * var(--p)); width: calc(37 * var(--p)); }
 .bk__tab--ranks { left: calc(166 * var(--p)); width: calc(33 * var(--p)); }
+.bk__tab--guest { left: calc(202 * var(--p)); width: calc(48 * var(--p)); }
 .bk__tab--on { top: calc(3 * var(--p)); }
 .bk__tab:hover { transform: translateY(calc(-1 * var(--p))); }
 .bk__tab:focus-visible { outline: none; transform: translateY(calc(-1 * var(--p))); }
@@ -651,10 +701,13 @@ onBeforeUnmount(() => {
 .bk__tab:hover .bk__tab-face { color: #EDE3E5; }
 .bk__tab--on .bk__tab-face { color: #FFFFFF; text-shadow: 0 2px 0 #8E1F1A; background: linear-gradient(180deg, #E8564A 0 var(--p), #CF312A var(--p)); }
 .bk__tab-icon { flex: none; width: calc(4 * var(--p)); height: calc(4 * var(--p)); min-width: 14px; min-height: 14px; margin-top: calc(0.5 * var(--p)); }
+.bk__tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk__tab--guest .bk__tab-face { padding-inline: calc(2 * var(--p)); font-family: var(--font); font-size: max(12px, calc(3.5 * var(--p))); }
 .bk__tab--on .bk__tab-icon { filter: drop-shadow(0 2px 0 #8E1F1A); }
 
 /* The bookmarks under the pages, sticking out on the right: For me and Gift,
-   the profile's five (a locked one dark, with a lock) or the ranks' three. */
+   the profile's five (a locked one dark, with a lock), the ranks' three or
+   somebody's profile's. */
 .bk__mark {
   position: absolute;
   left: calc(254 * var(--p));
@@ -833,6 +886,9 @@ onBeforeUnmount(() => {
 .bk--page .bk__tab { left: calc(155 * var(--p)); width: calc(43 * var(--p)); }
 .bk--page .bk__tab--profile { left: calc(200 * var(--p)); width: calc(31 * var(--p)); }
 .bk--page .bk__tab--ranks { left: calc(233 * var(--p)); width: calc(29 * var(--p)); }
+/* No room for a fourth: somebody's profile takes the place of the last two. */
+.bk--page .bk__tab--guest { left: calc(200 * var(--p)); width: calc(62 * var(--p)); }
+.bk--page.bk--guest .bk__tab--profile, .bk--page.bk--guest .bk__tab--ranks { display: none; }
 .bk--page .bk__mark-text { display: none; }
 .bk--page .bk__close { left: calc(266 * var(--p)); top: calc(6 * var(--p)); }
 
