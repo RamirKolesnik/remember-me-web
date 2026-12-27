@@ -266,3 +266,11 @@ export function drawFence(ctx: CanvasRenderingContext2D, sc: Scene) {
   ctx.strokeRect(sc.ox, sc.oy, sc.ow, sc.ow)
   ctx.restore()
 }
+
+/** The wall's edge. The zone lit from the stats panel goes over the frames (overlays.ts, drawZones). */
+export function drawEdge(ctx: CanvasRenderingContext2D, sc: Scene) {
+  const { sx, sy, W } = sc
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'
+  ctx.lineWidth = 1
+  ctx.strokeRect(sx(0), sy(0), W, W)
+}
