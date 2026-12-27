@@ -12,7 +12,7 @@ import {
 // "Find" (⌘K or the strap in the header): one window for everything you can
 // look for on the wall — a heartbeat by its number, a tag to light up, a
 // country, a community. It replaces the tag bar and the countries search.
-// Since 21.12.2026 it is a small leather folio like the purchase book
+// Since 21.12.2026 it is a small leather folio like the book over the wall
 // (canvas/folio.ts): a red tab sticks up where the strap was, a ribbon hangs
 // below, close is the pewter boss on the corner. As tall as its words; on a
 // phone it spans the top of the screen and longer words scroll inside it.

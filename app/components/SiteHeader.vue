@@ -5,7 +5,7 @@ import { buyLink } from '~/shared/buy'
 const heart = spritePaths(HEART_PLAIN, { '#': '#FFFFFF' })
 
 // The purchase steps it used to show went with the purchase pages: the
-// purchase is a book over the wall since 21.12.2026 (PurchaseBook.vue).
+// purchase is over the wall since 21.12.2026, a deed on a scroll (PurchaseScroll.vue).
 withDefaults(defineProps<{
   /**
    * The wall's own header: it floats over the wall, holds the search (slot

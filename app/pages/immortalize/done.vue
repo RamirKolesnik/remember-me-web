@@ -1,22 +1,19 @@
 <script setup lang="ts">
 import { fromApi, type WallFrame } from '~/composables/useWall'
 import { ApiError } from '~/composables/useApi'
-import { rememberMine } from '~/shared/mine'
-import { emptyDraft } from '~/shared/draft'
 import { finaleLink } from '~/shared/wallPage'
 
 // Where the payment page sends the buyer back (?id=…&status=paid). There is
 // nothing to do here since 27.12.2026: as soon as the frame is live the wall
-// opens and the purchase finale plays on it, then the postcard to share slides
-// out (a gift: its card, with the link to send). Only a hold that ran out, or
-// a frame that never came, stops here.
+// opens, the deed gets its seal (useDeed) and the purchase finale plays, then
+// the postcard to share slides out (a gift: its card, with the link to send).
+// Only a hold that ran out, or a frame that never came, stops here.
 useHead({ title: 'Putting you on the wall — The Living Wall' })
 
 const route = useRoute()
 const api = useApi()
 const { load, byId, status: wallStatus } = useWall()
-const draft = useDraft()
-const me = useMe()
+const deed = useDeed()
 const state = ref<'loading' | 'expired' | 'missing'>('loading')
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -51,14 +48,11 @@ async function openFrame(id: number, status: unknown) {
     state.value = 'missing'
     return
   }
-  draft.value = emptyDraft()
-  // A gift is not the buyer's: it belongs to whoever opens it. Their own frame is
-  // remembered in this browser, so the wall marks it "You".
-  if (frame.gift !== 'wrapped') rememberMine(frame.id)
-  void me.load(true)
+  deed.paid(frame)
   // The wall with the new frame first, so the finale starts the moment it opens.
   if (api.live) await load(true)
-  if (!gone) await navigateTo(finaleLink(frame), { replace: true })
+  if (gone) deed.drop()
+  else await navigateTo(finaleLink(frame), { replace: true })
 }
 
 async function findFrame(id: number): Promise<WallFrame | null> {

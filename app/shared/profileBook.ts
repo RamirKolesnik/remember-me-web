@@ -1,6 +1,6 @@
-// The profile in the book (components/PurchaseBook.vue, the Profile tab; the
+// The profile in the book (components/WallBook.vue, the Profile tab; the
 // owner's pick of 25.12.2026, "the charter and its seals"): its address, its
-// pages and how the book turns between them and the purchase, the seals a
+// pages and how the book turns between them and its other tabs, the seals a
 // key's frames carry, the ledger, the profile form's rules and the red dot of
 // a new seal on the header's button.
 //
@@ -40,12 +40,12 @@ export function meLink(page: ProfilePage = 'overview'): { path: string; query: R
   return { path: '/', query: { profile: page } }
 }
 
-/** The address with the book at a page of the profile: the purchase's part goes. */
+/** The address with the book at a page of the profile: the purchase's part goes, and the book's other tabs'. */
 export function profileQuery(q: Query, page: ProfilePage): Query {
   return { ...withoutBuy(q), profile: page }
 }
 
-/** The address with the book at the purchase (For me or a gift): the profile's part goes. */
+/** The address with the purchase's scroll (For me or a gift) in place of the book. */
 export function buyQuery(q: Query, mode: BuyMode): Query {
   return { ...withoutBuy(q), buy: mode }
 }
@@ -96,22 +96,19 @@ export function tourLink(frames: readonly { number: number | null }[]): { path: 
 // ---- The pages' order ----------------------------------------------------------
 
 /**
- * What a page of the book shows: a step of the purchase, a page of the
- * profile, one of the ranks (shared/ranks.ts) or of somebody's profile (whose:
- * useGuestBook).
+ * What a page of the book shows: a page of the profile, one of the ranks
+ * (shared/ranks.ts) or of somebody's profile (whose: useGuestBook).
  */
 export type BookLeaf =
-  | { tab: 'buy'; mode: BuyMode; step: number }
   | { tab: 'profile'; page: ProfilePage }
   | { tab: 'ranks'; page: RankPage }
   | { tab: 'guest'; page: GuestPage }
 
-/** The book's order: For me's steps, the gift's, the profile's pages, the ranks, then somebody's profile, as the tabs and bookmarks sit. */
+/** The book's order: the profile's pages, the ranks, then somebody's profile, as the tabs and bookmarks sit. */
 export function leafRank(l: BookLeaf): number {
-  if (l.tab === 'buy') return (l.mode === 'gift' ? 10 : 0) + l.step
-  if (l.tab === 'guest') return 40 + GUEST_MARKS.indexOf(l.page)
-  if (l.tab === 'ranks') return 30 + RANK_PAGES.indexOf(l.page)
-  return 20 + PAGES.indexOf(l.page)
+  if (l.tab === 'guest') return 20 + GUEST_MARKS.indexOf(l.page)
+  if (l.tab === 'ranks') return 10 + RANK_PAGES.indexOf(l.page)
+  return PAGES.indexOf(l.page)
 }
 
 /** Which way the page turns: 1 forward, -1 back, 0 for the same page. */

@@ -1,7 +1,8 @@
-/* The book's words (components/PurchaseBook.vue and the profiles' pages,
-   Profile*.vue, Guest*.vue): labels, headings, lines, fields, buttons. Each of them takes
-   it as a scoped style (<style scoped src>). Everything is measured in art
-   pixels: --p is one of them in CSS px, set by the book's scene. */
+/* The book's words (components/WallBook.vue: the profiles' pages, Profile*.vue,
+   Guest*.vue, and the ranks', Rank*.vue): labels, headings, lines, fields,
+   buttons. Each of them takes it as a scoped style (<style scoped src>).
+   Everything is measured in art pixels: --p is one of them in CSS px, set by
+   the book's scene. */
 
 .bk__label {
   font-size: max(11px, calc(3 * var(--p)));
@@ -51,9 +52,6 @@
 }
 .bk__who--empty, .bk__words--empty { opacity: 0.55; }
 .bk__title { font-family: 'Jacquard 12', var(--font); font-weight: 400; font-size: max(26px, calc(9.5 * var(--p))); line-height: 1.05; color: #EE6A55; }
-.bk__rule { width: calc(21 * var(--p)); height: calc(2.5 * var(--p)); flex: none; }
-.bk__words { margin: 0; max-width: 100%; font-size: max(13px, calc(3.75 * var(--p))); line-height: 1.45; overflow-wrap: anywhere; }
-.bk__words--note { font-family: var(--font); white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 /* What people wrote: Inter. */
 .bk__people { margin: 0; font-family: var(--font); font-size: max(13px, calc(3.6 * var(--p))); line-height: 1.5; color: #EDE3E5; overflow-wrap: anywhere; }
 .bk__meta { font-size: max(12px, calc(3.5 * var(--p))); color: #B3A3A7; }
@@ -83,7 +81,6 @@
 .bk__small { margin: 0; font-size: max(12px, calc(3.25 * var(--p))); line-height: 1.4; color: #B3A3A7; }
 .bk__small--ok { color: #6FD39A; }
 .bk__small--bad { color: #FF8A7A; }
-.bk__small--hot { color: #FFD27A; }
 
 .bk__acts { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(2 * var(--p)); }
 .bk__chip {
@@ -139,7 +136,7 @@
 .bk__keyrow { display: flex; align-items: flex-end; gap: calc(2 * var(--p)); }
 .bk__keyrow .bk__ink { flex: 1; min-width: 0; }
 
-/* Rows with a dotted line under each: the payment, the ledger. */
+/* Rows with a dotted line under each: the ledger, the points. */
 .bk__rows { margin: 0; display: flex; flex-direction: column; }
 .bk__rows > div {
   display: flex;
@@ -152,7 +149,6 @@
 .bk__rows dt { color: #B3A3A7; }
 .bk__rows dd { margin: 0; display: flex; align-items: center; gap: calc(2 * var(--p)); font-weight: 600; }
 .bk__dot { width: calc(2.5 * var(--p)); height: calc(2.5 * var(--p)); min-width: 8px; min-height: 8px; border: 2px solid #07050A; }
-.bk__price { color: #EE6A55; font-size: max(15px, calc(4.5 * var(--p))); }
 .bk__link {
   padding: 0;
   border: 0;
@@ -221,6 +217,5 @@
 }
 .bk__nav:hover:not(:disabled) { color: #FF8A7A; }
 .bk__nav:disabled { opacity: 0.3; cursor: default; }
-.bk__nav--hide { visibility: hidden; }
 .bk__nav:focus-visible { outline: 2px solid #EE6A55; outline-offset: 1px; }
 .bk__no { font-family: var(--font-pixel); font-weight: 900; font-size: max(14px, calc(4 * var(--p))); color: #B3A3A7; }

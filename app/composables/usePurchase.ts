@@ -1,10 +1,12 @@
 import type { Ref } from 'vue'
-import { cellsToHeart, FRAME_SIZE, HEART, zoneOfCell, zonePrice, type ZoneId } from '~/shared/wall'
+import { FRAME_SIZE, HEART, zoneOfCell, zonePrice, type ZoneId } from '~/shared/wall'
 import { nearestFree, ringPick, type Cell } from '~/shared/nearby'
 import { cellsAround } from '~/shared/perimeter'
 import { touches } from '~/shared/community'
+import { cellChoice, deedGaps } from '~/shared/deed'
 import { nameError as nameErrorOf, noteError as noteErrorOf, spotProblem } from '~/shared/draft'
-import { buyOf, withoutBuy, type BuyMode } from '~/shared/buy'
+import { isSigned, type Stroke } from '~/shared/signature'
+import { buyOf, withoutBuy, type BuyAsk, type BuyMode } from '~/shared/buy'
 import { unlockText } from '~/shared/news'
 import type { Ghost } from '~/components/WallCanvas.vue'
 import type { WallHandle } from '~/composables/useWallFlights'
@@ -12,50 +14,47 @@ import type { CommunityInfo } from '~/composables/useCommunities'
 import type { ReserveSource } from '~/composables/useReserve'
 
 /**
- * The purchase over the wall page (/?buy=…, shared/buy.ts): the book
- * (PurchaseBook.vue) shows it page by page, and while the book is folded
- * away (`placing`) the wall picks the exact cell. The details live in the
- * draft (sessionStorage), so they survive the trip to the payment page.
+ * The purchase over the wall page (/?buy=…, shared/buy.ts): a deed on one
+ * sheet of parchment (PurchaseScroll.vue), rolled up at the edge of the screen
+ * while the wall picks the exact cell (`placing`). What is written on it lives
+ * in the draft (sessionStorage), so it survives the trip to the payment page.
  */
 export function usePurchase(wall: Ref<WallHandle | null>) {
   const route = useRoute()
-  const api = useApi()
   const draft = useDraft()
   const { frames, frameAt, isFree, load, status } = useWall()
   const { pricing, refresh: refreshPricing } = usePricing()
   const photo = usePhotoUpload()
 
-  /** What the address asks for; null while the book is closed. */
+  /** What the address asks for; null while the deed is put away. */
   const ask = computed(() => buyOf(route.query))
   const open = computed(() => ask.value !== null)
-  // The bookmark: the address says, or the draft when it does not (back from the payment page).
+  /** The same, still there while the deed rolls up with its address already gone: nothing on it may change then. */
+  const asked = computed<BuyAsk | null>((last) => ask.value ?? last ?? null)
+  // For me or a gift: the address says, or the draft when it does not (back from the payment page).
   const mode = computed<BuyMode>(() => ask.value?.mode ?? (draft.value.gift ? 'gift' : 'me'))
   watch([open, mode], ([o, m]) => { if (o) draft.value.gift = m === 'gift' }, { immediate: true })
   // Fresh data when it opens: other people may have bought or held spots meanwhile.
   watch(open, (o) => { if (o) load(true) })
 
-  /** The other bookmark: the address is the one source, the book follows it. */
-  function setMode(m: BuyMode) {
-    if (m === mode.value) return
-    navigateTo({ query: { ...route.query, buy: m } }, { replace: true })
+  /** The other ribbon: the address is the one source, the deed follows it. */
+  async function setMode(m: BuyMode) {
+    if (m !== mode.value) await navigateTo({ query: { ...route.query, buy: m } }, { replace: true })
   }
   function close() {
     navigateTo({ query: withoutBuy(route.query) as Record<string, string> }, { replace: true })
   }
 
-  // The details (For me): photo, name, note.
   const nameError = computed(() => nameErrorOf(draft.value.name))
   const noteError = computed(() => noteErrorOf(draft.value.note))
-  // A gift needs none: its recipient adds the photo, name and note.
-  const detailsReady = computed(() => mode.value === 'gift' || (photo.state.value === 'ok' && (!api.live || !!draft.value.photoKey) &&
-    !nameError.value && !noteError.value))
 
   /** Can the cell be bought now: on the wall, outside the heart, open, free? */
   const freeOpen = (x: number, y: number) => spotProblem(x, y, pricing.value, isFree(x, y, FRAME_SIZE)) === null
 
-  // The chosen cell, the one under the pointer while placing, and whether the
-  // book is folded away so the wall can pick.
-  const spot = ref<Cell | null>(null)
+  // The chosen cell (the draft keeps it: back from the payment page it is still
+  // there), the one under the pointer while placing, and whether the deed is
+  // rolled up so the wall can pick.
+  const spot = computed<Cell | null>({ get: () => draft.value.spot, set: (c) => { draft.value.spot = c } })
   const hover = ref<Cell | null>(null)
   const placing = ref(false)
 
@@ -106,7 +105,8 @@ export function usePurchase(wall: Ref<WallHandle | null>) {
 
   // Each link brings its own spot: the cell picked on the wall ("Claim this
   // spot"), or the closest free one next to the frame or the community. One
-  // the visitor picks themselves is never replaced.
+  // the visitor picks themselves is never replaced; a plain link leaves the
+  // draft's as it is.
   const askKey = computed(() => {
     const a = ask.value
     return a ? JSON.stringify([a.at, a.near, a.join]) : ''
@@ -115,7 +115,6 @@ export function usePurchase(wall: Ref<WallHandle | null>) {
   watch([askKey, suggestions], ([key, list]) => {
     if (!key) {
       seededFor = ''
-      spot.value = null
       hover.value = null
       placing.value = false
       return
@@ -126,7 +125,7 @@ export function usePurchase(wall: Ref<WallHandle | null>) {
     else if (a.near || a.join) {
       spot.value = list[0] ?? null
       if (!list.length) return // the wall is still loading
-    } else spot.value = null
+    }
     seededFor = key
   }, { immediate: true })
 
@@ -138,29 +137,26 @@ export function usePurchase(wall: Ref<WallHandle | null>) {
     if (!p) return null
     void frames.value
     switch (spotProblem(p.x, p.y, pricing.value, status.value === 'ready' ? isFree(p.x, p.y, FRAME_SIZE) : null)) {
-      case 'out_of_bounds': return 'That spot is off the wall.'
-      case 'heart_not_for_sale': return "The heart isn't sold on the site — pick a spot around it."
+      case 'out_of_bounds': return 'That cell is off the wall.'
+      case 'heart_not_for_sale': return "The heart isn't sold on the site. Choose a cell around it."
       case 'zone_closed': return `This ring isn't on sale yet. ${unlockText(pricing.value!, zoneOfCell(p.x, p.y).wave)}.`
-      case 'spot_taken': return 'Someone is already there — pick a free spot.'
+      case 'spot_taken': return 'Someone is already there. Choose a free cell.'
       default: return null
     }
   })
   /** In cents; null until a spot that can be bought is chosen. */
   const price = computed(() => (spot.value && !problem.value && zoneNow.value ? zoneNow.value.priceCents : null))
-  /** Close to the next step: under a fiftieth of the zone left at this price. */
-  const hot = computed(() => {
-    const z = zoneNow.value
-    return !!z && z.nextPriceCents !== null && z.leftAtPrice <= z.zone.capacity / 50
-  })
-  /** Cells between the frame and the edge of the heart's glow. */
-  const distance = computed(() => (spot.value ? cellsToHeart(spot.value.x, spot.value.y, FRAME_SIZE) : 0))
 
-  const { reserve: hold, busy, error: payError, code: payCode, heldCheckout, demoHeld } = useReserve()
+  const { reserve: hold, forget, busy, error: payError, code: payCode, heldCheckout, demoHeld } = useReserve()
+  /** The cell went to somebody else while the deed was being filled in. */
+  const lost = computed(() => demoHeld.value || payCode.value === 'spot_taken' || payCode.value === 'zone_closed')
+  /** Whether the deed lets the buyer change the cell: not one they clicked on the wall. */
+  const choice = computed(() => cellChoice(asked.value, spot.value, !problem.value && !lost.value))
 
   function choose(cell: Cell) {
     spot.value = cell
     seededFor = askKey.value
-    demoHeld.value = false
+    if (lost.value) forget()
     refreshPricing()
   }
 
@@ -173,7 +169,7 @@ export function usePurchase(wall: Ref<WallHandle | null>) {
     return !!c
   }
 
-  /** "Pick the exact cell on the wall": the book folds away, the wall flies to the spot. */
+  /** "Choose a cell on the wall": the deed rolls up, the wall flies to the spot. */
   function fold() {
     placing.value = true
     hover.value = null
@@ -204,21 +200,31 @@ export function usePurchase(wall: Ref<WallHandle | null>) {
     if (nearFrame.value) return { kind: 'nearby', frameId: nearFrame.value.id }
     return null
   })
-  const human = ref(false)
-  const canPay = computed(() => detailsReady.value && price.value !== null && human.value)
-  /** Holds the spot and goes to the payment page (demo: only pretends). */
+  // The signature stands in for a ticked box: a gesture of the buyer's own before the payment.
+  const signature = computed<Stroke[]>({ get: () => draft.value.signature, set: (s) => { draft.value.signature = s } })
+  /** What the deed still lacks, first things first. */
+  const gaps = computed(() => deedGaps({
+    gift: mode.value === 'gift',
+    photo: photo.state.value === 'ok',
+    nameError: nameError.value,
+    noteError: noteError.value,
+    spot: price.value !== null,
+    signed: isSigned(signature.value),
+  }))
+  /** Holds the spot and goes to the payment page (demo: only pretends). "Pay" is off while the deed lacks anything. */
   function pay() {
-    if (!canPay.value || !spot.value || busy.value) return
-    hold(spot.value, source.value)
+    if (busy.value || gaps.value.length || !spot.value) return
+    draft.value.price = price.value
+    void hold(spot.value, source.value)
   }
 
   return {
-    ask, open, mode, setMode, close,
-    draft, photo, nameError, noteError, detailsReady,
+    asked, open, mode, setMode, close,
+    draft, photo, nameError, noteError, signature,
     spot, hover, placing, ghost, suggestions, choose, pickRing, fold, unfold, nudge,
     nearFrame, joinId, communityId, community, joins,
-    zone, zoneNow, problem, price, hot, distance, pricing,
-    human, canPay, pay, busy, payError, payCode, heldCheckout, demoHeld,
+    zone, problem, price, pricing, choice, lost,
+    gaps, pay, busy, payError, heldCheckout, demoHeld,
     wallReady: computed(() => status.value === 'ready'),
   }
 }

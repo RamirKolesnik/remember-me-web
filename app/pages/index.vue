@@ -7,7 +7,7 @@ import { tierOf } from '~/shared/tiers'
 import { runBench, watchLongTasks } from '~/canvas/bench'
 import { openedQuery } from '~/shared/demo'
 import type { Cell } from '~/shared/nearby'
-import { guestOf, profileOf } from '~/shared/profileBook'
+import { guestOf } from '~/shared/profileBook'
 import { ranksOf, type RankLight } from '~/shared/ranks'
 
 // The wall page: the wall, and over it the header, Find, the panels, the
@@ -15,8 +15,9 @@ import { ranksOf, type RankLight } from '~/shared/ranks'
 // open, one at a time), useWallFilter (the yellow light), useMine (the
 // visitor's frames), useWallSettings (the switches), useWallFlights (flights
 // and the page's query), useUnwrapped (gifts opened while the wall is open),
-// usePurchase (the book over all of it: the purchase, /?buy=…, the
-// profile, /?profile=…, the ranks, /?ranks=…, and somebody's profile, /?who=…).
+// usePurchase (the purchase, a deed on a scroll over all of it, /?buy=…). The
+// book over the wall is the profile's, /?profile=…, the ranks', /?ranks=…, and
+// somebody else's profile's, /?who=…
 const { frames, frameAt, status, load, byNumber } = useWall()
 const wall = ref<WallHandle | null>(null)
 const view = ref<WallView | null>(null)
@@ -49,29 +50,42 @@ const yourCommunities = computed(() => {
 })
 useUnwrapped(selected)
 
-// The book: the purchase (?buy=…), the profile (?profile=…), the ranks
-// (?ranks=…) or somebody's profile (?who=…). While it is open nothing else is:
-// no panel, card or Find; folded away, it leaves the wall to pick the cell.
+// The scroll: the purchase (?buy=…), and the deed being sealed once it is paid
+// for. It unrolls and rolls up by itself, so it stays until it says it is gone.
 const route = useRoute()
 const buy = usePurchase(wall)
 const { open: buyOpen, placing, ghost: buyGhost, suggestions: buySuggest, hover: buyHover, nearFrame: buyNear, communityId: buyCommunity } = buy
 const guestOpen = computed(() => guestOf(route.query) !== null)
-const bookOpen = computed(() => buyOpen.value || guestOpen.value || profileOf(route.query) !== null || ranksOf(route.query) !== null)
+const { signed } = useDeed()
+const scrollOpen = computed(() => buyOpen.value || signed.value !== null)
+const scrollShown = ref(false)
+// Not before the page is there: what is on the deed comes from this browser (the draft), the page's HTML knows nothing of it.
+onMounted(() => watch(scrollOpen, (o) => { if (o) scrollShown.value = true }, { immediate: true }))
+function onScrollGone() {
+  if (!scrollOpen.value) scrollShown.value = false
+}
+// The book: the profile (?profile=…), the ranks (?ranks=…) or somebody's
+// profile (?who=…). While it or the scroll is open nothing else is: no panel,
+// card or Find; rolled up at the edge, the scroll leaves the wall to pick the cell.
+const { page: profilePage, close: closeBook } = useProfileBook()
+const bookOpen = computed(() => guestOpen.value || profilePage.value !== null || ranksOf(route.query) !== null)
+const covered = computed(() => bookOpen.value || scrollShown.value)
 /** Picked on the ranks: the book closes; a country lights up all over the wall, a community is flown to. */
 function lightFromBook(l: RankLight) {
-  buy.close()
+  closeBook()
   if ('country' in l) applyCountry(l.country)
   else void flyToCommunity(l.community)
 }
 const NO_CELLS: Cell[] = []
 // The postcard to share a frame: by itself after the purchase finale, and from
-// the profile's Frames, over the book. It goes when the book opens or closes.
+// the profile's Frames, over the book. It goes when the book opens or closes, and when the scroll comes.
 const { frame: postcard, fresh: postcardFresh, close: closePostcard } = usePostcard()
 watch(bookOpen, closePostcard)
+watch(scrollOpen, (o) => { if (o) closePostcard() })
 onBeforeUnmount(closePostcard)
 // Somebody's profile opened from a frame's card or a community's plate keeps
 // it: it is there again once the book closes.
-watch([bookOpen, guestOpen], ([o, guest]) => {
+watch([covered, guestOpen], ([o, guest]) => {
   if (!o) return
   panel.value = null
   settingsOpen.value = false
@@ -161,7 +175,7 @@ watch([status, wall], ([s, w]) => {
 </script>
 
 <template>
-  <div class="page" :class="{ 'page--moving': moving, 'page--buying': bookOpen }">
+  <div class="page" :class="{ 'page--moving': moving, 'page--covered': covered }">
     <main class="stage">
       <ClientOnly>
         <WallCanvas
@@ -179,6 +193,7 @@ watch([status, wall], ([s, w]) => {
           :closed="closed"
           :mine="mine"
           :celebrate="celebrate"
+          :unborn="signed?.frame.id ?? null"
           :heart-active="heartActive"
           :highlight-zone="highlightZone"
           :spotlight="spotlight"
@@ -259,8 +274,8 @@ watch([status, wall], ([s, w]) => {
         <WallToast v-if="toast && !selected" :key="toast.id" class="toast ui" :frame="toast" @open="openToast" @close="toast = null" />
       </Transition>
 
-      <!-- One card, out of the way while the book or the postcard is open. -->
-      <template v-if="!bookOpen && !postcard">
+      <!-- One card, out of the way while the book, the scroll or the postcard is open. -->
+      <template v-if="!covered && !postcard">
         <div v-if="communityOpen && litCommunity" class="selected">
           <CommunityCard :id="litCommunity" @close="closeCommunity" @head="openHead" />
         </div>
@@ -297,8 +312,10 @@ watch([status, wall], ([s, w]) => {
       </template>
 
       <Transition name="bk" :duration="{ enter: 320, leave: 240 }">
-        <PurchaseBook v-if="bookOpen" :buy="buy" :inert="!!postcard || undefined" @light="lightFromBook" />
+        <WallBook v-if="bookOpen" :inert="!!postcard || undefined" @light="lightFromBook" />
       </Transition>
+
+      <PurchaseScroll v-if="scrollShown" :buy="buy" :open="scrollOpen" @closed="onScrollGone" @sound="wall?.deedSound($event)" />
 
       <Transition name="pc" :duration="{ enter: 620, leave: 260 }">
         <SharePostcard v-if="postcard" :key="postcard.id" :frame="postcard" :fresh="postcardFresh" :mobile="mobile" @close="closePostcard" />
@@ -323,8 +340,8 @@ watch([status, wall], ([s, w]) => {
 .ui { transition: opacity 0.3s var(--ease); }
 .page--moving .ui { opacity: 0.12; }
 .page--moving .ui:hover, .page--moving .ui:focus-within, .page--moving .ui--keep { opacity: 1; }
-/* The purchase book is open (or folded while the wall picks): the floating UI steps out of the way. */
-.page--buying .ui { opacity: 0 !important; visibility: hidden; pointer-events: none; transition: opacity 0.2s var(--ease), visibility 0s linear 0.2s; }
+/* The book or the scroll is over the wall (or lies rolled up while the wall picks): the floating UI steps out of the way. */
+.page--covered .ui { opacity: 0 !important; visibility: hidden; pointer-events: none; transition: opacity 0.2s var(--ease), visibility 0s linear 0.2s; }
 
 .stage :deep(.status) { top: calc(var(--top) + 52px); }
 

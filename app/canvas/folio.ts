@@ -1,7 +1,7 @@
 /**
  * Find's leather folio (components/FindPalette.vue) and the strap in the
  * wall's header that opens it (components/FindStrap.vue), 21.12.2026: the
- * purchase book's leather, metal and pages (canvas/book.ts) cut to a window of
+ * book's leather, metal and pages (canvas/book.ts) cut to a window of
  * any size. The same leather makes the wall's panel with its bookmarks
  * (WallPanel.vue) and the belt in the corner with the sound and the settings
  * (WallControls.vue). Drawn like the book: one canvas pixel per art pixel,

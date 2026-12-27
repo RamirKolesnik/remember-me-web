@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// The old spot step. The purchase is a book over the wall since 21.12.2026
-// (components/PurchaseBook.vue). The payment page still sends a buyer who
-// cancelled here (/immortalize/spot?cancelled=1): the book opens at the spot.
+// The old spot step. The purchase is over the wall since 21.12.2026, a deed on
+// a scroll (components/PurchaseScroll.vue). The payment page still sends a buyer
+// who cancelled here (/immortalize/spot?cancelled=1): the deed is there again,
+// filled in as it was.
 useHead({ title: 'Choose your spot — The Living Wall' })
 useLegacyBuy(true)
 </script>

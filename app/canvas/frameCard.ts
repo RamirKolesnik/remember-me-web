@@ -255,7 +255,7 @@ export function photoFrameSize(photo: number, tall = photo): { w: number; h: num
 }
 
 /**
- * One pewter frame for every photo, as the purchase book's: mitred corners,
+ * One pewter frame for every photo, as the book's: mitred corners,
  * the top and left rails lit, the bottom and right in shadow, a faint grain;
  * its hard shadow down and to the right. The photo shows through the middle.
  */

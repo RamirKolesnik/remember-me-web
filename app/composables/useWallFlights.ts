@@ -3,6 +3,7 @@ import { isHeart } from '~/shared/wall'
 import { fromApi, type WallFrame } from '~/composables/useWall'
 import type { WallView } from '~/components/WallCanvas.vue'
 import type { Finale } from '~/canvas/flight'
+import type { DeedSound } from '~/canvas/heartFx'
 import type { View } from '~/canvas/bench'
 import { afterFinale, finaleOf, tourNumbers } from '~/shared/wallPage'
 import type { Panels } from '~/composables/usePanels'
@@ -18,6 +19,8 @@ export type WallHandle = {
   flyTo: (f: { id?: number | null; x: number; y: number; size: number } & Partial<Pick<WallFrame, 'number' | 'color' | 'ink' | 'initials' | 'photoUrl'>>, finale?: Finale) => Promise<boolean>
   /** A phone's card covers the screen from `bottom` px down: the frame glides into the room above it (below `top`). */
   reveal: (x: number, y: number, size: number, top: number, bottom: number) => void
+  /** The deed's sounds and its seal's beat (PurchaseScroll.vue): the wall has the one audio and the one heart. */
+  deedSound: (kind: DeedSound) => void
   benchRender: (v: View | null) => number
   viewport: () => { w: number; h: number }
 }
@@ -36,8 +39,9 @@ export function flyAfresh() {
  * The flights over the wall page: to a frame (search, the Live tab, the toast,
  * /f/<n>), the purchase finale back from the payment (/?n=…&mine=1), a
  * profile's tour (/?tour=…) and a community's link (/?community=<id>). The
- * card opens as the flight lands; when the finale is over, the postcard to
- * share slides out first (usePostcard), the card is there once it is closed.
+ * card opens as the flight lands; the finale waits for the deed to be sealed
+ * (useDeed), and when it is over the postcard to share slides out first
+ * (usePostcard), the card is there once it is closed.
  */
 export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView | null>, panels: Panels, addMine: (ids: number[]) => void) {
   const { status, byId, byNumber, addFrames, updateFrames } = useWall()
@@ -45,6 +49,8 @@ export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView 
   const route = useRoute()
   const { shapes: communityShapes, info: communityInfo } = useCommunities()
   const postcard = usePostcard()
+  const deed = useDeed()
+  onBeforeUnmount(deed.drop)
 
   /** Straight to a frame, no flight. */
   function show(f: WallFrame) {
@@ -65,7 +71,7 @@ export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView 
    * purchase finale instead (canvas/monument.ts: it falls into its cell before
    * the heart), the gold rings and the postcard to share. A gift just bought
    * has the finale too, its chest sealed: it is not the buyer's frame, and its
-   * card has the link to send.
+   * card has the link to send. What was just bought has its deed sealed first.
    */
   async function fly(f: WallFrame, asked: Finale = 'select') {
     const finale = asked === 'birth' && f.gift === 'wrapped' ? 'gift' : asked
@@ -73,6 +79,7 @@ export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView 
     panels.clearForFlight()
     // Asked for now, the picture is ready when the finale is over.
     if (own) postcard.picture(f).catch(() => { /* the postcard asks again and says so */ })
+    if ((finale === 'birth' || finale === 'gift') && !(await deed.seal(f))) return
     const arrived = wall.value ? await wall.value.flyTo(f, finale) : true
     if (!arrived) return
     panels.select(f)
@@ -177,7 +184,8 @@ export function useWallFlights(wall: Ref<WallHandle | null>, view: Ref<WallView 
     if (key === flown.frame) return
     if (Number(n) > 0) {
       flown.frame = key
-      goToNumber(Number(n), finale)
+      // No such frame: a deed waiting for its seal would lie open for good.
+      void goToNumber(Number(n), finale).then((found) => { if (!found) deed.drop() })
       return
     }
     const f = Number(id) > 0 ? byId(Number(id)) : null

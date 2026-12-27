@@ -1,5 +1,5 @@
 /**
- * The profile's pixel art in the book (the Profile tab of PurchaseBook.vue,
+ * The profile's pixel art in the book (the Profile tab of WallBook.vue,
  * "the charter and its seals", the owner's pick of 25.12.2026): the pewter
  * frames (a portrait's and a thumbnail's), the empty frame's ground with its
  * dim heart, the seals (hanging, standing, not earned yet, pressed into the

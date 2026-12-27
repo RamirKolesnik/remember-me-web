@@ -1,4 +1,4 @@
-import { emptyDraft, type Draft } from '~/shared/draft'
+import { emptyDraft, parseDraft, type Draft } from '~/shared/draft'
 
 export type { Draft }
 
@@ -6,8 +6,8 @@ const STORAGE_KEY = 'rm-draft'
 let restored = false
 
 /**
- * The frame being bought, shared between the purchase steps. Kept in
- * sessionStorage too, so it survives the trip to the checkout page and back.
+ * The deed being filled in. Kept in sessionStorage too, so it survives the
+ * trip to the checkout page and back.
  */
 export function useDraft() {
   const draft = useState<Draft>('draft', emptyDraft)
@@ -15,15 +15,12 @@ export function useDraft() {
     restored = true
     try {
       const saved = sessionStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        // Drafts saved before frames became 1x1 still carry a size: drop it.
-        const { size: _size, ...rest } = JSON.parse(saved)
-        draft.value = { ...draft.value, ...rest }
-      }
+      if (saved) draft.value = parseDraft(saved)
     } catch { /* storage unavailable: keep the in-memory draft */ }
-    watch(draft, (d) => {
+    // Kept up for as long as the tab is open, not only while the page that asked first is there.
+    effectScope(true).run(() => watch(draft, (d) => {
       try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(d)) } catch { /* full or blocked */ }
-    }, { deep: true })
+    }, { deep: true }))
   }
   return draft
 }

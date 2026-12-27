@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { RankLight, RankPage } from '~/shared/ranks'
 
-// One page of the ranks in the book (PurchaseBook.vue): the visitor's own
+// One page of the ranks in the book (WallBook.vue): the visitor's own
 // place on the left, the ledger on the right; a phone's one page holds both.
 // `light`: a country or a community to show on the wall (the book closes).
 defineProps<{ page: RankPage; side: 'left' | 'right' | 'phone' }>()

@@ -21,8 +21,8 @@ const ui = reactive({
 
 /**
  * The profile in the book (/?profile=…, shared/profileBook.ts): its pages
- * follow the address, so moving between them rewrites it, as the purchase's
- * bookmarks do. The page is replaced, not pushed: Back closes the book.
+ * follow the address, so moving between them rewrites it. The page is
+ * replaced, not pushed: Back closes the book.
  */
 export function useProfileBook() {
   const route = useRoute()
@@ -32,7 +32,7 @@ export function useProfileBook() {
     if (p !== 'edit') ui.form = null
     navigateTo({ query: profileQuery(route.query, p) as Q }, { replace: true })
   }
-  /** The purchase's tab, For me or a gift. */
+  /** The purchase, For me or a gift: the book closes and the scroll unrolls. */
   function toBuy(mode: BuyMode) {
     navigateTo({ query: buyQuery(route.query, mode) as Q }, { replace: true })
   }
