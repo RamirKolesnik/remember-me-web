@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bookSteps, buyLink, buyOf, firstStep, legacyBuyQuery, numberRuns, turnDir, withoutBuy } from '../app/shared/buy.ts'
+import { buyLink, buyOf, legacyBuyQuery, numberRuns, withoutBuy } from '../app/shared/buy.ts'
 
-test('the book is closed without ?buy', () => {
+test('the scroll is away without ?buy', () => {
   assert.equal(buyOf({}), null)
   assert.equal(buyOf({ n: '12', gift: '1' }), null)
 })
 
-test('?buy opens it, for me, as a gift or as the draft says', () => {
+test('?buy unrolls it, for me, as a gift or as the draft says', () => {
   assert.equal(buyOf({ buy: 'me' })!.mode, 'me')
   assert.equal(buyOf({ buy: 'gift' })!.mode, 'gift')
   for (const b of ['1', '', null, 'x']) assert.equal(buyOf({ buy: b })!.mode, null)
@@ -22,14 +22,14 @@ test('what came with the link', () => {
   })
 })
 
-test('links that open the book', () => {
+test('links that unroll the scroll', () => {
   assert.deepEqual(buyLink(), { path: '/', query: { buy: 'me' } })
   assert.deepEqual(buyLink({ gift: true, at: { x: 3, y: 4 } }), { path: '/', query: { buy: 'gift', at: '3,4' } })
   assert.deepEqual(buyLink({ near: { x: 5, y: 6 }, join: 12 }), { path: '/', query: { buy: 'me', near: '5,6', join: '12' } })
   assert.deepEqual(buyLink({ at: null, near: null, join: null }), { path: '/', query: { buy: 'me' } })
 })
 
-test('old purchase links land in the book', () => {
+test('old purchase links land on the scroll', () => {
   assert.deepEqual(legacyBuyQuery({}, false), { buy: 'me' })
   assert.deepEqual(legacyBuyQuery({ gift: '1', at: '3,4', near: 'x', join: '9' }, false), { buy: 'gift', at: '3,4', join: '9' })
   // Back from a cancelled payment: the draft knows whether it was a gift.
@@ -37,33 +37,12 @@ test('old purchase links land in the book', () => {
   assert.deepEqual(legacyBuyQuery({ gift: '1', near: '1,2' }, true), { buy: 'gift', near: '1,2' })
 })
 
-test('closing the book keeps the rest of the address', () => {
+test('closing the scroll or the book keeps the rest of the address', () => {
   assert.deepEqual(withoutBuy({ buy: 'gift', at: '1,2', near: '3,4', join: '5', cancelled: '1', n: '12', tour: '1,2' }), { n: '12', tour: '1,2' })
-  // The profile is in the same book.
+  // The profile is in the book.
   assert.deepEqual(withoutBuy({ profile: 'medals', n: '12' }), { n: '12' })
   // So are the ranks.
   assert.deepEqual(withoutBuy({ ranks: 'buyers', n: '12' }), { n: '12' })
-})
-
-test('pages: a gift has no details', () => {
-  assert.deepEqual(bookSteps('me'), ['details', 'spot', 'pay'])
-  assert.deepEqual(bookSteps('gift'), ['spot', 'pay'])
-})
-
-test('back from the payment page, straight at the spot once the details are done', () => {
-  assert.equal(firstStep('me', false, true), 0)
-  assert.equal(firstStep('me', true, false), 0)
-  assert.equal(firstStep('me', true, true), 1)
-  assert.equal(firstStep('gift', true, true), 0)
-})
-
-test('which way the page turns', () => {
-  assert.equal(turnDir({ mode: 'me', step: 0 }, { mode: 'me', step: 1 }), 1)
-  assert.equal(turnDir({ mode: 'me', step: 2 }, { mode: 'me', step: 0 }), -1)
-  assert.equal(turnDir({ mode: 'gift', step: 1 }, { mode: 'gift', step: 1 }), 0)
-  // The gift's bookmark sits after For me's.
-  assert.equal(turnDir({ mode: 'me', step: 2 }, { mode: 'gift', step: 0 }), 1)
-  assert.equal(turnDir({ mode: 'gift', step: 0 }, { mode: 'me', step: 0 }), -1)
 })
 
 test('numbers come apart from the words, prices and thousands whole', () => {

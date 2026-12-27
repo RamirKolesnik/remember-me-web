@@ -1,13 +1,32 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyDraft, initialsOf, nameError, noteError, photoFileError, PHOTO_MAX_BYTES, spotProblem } from '../app/shared/draft.ts'
+import { emptyDraft, initialsOf, nameError, noteError, parseDraft, photoFileError, PHOTO_MAX_BYTES, spotProblem, type Draft } from '../app/shared/draft.ts'
+import { HEART_MARK } from '../app/shared/signature.ts'
 import { HEART, pricing } from '../app/shared/wall.ts'
 
 test('a blank draft, a new object each time', () => {
   const a = emptyDraft()
-  assert.deepEqual(a, { name: '', note: '', photo: null, photoKey: null, gift: false })
+  assert.deepEqual(a, { name: '', note: '', photo: null, photoKey: null, gift: false, spot: null, signature: [], price: null })
   a.name = 'Ada'
+  a.signature.push([1, 2])
   assert.equal(emptyDraft().name, '')
+  assert.deepEqual(emptyDraft().signature, [])
+})
+
+test('the draft comes back from the payment page as it was', () => {
+  const d: Draft = {
+    name: 'Ada', note: 'hi', photo: 'data:image/jpeg;base64,AAAA', photoKey: 'k1', gift: false,
+    spot: { x: 551, y: 527 }, signature: HEART_MARK.map((s) => [...s]), price: 299,
+  }
+  assert.deepEqual(parseDraft(JSON.stringify(d)), d)
+})
+
+test('a draft of an older site, a broken one or none', () => {
+  // Kept before the deed: no spot, no signature, no price.
+  assert.deepEqual(parseDraft(JSON.stringify({ name: 'Ada', note: '', photo: null, photoKey: null, gift: true })), { ...emptyDraft(), name: 'Ada', gift: true })
+  for (const raw of [null, '', '{', 'null', '12', '"x"']) assert.deepEqual(parseDraft(raw), emptyDraft(), String(raw))
+  const odd = parseDraft(JSON.stringify({ name: 7, note: ['a'], gift: 'yes', spot: { x: 1.5, y: 2 }, signature: [[1, 2, 'x']], price: '299' }))
+  assert.deepEqual(odd, emptyDraft(), 'what is not what it should be is left out')
 })
 
 test('the name: needed, no links', () => {

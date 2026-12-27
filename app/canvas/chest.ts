@@ -9,7 +9,7 @@
  * and its base in shadow. Pixel art for any size: `chestPixels(n)` is n × n
  * art pixels, all of them chest. The wall draws it 20 across (an art pixel is
  * 4 px at 100 %, as the book's), 40 zoomed far in, 10 in a small cell; the
- * gift's card and the purchase book at their own art pixel; GiftBox.vue as an
+ * gift's card and the book at their own art pixel; GiftBox.vue as an
  * SVG. The grid is pure and covered by tests/chest.test.ts; the painters only
  * draw.
  */

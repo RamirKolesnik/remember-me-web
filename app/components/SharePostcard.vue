@@ -233,7 +233,7 @@ onBeforeUnmount(() => {
 .pc { position: fixed; inset: 0; z-index: calc(var(--z-sheet) + 2); }
 .pc__probe { position: absolute; padding-bottom: env(safe-area-inset-bottom, 0px); visibility: hidden; }
 .pc__scrim { position: absolute; inset: 0; background: rgba(7, 5, 10, 0.64); }
-.pc__folio { position: absolute; outline: none; font-family: 'Pixelify Sans', var(--font); font-size: max(13px, calc(3.75 * var(--p))); color: #EDE3E5; }
+.pc__folio { position: absolute; outline: none; font-family: 'Pixelify Sans', var(--font); font-variant-ligatures: none; font-size: max(13px, calc(3.75 * var(--p))); color: #EDE3E5; }
 .pc__art { position: absolute; left: calc(-1 * var(--p)); top: calc(-1 * var(--p)); image-rendering: pixelated; pointer-events: none; }
 
 /* The picture beside the words; a phone: over them. */

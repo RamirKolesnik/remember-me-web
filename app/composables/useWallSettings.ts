@@ -8,6 +8,10 @@ function save(key: string, on: boolean) {
   try { localStorage.setItem(key, on ? '1' : '0') } catch { /* private mode */ }
 }
 
+/** Does nothing move now: Effects are off, or the system asks for less motion? Only in the browser. */
+export const isCalm = () =>
+  document.documentElement.classList.contains('rm-calm') || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
 export function useWallSettings() {
   // Zone tints and borders: hidden by default.
   const showZones = ref(false)

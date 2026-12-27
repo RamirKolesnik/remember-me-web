@@ -1,6 +1,8 @@
-// Pure rules of the purchase (the book over the wall, composables/usePurchase.ts):
+// Pure rules of the purchase (the deed over the wall, composables/usePurchase.ts):
 // the draft's fields, the photo file, and whether a picked spot can be bought.
 
+import type { Cell } from './nearby.ts'
+import { parseSignature, type Stroke } from './signature.ts'
 import { containsLink, isOpenCell, placementError, type Pricing } from './wall.ts'
 
 export interface Draft {
@@ -12,10 +14,36 @@ export interface Draft {
   photoKey: string | null
   /** Bought as a gift: no name, note or photo — the recipient adds them. */
   gift: boolean
+  /** The chosen cell. */
+  spot: Cell | null
+  /** The signature on the deed; it stays in this browser (shared/signature.ts). */
+  signature: Stroke[]
+  /** What it was to cost when the buyer went off to pay, in cents: the sealed deed says it. */
+  price: number | null
 }
 
 export function emptyDraft(): Draft {
-  return { name: '', note: '', photo: null, photoKey: null, gift: false }
+  return { name: '', note: '', photo: null, photoKey: null, gift: false, spot: null, signature: [], price: null }
+}
+
+/** A draft as this tab kept it (JSON): what it has of today's fields, the rest blank. */
+export function parseDraft(raw: string | null): Draft {
+  const blank = emptyDraft()
+  if (!raw) return blank
+  try {
+    const v = JSON.parse(raw) as Partial<Record<keyof Draft, unknown>> | null
+    if (!v || typeof v !== 'object') return blank
+    const text = (s: unknown) => (typeof s === 'string' ? s : null)
+    const s = v.spot as Partial<Cell> | null | undefined
+    return {
+      name: text(v.name) ?? '', note: text(v.note) ?? '', photo: text(v.photo), photoKey: text(v.photoKey), gift: v.gift === true,
+      spot: s && Number.isInteger(s.x) && Number.isInteger(s.y) ? { x: s.x!, y: s.y! } : null,
+      signature: parseSignature(v.signature),
+      price: typeof v.price === 'number' ? v.price : null,
+    }
+  } catch {
+    return blank
+  }
 }
 
 /** What is wrong with the name, or '' when it will do. */

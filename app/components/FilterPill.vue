@@ -4,7 +4,7 @@ import type { LitGlyph } from '~/shared/lit'
 // What is lit up on the wall right now (a tag, a country, a community or My),
 // with a cross to clear it. Shown under the header only while a filter is on;
 // picking one happens in Find (⌘K), a country also in the Countries panel.
-// Since 21.12.2026 it is the purchase book's red ribbon, notched at both ends.
+// Since 21.12.2026 it is a red ribbon like the book's cloth, notched at both ends.
 defineProps<{ glyph?: LitGlyph | null; flag?: string | null; label: string; count: number }>()
 const emit = defineEmits<{ clear: [] }>()
 const fmt = (n: number) => n.toLocaleString('en-US')

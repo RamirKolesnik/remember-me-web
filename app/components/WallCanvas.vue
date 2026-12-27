@@ -50,6 +50,8 @@ const props = withDefaults(defineProps<{
   mine?: number[]
   /** A frame just bought by this visitor: it gets its own gold heartbeat. */
   celebrate?: number | null
+  /** A frame just bought whose deed is still being sealed (useDeed): its cell stays empty until the finale drops it there. */
+  unborn?: number | null
   /** Show the heart's labels (its card is open, or its owner's frame is selected). */
   heartActive?: boolean
   /** A zone to light up on the wall (hovered in the stats panel). */
@@ -79,7 +81,7 @@ const props = withDefaults(defineProps<{
   communityId?: number | null
   /** The community picked in the Communities panel: its whole edge in the spotlight yellow. */
   spotCommunity?: number | null
-}>(), { communities: () => [], communityId: null, spotCommunity: null, fitHeart: false, effects: true, sound: false, ceremonySound: true, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, pickedCell: null, initialCellPx: 32, showZones: false, closed: () => [] })
+}>(), { communities: () => [], communityId: null, spotCommunity: null, fitHeart: false, effects: true, sound: false, ceremonySound: true, heartActive: false, highlightZone: null, spotlight: null, suggest: () => [], mine: () => [], celebrate: null, unborn: null, selectedId: null, placing: false, ghost: null, ghostSize: 1, pickedCell: null, initialCellPx: 32, showZones: false, closed: () => [] })
 
 const emit = defineEmits<{
   select: [frame: WallFrame | null]
@@ -356,6 +358,7 @@ function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, no
   const fPlan = flights.plan, fLook = flights.look
   if (fPlan?.id != null) live.add(fPlan.id)
   if (monument.plan?.id != null) live.add(monument.plan.id)
+  if (props.unborn !== null) live.add(props.unborn)
   // The flight's marks (canvas/layers/flight.ts): the light's foot round its frame goes under the frames.
   const fInput = fPlan && fLook
     ? { plan: fPlan, look: fLook, frame: fPlan.id != null ? idx.byId.get(fPlan.id) ?? null : null, near: (box: CellBox) => framesNear(idx, box), photo: (url: string) => photos.get(url), still: still() }
@@ -368,7 +371,9 @@ function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, no
     spot,
     selectedId: props.selectedId,
     rings,
-    hidden: monument.active || flights.active ? (id) => !!monument.frameLook(id, now) || flights.hides(id) : null,
+    hidden: monument.active || flights.active || props.unborn !== null
+      ? (id) => id === props.unborn || !!monument.frameLook(id, now) || flights.hides(id)
+      : null,
     photo: (url) => photos.get(url),
     fresh,
     now,
@@ -650,7 +655,7 @@ function benchRender(v: View | null): number {
 
 const viewport = () => ({ w: cam.width, h: cam.height })
 
-defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, fitBox, flyTo, reveal, benchRender, viewport })
+defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, fitBox, flyTo, reveal, deedSound: fx.deedSound, benchRender, viewport })
 
 // Pointer input (canvas/input.ts): one pointer pans, two pinch-zoom, a short
 // tap selects. What a press, a tap or a release means is decided here.
@@ -881,8 +886,8 @@ watch(() => props.frames, (list) => {
   for (const f of list) {
     if (known.has(f.id)) continue
     known.add(f.id)
-    // Only other people's frames pulse; yours get their own ceremony.
-    if (f.number === null || mineSet.has(f.id)) continue
+    // Only other people's frames pulse; yours, and a gift you just gave, get their own ceremony.
+    if (f.number === null || mineSet.has(f.id) || f.id === props.unborn) continue
     fresh.set(f.id, at)
     if (!still()) {
       pulses.push({ x: f.x + f.size / 2, y: f.y + f.size / 2, at })
@@ -926,7 +931,7 @@ watch(() => props.effects, (on) => {
 })
 
 watch(
-  () => [props.selectedId, props.placing, props.mine, props.heartActive, props.highlightZone, props.frames, props.showZones, props.closed, props.spotlight, props.suggest,
+  () => [props.selectedId, props.unborn, props.placing, props.mine, props.heartActive, props.highlightZone, props.frames, props.showZones, props.closed, props.spotlight, props.suggest,
     props.communities, props.communityId, props.spotCommunity,
     props.ghost?.x, props.ghost?.y, props.ghost?.size, props.ghost?.valid, props.pickedCell?.x, props.pickedCell?.y],
   requestDraw,

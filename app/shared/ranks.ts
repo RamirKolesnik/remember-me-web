@@ -1,4 +1,4 @@
-// The ranks in the book (components/PurchaseBook.vue, the Ranks tab; the
+// The ranks in the book (components/WallBook.vue, the Ranks tab; the
 // owner's pick of 26.12.2026, "the ledger"): its address, its pages, the rows
 // of each and what a buyer's points are made of. Countries go by frames,
 // communities by members, buyers by the points of the zones they bought in

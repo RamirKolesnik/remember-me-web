@@ -16,7 +16,7 @@ test('?profile opens the book at the profile', () => {
   assert.deepEqual(meLink('key'), { path: '/', query: { profile: 'key' } })
 })
 
-test('the tabs swap the purchase for the profile in the address and back', () => {
+test('the book and the scroll take each other\'s place in the address', () => {
   const q = { buy: 'gift', at: '3,4', n: '12' }
   assert.deepEqual(profileQuery(q, 'frames'), { n: '12', profile: 'frames' })
   assert.deepEqual(buyQuery({ profile: 'key', n: '12' }, 'gift'), { n: '12', buy: 'gift' })
@@ -56,29 +56,23 @@ test('old My frames addresses land on the profile', () => {
   assert.equal(meLegacyPage('#community-12'), 'frames')
 })
 
-test('the book turns forward from the purchase to the profile and along its bookmarks', () => {
-  const me0: BookLeaf = { tab: 'buy', mode: 'me', step: 0 }
-  const gift1: BookLeaf = { tab: 'buy', mode: 'gift', step: 1 }
+test('the book turns forward along the bookmarks and from tab to tab', () => {
   const over: BookLeaf = { tab: 'profile', page: 'overview' }
   const medals: BookLeaf = { tab: 'profile', page: 'medals' }
-  assert.equal(leafTurn(me0, over), 1)
-  assert.equal(leafTurn(gift1, over), 1)
-  assert.equal(leafTurn(over, gift1), -1)
+  assert.equal(leafTurn(over, medals), 1)
   assert.equal(leafTurn(medals, over), -1)
   assert.equal(leafTurn(over, { tab: 'profile', page: 'edit' }), 1)
   assert.equal(leafTurn(medals, medals), 0)
-  // The ranks come last.
+  // The ranks come after the profile.
   const buyers: BookLeaf = { tab: 'ranks', page: 'buyers' }
   assert.equal(leafTurn({ tab: 'profile', page: 'edit' }, { tab: 'ranks', page: 'countries' }), 1)
   assert.equal(leafTurn({ tab: 'ranks', page: 'communities' }, buyers), 1)
-  assert.equal(leafTurn(buyers, me0), -1)
+  assert.equal(leafTurn(buyers, over), -1)
   // Somebody's profile after them: opened from the ranks it turns forward, closed it turns back.
   const guest = GUEST_MARKS.map((page): BookLeaf => ({ tab: 'guest', page }))
   assert.equal(leafTurn(buyers, guest[0]!), 1)
   assert.equal(leafTurn(guest[2]!, buyers), -1)
   assert.deepEqual(guest.map(leafRank), guest.map(leafRank).sort((a, b) => a - b))
-  // The purchase's own order stays: For me's steps, then the gift's.
-  assert.equal(leafTurn({ tab: 'buy', mode: 'me', step: 2 }, { tab: 'buy', mode: 'gift', step: 0 }), 1)
   const ranks = PROFILE_MARKS.map((page) => leafRank({ tab: 'profile', page }))
   assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b), 'the bookmarks in the order they hang')
 })

@@ -1,5 +1,5 @@
 // "Claim a spot nearby": the free cells closest to a frame, nearest first.
-// "Pick a ring" in the purchase book: a free cell of a zone, close to the heart.
+// "Pick a ring" on the deed: a free cell of a zone, close to the heart.
 
 import { WALL_SIZE, ZONES, zoneOfCell, type ZoneId } from './wall.ts'
 

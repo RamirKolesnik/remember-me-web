@@ -165,6 +165,64 @@ export function whistle(ac: AudioContext, secs: number) {
   tone(ac, ac.destination, ac.currentTime + 0.01, { f0: 1500, f1: 260, g: 0.05, att: 0.03, dec: secs, glide: secs })
 }
 
+// The deed (components/PurchaseScroll.vue, 27.12.2026): the parchment, the pen, the wax and the stamp.
+
+/** Parchment unrolling or rolling up: a dry rustle that crackles as it goes. */
+export function rustle(ac: AudioContext, secs: number) {
+  const t = ac.currentTime + 0.01
+  const src = noiseSource(ac, secs + 0.1)
+  const f = ac.createBiquadFilter()
+  f.type = 'bandpass'
+  f.Q.value = 0.8
+  f.frequency.setValueAtTime(1500, t)
+  f.frequency.linearRampToValueAtTime(3400, t + secs * 0.6)
+  f.frequency.linearRampToValueAtTime(1900, t + secs)
+  const v = ac.createGain()
+  v.gain.setValueAtTime(0.0001, t)
+  const steps = Math.round(secs * 46)
+  for (let i = 1; i <= steps; i++) {
+    const k = i / steps
+    v.gain.linearRampToValueAtTime(0.0001 + 0.1 * Math.sin(Math.PI * k) ** 0.7 * (0.25 + 0.75 * Math.random() ** 2), t + secs * k)
+  }
+  src.connect(f).connect(v).connect(ac.destination)
+  src.start(t)
+  src.stop(t + secs + 0.1)
+}
+
+/** The nib on parchment: one short scratch. */
+export function scratch(ac: AudioContext) {
+  const t = ac.currentTime + 0.005, secs = 0.07 + Math.random() * 0.07
+  const src = noiseSource(ac, secs + 0.05)
+  const f = ac.createBiquadFilter()
+  f.type = 'bandpass'
+  f.Q.value = 2.2
+  f.frequency.setValueAtTime(2600 + Math.random() * 1800, t)
+  f.frequency.linearRampToValueAtTime(2200 + Math.random() * 1800, t + secs)
+  const v = ac.createGain()
+  v.gain.setValueAtTime(0.0001, t)
+  v.gain.exponentialRampToValueAtTime(0.05, t + 0.012)
+  v.gain.exponentialRampToValueAtTime(0.0001, t + secs)
+  src.connect(f).connect(v).connect(ac.destination)
+  src.start(t)
+  src.stop(t + secs + 0.05)
+}
+
+/** A drop of hot wax landing: a soft, thick tap. */
+export function drip(ac: AudioContext) {
+  const t = ac.currentTime + 0.005
+  tone(ac, lowpass(ac, ac.destination, 700), t, { f0: 300 + Math.random() * 60, f1: 110, g: 0.16, att: 0.004, dec: 0.1, glide: 0.07 })
+  noise(ac, ac.destination, t, { g: 0.03, dec: 0.05, f0: 1800, f1: 300 })
+}
+
+/** The stamp coming down on the wax: a heavy thud, the knock of its grip, the wax squeezed out. */
+export function stampDown(ac: AudioContext) {
+  const t = ac.currentTime + 0.01
+  const r = reverb(ac, ac.destination, 0.9, 0.2)
+  tone(ac, lowpass(ac, r, 260), t, { f0: 92, f1: 36, g: 0.85, att: 0.004, dec: 0.38, glide: 0.26 })
+  tone(ac, r, t, { f0: 420, f1: 170, type: 'triangle', g: 0.14, att: 0.002, dec: 0.09, glide: 0.06 })
+  noise(ac, lowpass(ac, r, 900), t + 0.02, { g: 0.24, dec: 0.26, f0: 1300, f1: 160 })
+}
+
 /** A light frame settling in its cell (the flight's hop, canvas/flight.ts): a click and a short low knock. */
 export function knock(ac: AudioContext) {
   const t = ac.currentTime + 0.01

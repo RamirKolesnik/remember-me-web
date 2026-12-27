@@ -19,7 +19,7 @@
  * Covered by tests/heartFx.test.ts.
  */
 import { beatStep, purchasesLastHour } from '../shared/heartbeat.ts'
-import { blast, fanfareNotes, hum, knock, slam, sparkle, stethoscope, whistle, whoosh } from './sound.ts'
+import { blast, drip, fanfareNotes, hum, knock, rustle, scratch, slam, sparkle, stampDown, stethoscope, whistle, whoosh } from './sound.ts'
 import { clamp } from './motion.ts'
 import type { Blood, Drop } from './layers/heart.ts'
 import type { Wave } from './layers/waves.ts'
@@ -38,6 +38,8 @@ export type VoiceKind = 'wall' | 'hover' | 'hold' | 'buy' | 'tap'
 export type FinaleSound = 'tilt' | 'back' | 'sparkle' | 'hum' | 'whistle' | 'slam'
 /** The flight's sounds (canvas/flight.ts): the air going up and coming down, the frame's knock, the heart's answer. */
 export type FlightSound = 'up' | 'down' | 'knock' | 'answer'
+/** The deed's sounds (components/PurchaseScroll.vue): the parchment rolling, the pen, and the sealing's (canvas/seal.ts). */
+export type DeedSound = 'roll' | 'pen' | 'drip' | 'stamp' | 'beat'
 
 export interface HeartFxDeps {
   /** Nothing moves (reduced motion or effects off). */
@@ -385,6 +387,30 @@ export function createHeartFx(deps: HeartFxDeps) {
       if (kind === 'up') whoosh(ac, 0.9, 140, 820, 0.075 * level)
       else if (kind === 'down') whoosh(ac, 0.75, 820, 170, 0.06 * level)
       else knock(ac)
+    },
+    /**
+     * The deed's sounds: the parchment and the pen only with the heart's sound
+     * on, like the flight's; the wax, the stamp and the beat of the heart in the
+     * seal belong to the purchase. The wall's heart beats with the seal's.
+     */
+    deedSound(kind: DeedSound) {
+      if (kind === 'beat') {
+        fx.thump(1)
+        if (!deps.still()) fx.lastBeat = now()
+        deps.redraw()
+        return
+      }
+      if (kind === 'roll' || kind === 'pen') {
+        const ac = hidden() ? null : heartAudio()
+        if (!ac) return
+        if (kind === 'roll') rustle(ac, 0.6)
+        else scratch(ac)
+        return
+      }
+      const ac = ceremonyAudio()
+      if (!ac) return
+      if (kind === 'drip') drip(ac)
+      else stampDown(ac)
     },
   }
 

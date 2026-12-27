@@ -2,7 +2,7 @@
 import { MAGNIFIER, paintStrap, spritePaths, STRAP_SHADOW, strapLayout, strapSlot, type StrapLayout } from '~/canvas/folio'
 
 // The search in the wall's header (21.12.2026): a leather strap with metal
-// tips and a slot for the words, the purchase book's leather (canvas/folio.ts).
+// tips and a slot for the words, the book's leather (canvas/folio.ts).
 // It opens Find and steps aside while Find is open: Find's tab takes its place.
 defineProps<{ away?: boolean }>()
 const emit = defineEmits<{ open: [] }>()

@@ -17,8 +17,10 @@ export const PHOTO_ERRORS: Record<string, string> = {
 export function usePhotoUpload() {
   const api = useApi()
   const draft = useDraft()
-  const state = ref<'empty' | 'checking' | 'ok' | 'error'>(draft.value.photo ? 'ok' : 'empty')
+  const state = ref<'empty' | 'checking' | 'ok' | 'error'>(draft.value.photo && (!api.live || draft.value.photoKey) ? 'ok' : 'empty')
   const error = ref('')
+  // The draft is wiped once it is paid for: the next deed starts without a photo.
+  watch(() => draft.value.photo, (p) => { if (!p && state.value !== 'checking') state.value = 'empty' })
 
   async function onPhoto(e: Event) {
     const file = (e.target as HTMLInputElement).files?.[0]

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ART_H, ART_W, bookGeo, bookLayout, flipColumns, FLIP_STEPS, mono, PAGE_U, PHONE_PAGE_PX, PROFILE_PAGE_PX, rng, SCENE, turnAngle } from '../app/canvas/book.ts'
+import { ART_H, ART_W, bookGeo, bookLayout, flipColumns, FLIP_STEPS, mono, PAGE_U, PHONE_PAGE_PX, rng, SCENE, turnAngle } from '../app/canvas/book.ts'
 
 test('the noise is the same for the same seed', () => {
   const a = rng(7), b = rng(7), c = rng(8)
@@ -116,21 +116,10 @@ test('phones get one page, as tall as its text needs', () => {
     const full = (SCENE.h + l.dh + 1) * l.k > h - 16
     assert.ok((full || box >= PHONE_PAGE_PX) && box < PHONE_PAGE_PX + l.k, `${w}x${h}: ${box}`)
   }
-  // A big phone keeps some wall above and below the book.
+  // A big phone has room for the longest page.
   const l = bookLayout(390, 844, 3)
-  assert.ok((SCENE.h + l.dh) * l.k < 844 - 120)
+  assert.ok((108 + l.dh) * l.k >= PHONE_PAGE_PX)
   // Too short a screen: the page is as tall as fits.
   const low = bookLayout(390, 560, 3)
   assert.ok((SCENE.h + low.dh) * low.k <= 560 - 16)
-})
-
-test("the profile's pages are taller on a phone with room, the same where there is none", () => {
-  const buy = bookLayout(390, 844, 2)
-  const prof = bookLayout(390, 844, 2, PROFILE_PAGE_PX)
-  assert.equal(prof.k, buy.k)
-  assert.ok((108 + prof.dh) * prof.k >= PROFILE_PAGE_PX)
-  assert.ok((SCENE.h + prof.dh) * prof.k <= 844 - 16)
-  const short = bookLayout(375, 560, 2, PROFILE_PAGE_PX)
-  assert.ok((SCENE.h + short.dh) * short.k <= 560 - 16, 'never past the screen')
-  assert.deepEqual(bookLayout(1440, 900, 1, PROFILE_PAGE_PX), bookLayout(1440, 900, 1), 'a spread is a spread')
 })

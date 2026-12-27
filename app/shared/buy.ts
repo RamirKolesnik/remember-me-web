@@ -1,12 +1,13 @@
-// The purchase book over the wall (components/PurchaseBook.vue, 21.12.2026):
-// its address and its pages. /?buy=me or /?buy=gift opens it, with what the
-// link brought along: at (a free cell picked on the wall), near (next to a
-// frame), join (a community), cancelled (back from a cancelled payment).
-// The old purchase pages (/immortalize, /immortalize/spot) send their links here.
+// The purchase over the wall, a deed on a scroll (components/PurchaseScroll.vue;
+// a tab of the book until 27.12.2026): its address. /?buy=me or /?buy=gift
+// unrolls it, with what the link brought along: at (a free cell picked on the
+// wall), near (next to a frame), join (a community), cancelled (back from a
+// cancelled payment). The old purchase pages (/immortalize, /immortalize/spot)
+// send their links here.
 
 import { parseCell, parseId, type Cell } from './nearby.ts'
 
-/** The bookmark: a frame for yourself or a gift. */
+/** Which deed: a frame for yourself or a gift. */
 export type BuyMode = 'me' | 'gift'
 
 export interface BuyAsk {
@@ -20,7 +21,7 @@ export interface BuyAsk {
 
 type Query = Record<string, unknown>
 
-/** What /?buy=… asks for; null when the book is closed. */
+/** What /?buy=… asks for; null when the scroll is away. */
 export function buyOf(q: Query): BuyAsk | null {
   if (!('buy' in q) || q.buy === undefined) return null
   return {
@@ -39,7 +40,7 @@ export interface BuyLink {
   join?: number | null
 }
 
-/** A link that opens the book on the wall page. */
+/** A link that unrolls the scroll on the wall page. */
 export function buyLink(o: BuyLink = {}): { path: string; query: Record<string, string> } {
   const query: Record<string, string> = { buy: o.gift ? 'gift' : 'me' }
   if (o.at) query.at = `${o.at.x},${o.at.y}`
@@ -49,7 +50,7 @@ export function buyLink(o: BuyLink = {}): { path: string; query: Record<string, 
 }
 
 /**
- * An old purchase address → the book's query. /immortalize/spot is where the
+ * An old purchase address → the scroll's query. /immortalize/spot is where the
  * payment page sends a buyer who cancelled: the draft knows if it was a gift.
  */
 export function legacyBuyQuery(q: Query, spotStep: boolean): Record<string, string> {
@@ -64,27 +65,16 @@ export function legacyBuyQuery(q: Query, spotStep: boolean): Record<string, stri
   return query
 }
 
-/** The address without the book (the purchase, a profile, shared/profileBook.ts, or the ranks, shared/ranks.ts): what closing it leaves. */
+/** The address without the scroll and the book (a profile, shared/profileBook.ts, or the ranks, shared/ranks.ts): what closing either leaves. */
 export function withoutBuy(q: Query): Query {
   const { buy: _b, at: _a, near: _n, join: _j, cancelled: _c, profile: _p, who: _w, page: _g, ranks: _r, ...rest } = q
   return rest
 }
 
-export type BookStep = 'details' | 'spot' | 'pay'
-
-/** The book's pages: a gift has no details, its recipient adds them. */
-export function bookSteps(mode: BuyMode): BookStep[] {
-  return mode === 'gift' ? ['spot', 'pay'] : ['details', 'spot', 'pay']
-}
-
-/** The page the book opens on: back from the payment page with the details done, straight at the spot. */
-export function firstStep(mode: BuyMode, cancelled: boolean, detailsDone: boolean): number {
-  return mode === 'me' && cancelled && detailsDone ? 1 : 0
-}
-
 /**
  * A line cut into words and numbers ("$2.99", "1,997", "#12", "(453, 519)"):
- * the book's pixel font has a 5 like an S, so its numbers are set in Inter.
+ * the book's and the scroll's pixel font has a 5 like an S, so their numbers
+ * are set in Inter.
  */
 export function numberRuns(text: string): { text: string; num: boolean }[] {
   const out: { text: string; num: boolean }[] = []
@@ -96,15 +86,4 @@ export function numberRuns(text: string): { text: string; num: boolean }[] {
   }
   if (last < text.length) out.push({ text: text.slice(last), num: false })
   return out
-}
-
-export interface BookPage { mode: BuyMode; step: number }
-
-/**
- * Which way the page turns: 1 forward, -1 back, 0 for the same page. The
- * gift's pages come after For me's, as their bookmarks sit.
- */
-export function turnDir(from: BookPage, to: BookPage): -1 | 0 | 1 {
-  const rank = (p: BookPage) => (p.mode === 'gift' ? 10 : 0) + p.step
-  return Math.sign(rank(to) - rank(from)) as -1 | 0 | 1
 }
