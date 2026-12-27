@@ -13,8 +13,7 @@ import { createTiles } from '~/canvas/tiles'
 import { createHeartFx, type HeartFrame } from '~/canvas/heartFx'
 import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, revealAbove, toCell, viewOf, zoomAt as zoomCam, type Camera } from '~/canvas/camera'
 import { makeScene, prune, type Ring } from '~/canvas/layers/scene'
-import { borderPx, drawBorder } from '~/canvas/layers/border'
-import { drawClosed, drawFence, drawGround, drawVessels, drawVesselsOver, openArea } from '~/canvas/layers/grid'
+import { drawClosed, drawEdge, drawFence, drawGround, drawVessels, drawVesselsOver, openArea } from '~/canvas/layers/grid'
 import { drawFrames, drawFresh, FRESH_MS, type Face } from '~/canvas/layers/frames'
 import { drawHints, drawMarks, drawZones } from '~/canvas/layers/overlays'
 import { bloodSpent, drawBlood, drawBoomFlash, drawDrops, drawHeart, drawHoldEdge, drawLocket, dropSpent, heartOnScreen } from '~/canvas/layers/heart'
@@ -346,8 +345,7 @@ function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, no
 
   if (hasClosed) drawFence(ctx, sc)
   if (!sc.far) drawSplashes(ctx, sc, rings)
-  // The leather cover the wall lies in, as thick as the folios' (canvas/layers/border.ts).
-  drawBorder(ctx, sc, { k: borderPx(cam.width, cam.height, dpr), dpr: pdpr })
+  drawEdge(ctx, sc)
   lap('vessels')
 
   // Frames (canvas/layers/frames.ts); the new ones among them get lit further up.
