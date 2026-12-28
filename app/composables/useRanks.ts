@@ -98,7 +98,7 @@ export function useRanks() {
     if (!id || !list || list.some((r) => r.mine)) { state.far.value = null; return }
     const c = await info(id)
     if (c && heads.value.has(id)) {
-      state.far.value = communityRows([{ id: c.id, name: c.name, members: c.members, place: c.place, head: c.head }], heads.value)[0]!
+      state.far.value = communityRows([{ id: c.id, name: c.name, members: c.members, place: c.place, photoUrl: c.photoUrl, head: c.head }], heads.value)[0]!
     }
   }, { immediate: true })
 

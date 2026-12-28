@@ -96,7 +96,8 @@ const files: Record<string, Buffer> = {
   'pages.png': png(storyPages()),
 }
 for (const photo of [STORY_ART.frame.photo, STORY_ART.frame.small]) files[`frame-${photo}.png`] = png(storyFrame(photo))
-for (const id of Object.keys(WAX) as SealId[]) {
+// A community's seal is not on a frame's story card.
+for (const id of (Object.keys(WAX) as (keyof typeof WAX)[]).filter((k): k is SealId => k !== 'community')) {
   STORY_ART.seal.hang.forEach((_, hang) => { files[`seal-${id}-${hang}.png`] = png(storySeal(id, hang)) })
 }
 for (const [name, data] of Object.entries(files)) writeFileSync(join(dir, name), data)

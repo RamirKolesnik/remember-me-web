@@ -393,7 +393,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  font: 400 26px/1 'Jacquard 12', var(--font);
+  font: 700 22px/26px var(--font-title);
   color: #EE6A55;
 }
 .fp__rule { flex: 1; min-width: 24px; display: flex; align-items: center; transform: translateY(2px); }

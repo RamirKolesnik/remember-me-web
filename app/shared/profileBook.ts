@@ -18,13 +18,13 @@ import { cardSeals } from './tags.ts'
 import { containsLink, FOUNDERS, HEART_NEIGHBOURS, type Milestones, type TagId } from './wall.ts'
 
 /** The profile's pages: the bookmarks' and the form behind Overview's "Edit". */
-export type ProfilePage = 'overview' | 'edit' | 'medals' | 'frames' | 'gifts' | 'key'
+export type ProfilePage = 'overview' | 'edit' | 'medals' | 'frames' | 'communities' | 'gifts' | 'key'
 
 /** The bookmarks on the right edge, top to bottom. */
-export const PROFILE_MARKS = ['overview', 'medals', 'frames', 'gifts', 'key'] as const
+export const PROFILE_MARKS = ['overview', 'medals', 'frames', 'communities', 'gifts', 'key'] as const
 export type ProfileMark = typeof PROFILE_MARKS[number]
 
-const PAGES: readonly ProfilePage[] = ['overview', 'edit', 'medals', 'frames', 'gifts', 'key']
+const PAGES: readonly ProfilePage[] = ['overview', 'edit', 'medals', 'frames', 'communities', 'gifts', 'key']
 
 type Query = Record<string, unknown>
 
@@ -53,7 +53,7 @@ export function buyQuery(q: Query, mode: BuyMode): Query {
 /** Old "My frames" addresses (/me, /me#profile, /me#community-12) → the profile's page. */
 export function meLegacyPage(hash: string): ProfilePage {
   if (hash === '#profile') return 'edit'
-  if (hash.startsWith('#community-')) return 'frames'
+  if (hash.startsWith('#community-')) return 'communities'
   return 'overview'
 }
 

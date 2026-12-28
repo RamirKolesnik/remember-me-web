@@ -1,6 +1,6 @@
-/* The charter's words (components/CardFolio.vue): what a frame's card and a
-   wrapped gift's card write on the folio's page, shared by both as a scoped
-   style (<style scoped src>). --p is an art pixel in CSS px, set by the folio. */
+/* The charter's words (components/CardFolio.vue): what the cards of a frame, a
+   wrapped gift, a free cell and a community write on the folio's page, shared
+   by them as a scoped style (<style scoped src>). --p is an art pixel in CSS px, set by the folio. */
 
 /* Yours: a gold line over the picture. */
 .fc__you { margin: 0 0 10px; display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 18px; color: #FFD27A; text-shadow: 0 2px 0 #07050A; }
@@ -8,6 +8,8 @@
 
 /* The picture under the pewter frame's rails. */
 .fc__photo { position: absolute; display: block; object-fit: cover; }
+/* No photo: the initials on the frame's colour. */
+.fc__initials { display: flex; align-items: center; justify-content: center; font: 600 calc(8 * var(--p)) var(--font-display); }
 
 .fc__name { margin: 14px 0 0; font: 600 24px/1.15 var(--font); color: #EE6A55; overflow-wrap: anywhere; }
 .fc__cap { margin: 6px 0 0; font-size: 14px; line-height: 18px; color: #B3A3A7; }

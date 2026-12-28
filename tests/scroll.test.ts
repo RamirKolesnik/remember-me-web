@@ -31,6 +31,14 @@ test('one column where there is height for it, two on a low screen, one that scr
   assert.ok(Math.abs(scrollLayout(1440, 790, 2).w * 4 - DEED.widePx) < 4)
 })
 
+test('little written on it: one column, however low the screen', () => {
+  for (const [w, h, dpr] of SCREENS) {
+    const l = scrollLayout(w, h, dpr, true)
+    assert.equal(l.kind, w < 760 ? 'phone' : 'tall', `${w}x${h}@${dpr}`)
+    assert.ok(l.w * l.k <= w && (l.maxH + RODS.above + RODS.below) * l.k <= h)
+  }
+})
+
 test('a phone gives the sheet nearly all its width', () => {
   for (const [w, h, dpr] of [[390, 844, 3], [360, 640, 2], [320, 568, 2]] as const) {
     const l = scrollLayout(w, h, dpr)

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   boxView, centerOn, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, MAX_CELL_PX, MIN_CELL_PX,
-  panBy, pinTo, revealAbove, screenX, screenY, toCell, viewOf, visibleCells, zoomAt, type Camera,
+  boxInRoom, panBy, pinTo, revealAbove, screenX, screenY, toCell, viewOf, visibleCells, zoomAt, type Camera,
 } from '../app/canvas/camera.ts'
 import { HEART, WALL_SIZE } from '../app/shared/wall.ts'
 
@@ -77,6 +77,28 @@ test('a frame under a phone\'s card moves up into the room above it', () => {
   assert.equal(revealAbove(moved, 500, 1, 76, 361), null)
   // Under the header counts as hidden too.
   assert.ok(revealAbove({ ...c, cy: 520 }, 500, 1, 76, 361) !== null)
+})
+
+test('a community glides into the room its card leaves, further out if it does not fit', () => {
+  const c = cam({ cx: 500, cy: 500, s: 20 })
+  const at = (v: { x: number; y: number; s: number }) => ({ ...c, cx: v.x, cy: v.y, s: v.s })
+  // A folio from 500 px on: a box in the middle of the 800 px screen reaches under it.
+  const box = { x0: 497, y0: 498, x1: 506, y1: 501 }, room = { left: 0, top: 76, right: 500, bottom: 600 }
+  const v = boxInRoom(c, box, room)
+  assert.ok(v)
+  assert.equal(v.s, 20, 'it fits: no zoom')
+  near(screenX(at(v), 502), 250)
+  near(screenY(at(v), 500), (76 + 600) / 2)
+  // There already: the wall stays.
+  assert.equal(boxInRoom(at(v), box, room), null)
+  // Too big for what is above a phone's sheet: whole, further out.
+  const low = { left: 90, top: 76, right: 390, bottom: 216 }, tall = { x0: 490, y0: 490, x1: 501, y1: 509 }
+  const far = boxInRoom(c, tall, low)!
+  assert.ok(far.s < 20)
+  assert.ok(screenY(at(far), 490) >= 76 && screenY(at(far), 510) <= 216)
+  assert.ok(screenX(at(far), 490) >= 90 && screenX(at(far), 502) <= 390)
+  // Next to no room: it stays as it is.
+  assert.equal(boxInRoom(c, tall, { ...low, bottom: 120 }), null)
 })
 
 test('centerOn moves, zooms only when asked, and clamps', () => {

@@ -1,6 +1,8 @@
 import { ApiError } from '~/composables/useApi'
 import { rememberGift } from '~/shared/gifts'
+import { demoRoots } from '~/shared/demo'
 import { demoFrame, saveDemoBuy } from '~/shared/demoBuys'
+import { groupOf, readDemoGroups, writeDemoGroups } from '~/shared/demoGroups'
 import type { SourceKind } from '~/shared/community'
 import { finaleLink } from '~/shared/wallPage'
 
@@ -27,7 +29,7 @@ export function useReserve() {
   const api = useApi()
   const draft = useDraft()
   const deed = useDeed()
-  const { load, frames, addFrames } = useWall()
+  const { load, frames, frameAt, byId, addFrames } = useWall()
   const busy = ref(false)
   const error = ref<string | null>(null)
   /** The code of the last error ('spot_taken', …), for pages that react to it. */
@@ -61,8 +63,15 @@ export function useReserve() {
       await new Promise((r) => setTimeout(r, 600))
       const d = draft.value
       const frame = demoFrame({ x: cell.x, y: cell.y, name: d.name, note: d.note, photo: d.photo, gift: d.gift }, frames.value)
+      // Settling next to somebody, by the API's rule; a gift joins nothing.
+      const root = source && !d.gift ? groupOf(cell, source.frameId, demoRoots(frames.value), frameAt) : null
+      if (root) frame.community = byId(root)?.community ?? null
       if (addFrames([frame]).length) {
         saveDemoBuy(frame)
+        if (root) {
+          const g = readDemoGroups()
+          writeDemoGroups({ ...g, roots: [...g.roots, [frame.id, root]] })
+        }
         deed.paid(frame)
         await navigateTo(finaleLink(frame), { replace: true })
       } else demoHeld.value = true

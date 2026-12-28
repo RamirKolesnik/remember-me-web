@@ -23,7 +23,7 @@ export interface StoryInput extends StoryCard {
 export const STORY_FONTS: Record<StoryFace, readonly [number, string]> = {
   regular: [400, 'Inter'],
   semibold: [600, 'Inter'],
-  blackletter: [400, "'Jacquard 12'"],
+  blackletter: [700, 'Texturina'],
   number: [900, 'Doto'],
   pixel: [400, "'Pixelify Sans'"],
 }

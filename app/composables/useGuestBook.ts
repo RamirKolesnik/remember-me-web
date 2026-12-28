@@ -24,7 +24,7 @@ const state = {
   at: 0,
 }
 /** What is picked on the pages: a seal, a frame. */
-const ui = reactive({ seal: null as TagId | null, frame: null as number | null, community: false })
+const ui = reactive({ seal: null as TagId | null, frame: null as number | null })
 
 /**
  * Somebody's profile in the book, to read only (/?who=<handle>&page=…,

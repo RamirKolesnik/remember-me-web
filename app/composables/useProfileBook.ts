@@ -8,13 +8,13 @@ import type { TagId } from '~/shared/wall'
 type Q = Record<string, string>
 
 // What the profile's pages share while the book is open (one book per tab):
-// the seal, the frame and the gift picked, whether the frame's page shows
-// its community, and the profile form while it is being edited.
+// the seal, the frame, the group (by its head's frame) and the gift picked, and
+// the profile form while it is being edited.
 const ui = reactive({
   seal: null as TagId | null,
   frame: null as number | null,
+  group: null as number | null,
   gift: null as number | null,
-  community: false,
   form: null as { handle: string; name: string; bio: string } | null,
   pic: { kind: 'keep' } as ProfilePic,
 })
@@ -50,8 +50,12 @@ export function useProfileBook() {
   }
   function pickFrame(id: number) {
     ui.frame = id
-    ui.community = false
     go('frames')
   }
-  return { ui, page, go, toBuy, close, flyTo, pickSeal, pickFrame }
+  /** The group a frame of theirs heads or is in, by its head. */
+  function pickGroup(head: number) {
+    ui.group = head
+    go('communities')
+  }
+  return { ui, page, go, toBuy, close, flyTo, pickSeal, pickFrame, pickGroup }
 }

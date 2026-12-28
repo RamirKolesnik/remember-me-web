@@ -1,53 +1,59 @@
 <script setup lang="ts">
 import type { TagId } from '~/shared/wall'
-import type { CardSeal } from '~/shared/tags'
+import type { Room } from '~/canvas/camera'
 import { BOSS, PEWTER, paintCover, paintFolioPages, panelGeo, spritePaths } from '~/canvas/folio'
 import {
-  CARD, SEAL, cardFit, cardLayout, cardPad, paintPewterFrame, paintSeal, photoFrameSize, sealRoom, sealSpots, sheetTop,
-  type PhotoSizes,
+  CARD, cardFit, cardLayout, cardPad, paintPewterFrame, paintSeal, photoFrameSize, sealRoom, sealSize, sealSpots, sheetTop,
+  type FolioSeal, type PhotoSizes,
 } from '~/canvas/frameCard'
 
 // The charter's folio, 22.12.2026: the owner's pick of three demos
 // (canvas/frameCard.ts), what a frame's card (FrameCard), a wrapped gift's
-// (GiftCard) and a free cell's (SpotCard: the frame still empty, smaller) are
-// made of. A leather folio like the panel's, by the right edge
+// (GiftCard), a free cell's (SpotCard: the frame still empty, smaller) and a
+// community's (CommunityCard: one bigger seal of its own) are made of. A leather folio like the panel's, by the right edge
 // under the header; on a phone a sheet from the bottom. A picture big in one
 // pewter frame (#picture: the photo, the chest), words above it (#above) and
-// under it (the default slot). The tags are wax seals on ribbons that hang
+// under it (the default slot); buttons that must never scroll away at the foot
+// of the page (#foot). The tags are wax seals on ribbons that hang
 // from under the page (on a phone they stand above the sheet): hovered, a seal
 // says what it is; clicked, all such frames light up on the wall. A pewter
 // boss on the corner closes it. As tall as its words; on a short screen the
 // picture gets smaller, then the words scroll.
 const props = withDefaults(defineProps<{
-  /** What the card shows (a frame's id): another one scrolls back to the top and brings its frame above the sheet again. */
+  /** What the card shows (a frame's or a community's id): another one scrolls back to the top and brings its frame above the sheet again. */
   id: number
   mobile: boolean
   /** The folio's name for screen readers. */
   label: string
-  seals?: CardSeal[]
+  /** All of one size: the tags', or a community's one. */
+  seals?: FolioSeal[]
   /** Frames with each tag on the wall: a seal says how many it lights up. */
   counts?: Partial<Record<TagId, number>>
   /** The tag lit up on the wall now: its seal turns the light off. */
   activeTag?: TagId | null
   /** The picture's side, art pixels: a photo's by default (CARD.photo). */
   photo?: PhotoSizes
-}>(), { seals: () => [], counts: () => ({}), activeTag: null, photo: () => CARD.photo })
+  /** A wide screen shorter than this (CSS px) gets smaller art pixels. */
+  roomy?: number
+}>(), { seals: () => [], counts: () => ({}), activeTag: null, photo: () => CARD.photo, roomy: CARD.roomyPx })
 const emit = defineEmits<{
   close: []
   filter: [tag: TagId | null]
   /** A phone: the sheet, its seals counted, covers the screen from here down (CSS px). */
   sheet: [top: number]
+  /** What it leaves of the screen (CSS px; the screen's own edge where not said): left of the folio, or above a phone's sheet and beside a seal that stands aside. */
+  room: [room: Partial<Room>]
 }>()
 const fmt = (n: number) => n.toLocaleString('en-US')
 
 // ---- the seals ----
-function act(s: CardSeal): string {
+function act(s: FolioSeal): string {
   if (!s.filter) return ''
   if (props.activeTag === s.filter) return 'Click: turn the light off'
   const n = props.counts[s.filter] ?? 0
   return n > 1 ? `Click: light up all ${fmt(n)}` : 'Click: show it on the wall'
 }
-function pick(s: CardSeal) {
+function pick(s: FolioSeal) {
   if (s.filter) emit('filter', props.activeTag === s.filter ? null : s.filter)
 }
 
@@ -57,14 +63,17 @@ const vp = ref({ w: 1440, h: 900, dpr: 1 })
 const safe = ref(0)
 /** The words round the picture, CSS px tall: the picture and the folio fit them. */
 const rest = ref(0)
-const lay = computed(() => cardLayout(vp.value.w, vp.value.h, vp.value.dpr, props.mobile, props.seals.length > 0))
+/** What stands at the foot of the page, CSS px tall (it counts in `rest`). */
+const foot = ref(0)
+const seal = computed(() => sealSize(props.seals[0]?.id))
+const lay = computed(() => cardLayout(vp.value.w, vp.value.h, vp.value.dpr, props.mobile, props.seals.length ? seal.value.drop : 0, props.roomy))
 const pad = computed(() => cardPad(lay.value, safe.value))
 const fit = computed(() => cardFit(lay.value, rest.value, safe.value, props.photo))
 const H = computed(() => fit.value.h)
 const P = computed(() => fit.value.photo)
 const geo = computed(() => panelGeo(lay.value.w, H.value))
 const spots = computed(() => sealSpots(props.seals.length, lay.value.w, H.value, props.mobile,
-  sealRoom(lay.value, H.value, vp.value.w, vp.value.h, vp.value.dpr)))
+  sealRoom(lay.value, H.value, vp.value.w, vp.value.h, vp.value.dpr, seal.value.drop), seal.value))
 
 const px = (art: number) => `${art * lay.value.k}px`
 const rootStyle = computed(() => ({ '--p': `${lay.value.k}px` }))
@@ -81,9 +90,10 @@ const wordsStyle = computed(() => {
     left: `${CARD.side * k - 12}px`,
     top: px(pad.value.top),
     width: `${(w - 2 * CARD.side) * k + 24}px`,
-    height: px(H.value - pad.value.top - pad.value.bottom),
+    height: `${(H.value - pad.value.top - pad.value.bottom) * k - foot.value}px`,
   }
 })
+const footStyle = computed(() => ({ left: px(CARD.side), right: px(CARD.side), bottom: px(pad.value.bottom) }))
 const portraitStyle = computed(() => ({ width: px(P.value + 2 * CARD.rail), height: px(P.value + 2 * CARD.rail) }))
 // The picture reaches an art pixel under the frame all round, so no gap shows: P + 2 across.
 const pictureStyle = computed(() => ({ left: px(CARD.rail - 1), top: px(CARD.rail - 1), width: px(P.value + 2), height: px(P.value + 2) }))
@@ -96,15 +106,15 @@ const bossStyle = computed(() => {
 })
 const sealViews = computed(() => props.seals.map((s, i) => {
   const sp = spots.value[i]!
-  const { k } = lay.value
+  const { k } = lay.value, { w } = seal.value
   const on = !!s.filter && props.activeTag === s.filter
   return {
     ...s,
     on,
     act: act(s),
     h: sp.h,
-    style: { left: `${sp.x * k}px`, top: `${sp.y * k}px`, width: `${SEAL.w * k}px`, height: `${sp.h * k}px` },
-    canvasStyle: { width: `${SEAL.w * k}px`, height: `${sp.h * k}px` },
+    style: { left: `${sp.x * k}px`, top: `${sp.y * k}px`, width: `${w * k}px`, height: `${sp.h * k}px` },
+    canvasStyle: { width: `${w * k}px`, height: `${sp.h * k}px` },
   }
 }))
 const sealKey = computed(() => `${props.mobile}|${props.seals.map((s, i) => `${s.id}:${spots.value[i]!.h}:${spots.value[i]!.edge}`).join(',')}`)
@@ -158,13 +168,15 @@ const probeEl = ref<HTMLElement | null>(null)
 const wordsEl = ref<HTMLElement | null>(null)
 const contentEl = ref<HTMLElement | null>(null)
 const portraitEl = ref<HTMLElement | null>(null)
+const footEl = ref<HTMLElement | null>(null)
 function measure() {
   vp.value = { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 }
   safe.value = probeEl.value ? Number.parseFloat(getComputedStyle(probeEl.value).paddingBottom) || 0 : 0
 }
 function measureWords() {
   const c = contentEl.value, p = portraitEl.value
-  if (c && p) rest.value = Math.max(0, c.offsetHeight - p.offsetHeight)
+  foot.value = footEl.value?.offsetHeight ?? 0
+  if (c && p) rest.value = Math.max(0, c.offsetHeight - p.offsetHeight + foot.value)
   nextTick(onScroll)
 }
 /** More below: the foot of the words fades out. */
@@ -187,20 +199,31 @@ watch([coverTop, () => props.id], ([top, id]) => {
   if (shown && shown.id === id && top >= shown.top) return
   shown = { id, top }
   emit('sheet', top)
+  const { k, left } = lay.value
+  if (seal.value.aside) emit('room', { left: left + (seal.value.aside + seal.value.w) * k, bottom: sheetTop(lay.value, H.value, vp.value.h, vp.value.dpr) })
 })
 
+const beside = () => { if (!props.mobile) emit('room', { right: lay.value.left }) }
 // Another frame: back to the top of its words.
 watch(() => props.id, () => {
   if (wordsEl.value) wordsEl.value.scrollTop = 0
+  beside()
 })
 watch(() => props.mobile, measure)
 
 let ro: ResizeObserver | null = null
 onMounted(() => {
   measure()
+  beside()
   ro = new ResizeObserver(measureWords)
   if (contentEl.value) ro.observe(contentEl.value)
   if (wordsEl.value) ro.observe(wordsEl.value)
+  // The foot may come with the words, a moment later.
+  watch(footEl, (el, old) => {
+    if (old) ro?.unobserve(old)
+    if (el) ro?.observe(el)
+    measureWords()
+  }, { immediate: true, flush: 'post' })
   measureWords()
   nextTick(() => {
     paintFolio()
@@ -236,7 +259,7 @@ onBeforeUnmount(() => {
         :aria-pressed="s.filter ? s.on : undefined"
         @click="pick(s)"
       >
-        <canvas :ref="(el) => setSeal(i, el)" :width="SEAL.w" :height="s.h" :style="s.canvasStyle" aria-hidden="true" />
+        <canvas :ref="(el) => setSeal(i, el)" :width="seal.w" :height="s.h" :style="s.canvasStyle" aria-hidden="true" />
         <span class="fc__tip" aria-hidden="true">
           <b>{{ s.label }}</b>
           <span><NumText :text="s.title" /></span>
@@ -257,6 +280,7 @@ onBeforeUnmount(() => {
           <slot />
         </div>
       </div>
+      <div v-if="$slots.foot" ref="footEl" class="fc__foot" :style="footStyle"><slot name="foot" /></div>
 
       <button type="button" class="fc__boss" :style="bossStyle" aria-label="Close" title="Close (Esc)" @click="emit('close')">
         <svg class="fc__boss-art" viewBox="0 0 11 12" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
@@ -291,6 +315,8 @@ onBeforeUnmount(() => {
   -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 24px), rgba(0, 0, 0, 0.55) calc(100% - 24px) calc(100% - 12px), rgba(0, 0, 0, 0.2) calc(100% - 12px));
   mask-image: linear-gradient(180deg, #000 calc(100% - 24px), rgba(0, 0, 0, 0.55) calc(100% - 24px) calc(100% - 12px), rgba(0, 0, 0, 0.2) calc(100% - 12px));
 }
+/* What never scrolls away: under the words, on the page's last lines. */
+.fc__foot { position: absolute; display: flow-root; font: 400 15px 'Pixelify Sans', var(--font); color: #EDE3E5; text-align: center; }
 .fc__content { display: flex; flex-direction: column; align-items: center; text-align: center; }
 
 /* The picture in its pewter frame. */

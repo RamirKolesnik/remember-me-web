@@ -21,8 +21,12 @@ export interface DemoSample {
   opened: { zone: ZoneId; openedAt: number }[]
 }
 
-/** The sample: frames of the demo wall that carry seals, a wrapped gift, two opened ones. */
-export function sampleOf(wall: readonly WallFrame[], now: number): DemoSample {
+/**
+ * The sample: frames of the demo wall that carry seals, a wrapped gift, two
+ * opened ones. `more`: ids that join the frames (the head of a group that can
+ * be named and a member of a community, demoSampleIds).
+ */
+export function sampleOf(wall: readonly WallFrame[], now: number, more: readonly number[] = []): DemoSample {
   const taken = new Set<number>()
   const pick = (ok: (f: WallFrame) => boolean) => {
     const f = wall.find((w) => w.size === 1 && !w.gift && w.number !== null && !taken.has(w.id) && ok(w)) ?? null
@@ -37,6 +41,11 @@ export function sampleOf(wall: readonly WallFrame[], now: number): DemoSample {
   ].filter((f): f is WallFrame => f !== null)
   const ages = [18, 16, 7, 2]
   const frames = chosen.map((f, i) => ({ ...f, beatAt: now - ages[i]! * DAY }))
+  more.forEach((id, i) => {
+    const f = wall.find((w) => w.id === id && !taken.has(w.id))
+    if (f) frames.push({ ...f, beatAt: now - (12 - 3 * i) * DAY })
+  })
+  frames.sort((a, b) => a.beatAt - b.beatAt)
   let id = 0, number = 0
   for (const f of wall) {
     if (f.id > id) id = f.id

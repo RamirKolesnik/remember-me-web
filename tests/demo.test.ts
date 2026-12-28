@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildDemoFrames, demoCommunities, demoCommunityInfo, demoCommunityTop, demoCount } from '../app/shared/demo.ts'
+import { buildDemoFrames, demoCommunities, demoCommunityInfo, demoCommunityTop, demoCount, demoRoots, demoSampleIds, demoWallCommunities } from '../app/shared/demo.ts'
 import { COMMUNITY_THRESHOLD } from '../app/shared/community.ts'
 import { GIFT_NAME } from '../app/shared/gifts.ts'
 import { isHeartArea, WALL_SIZE, ZONES } from '../app/shared/wall.ts'
@@ -16,9 +16,10 @@ test('demoCount reads ?demo=N', () => {
   assert.equal(demoCount('?demo=99999999'), WALL_SIZE * WALL_SIZE)
 })
 
-test('the default demo wall is unchanged', () => {
+test('the default demo wall is the same every time', () => {
   const frames = buildDemoFrames()
-  assert.equal(frames.length, 1800)
+  assert.ok(frames.length > 1800, 'the scattered ones, then the groups')
+  assert.deepEqual(frames.map((g) => g.id), frames.map((_, i) => i + 1))
   // The first frame of the seeded wall, as it has always been.
   const f = frames[0]!
   assert.deepEqual([f.id, f.number, f.size, f.photoUrl, f.community], [1, 1, 1, null, null])
@@ -101,7 +102,30 @@ test('a crowded demo wall fills its first zone whole, cut into communities', () 
   assert.equal(plate.head.community, plate.id)
 })
 
-test('the default demo wall has no communities', () => {
-  assert.ok(buildDemoFrames().every((f) => f.community === null))
-  assert.equal(demoCommunityTop(buildDemoFrames()).total, 0)
+test('the default demo wall has a few communities and a group ready for its name', () => {
+  const frames = buildDemoFrames()
+  const top = demoCommunityTop(frames)
+  assert.equal(top.total, 4)
+  assert.deepEqual(top.communities.map((c) => c.name), ['Night Owls', 'Mountain People', 'Coffee Before Code', 'The Quiet Ones'])
+  for (const c of demoWallCommunities(frames)) {
+    const cells = new Set(frames.filter((f) => f.community === c.id).map((f) => `${f.x},${f.y}`))
+    const head = frames.find((f) => f.id === c.head)!
+    assert.equal(head.community, c.id)
+    // One patch: from the head every member is reached cell by cell.
+    const seen = new Set([`${head.x},${head.y}`]), queue = [[head.x, head.y]]
+    for (const [x, y] of queue) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+        const k = `${x! + dx!},${y! + dy!}`
+        if (!cells.has(k) || seen.has(k)) continue
+        seen.add(k)
+        queue.push([x! + dx!, y! + dy!])
+      }
+    }
+    assert.equal(seen.size, cells.size, `community ${c.id}`)
+  }
+  // The sample profile heads the group with no name and is in a named one.
+  const roots = demoRoots(frames), [head, member] = demoSampleIds(frames)
+  assert.ok([...roots.values()].filter((r) => r === head).length > COMMUNITY_THRESHOLD)
+  assert.equal(frames.find((f) => f.id === head)!.community, null)
+  assert.ok(roots.get(member!) !== undefined && frames.find((f) => f.id === member)!.community)
 })

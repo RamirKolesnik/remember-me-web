@@ -51,7 +51,7 @@
   overflow-wrap: anywhere;
 }
 .bk__who--empty, .bk__words--empty { opacity: 0.55; }
-.bk__title { font-family: 'Jacquard 12', var(--font); font-weight: 400; font-size: max(26px, calc(9.5 * var(--p))); line-height: 1.05; color: #EE6A55; }
+.bk__title { font-family: var(--font-title); font-weight: 700; font-size: max(22px, calc(8.2 * var(--p))); line-height: 1.2; color: #EE6A55; }
 /* What people wrote: Inter. */
 .bk__people { margin: 0; font-family: var(--font); font-size: max(13px, calc(3.6 * var(--p))); line-height: 1.5; color: #EDE3E5; overflow-wrap: anywhere; }
 .bk__meta { font-size: max(12px, calc(3.5 * var(--p))); color: #B3A3A7; }
@@ -60,13 +60,13 @@
 
 .bk__h {
   margin: 0;
-  font-family: 'Jacquard 12', var(--font);
-  font-weight: 400;
-  font-size: max(28px, calc(10.5 * var(--p)));
-  line-height: 1;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: max(24px, calc(9 * var(--p)));
+  line-height: 1.16;
   color: #EE6A55;
 }
-.bk__h2 { margin: 0; font-family: 'Jacquard 12', var(--font); font-weight: 400; font-size: max(24px, calc(8 * var(--p))); line-height: 1; color: #EE6A55; }
+.bk__h2 { margin: 0; font-family: var(--font-title); font-weight: 700; font-size: max(21px, calc(6.9 * var(--p))); line-height: 1.16; color: #EE6A55; }
 .bk__lead { margin: 0; font-size: max(13px, calc(3.5 * var(--p))); line-height: 1.4; color: #B3A3A7; }
 .bk__notice {
   margin: 0;

@@ -141,8 +141,8 @@ function setGround(el: unknown, art: number) {
 }
 
 /* What the card says: our own words, in the book's heading face, red ink. */
-.sc__title { margin: 12px 0 0; font: 400 36px/1 'Jacquard 12', var(--font); color: #EE6A55; }
-.fc--phone .sc__title { font-size: 34px; }
+.sc__title { margin: 12px 0 0; font: 700 31px/1.16 var(--font-title); color: #EE6A55; }
+.fc--phone .sc__title { font-size: 29px; }
 .sc__cap { margin: 8px 0 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; line-height: 18px; color: #B3A3A7; }
 .sc__cap :deep(.num) { font-weight: 500; font-size: 13px; }
 .sc__dot { flex: none; display: block; width: 12px; height: 12px; border: 2px solid #07050A; }

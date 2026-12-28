@@ -5,7 +5,8 @@ import { RANK_PAGES, type RankLight, type RankPage } from '~/shared/ranks'
 import type { BookIconName } from '~/components/BookIcon.vue'
 
 // The book over the wall (21.12.2026), with two tabs. Profile (25.12.2026,
-// "the charter and its seals") has five bookmarks: Overview, Seals, Frames,
+// "the charter and its seals") has six bookmarks: Overview, Seals, Frames,
+// Communities (27.12.2026; a bead on it while a group waits for its name),
 // Gifts, Key (components/Profile*.vue); a key with no frame yet sees only
 // Overview, one that only gave gifts its Gifts and Key too. Ranks (26.12.2026,
 // "the ledger") has three, open to everyone: Countries, Communities, Buyers
@@ -151,27 +152,30 @@ function onRanksTab() {
 }
 const RANK_MARKS: Record<RankPage, { label: string; icon: BookIconName; top: number }> = {
   countries: { label: 'Countries', icon: 'globe', top: 37 },
-  communities: { label: 'Communities', icon: 'people', top: 59 },
-  buyers: { label: 'Buyers', icon: 'crown', top: 81 },
+  communities: { label: 'Communities', icon: 'people', top: 57 },
+  buyers: { label: 'Buyers', icon: 'crown', top: 77 },
 }
 const MARKS: Record<ProfileMark, { label: string; icon: BookIconName; top: number }> = {
   overview: { label: 'Overview', icon: 'bust', top: 37 },
-  medals: { label: 'Seals', icon: 'medal', top: 59 },
-  frames: { label: 'Frames', icon: 'frame', top: 81 },
-  gifts: { label: 'Gifts', icon: 'gift', top: 103 },
-  key: { label: 'Key', icon: 'key', top: 125 },
+  medals: { label: 'Seals', icon: 'medal', top: 57 },
+  frames: { label: 'Frames', icon: 'frame', top: 77 },
+  communities: { label: 'Communities', icon: 'people', top: 97 },
+  gifts: { label: 'Gifts', icon: 'gift', top: 117 },
+  key: { label: 'Key', icon: 'key', top: 137 },
 }
+
 /** The open tab's bookmarks. */
 const marks = computed(() => {
   const page = leaf.value.page
-  if (tab.value === 'ranks') return RANK_PAGES.map((id) => ({ id, ...RANK_MARKS[id], on: page === id, locked: false, why: '', go: () => ranks.go(id) }))
+  if (tab.value === 'ranks') return RANK_PAGES.map((id) => ({ id, ...RANK_MARKS[id], on: page === id, locked: false, why: '', bead: false, go: () => ranks.go(id) }))
   if (tab.value === 'guest') {
     const shut = guest.status.value !== 'ready'
-    return GUEST_MARKS.map((id) => ({ id, ...MARKS[id], on: page === id, locked: shut && id !== 'overview', why: '', go: () => guest.go(id) }))
+    return GUEST_MARKS.map((id) => ({ id, ...MARKS[id], on: page === id, locked: shut && id !== 'overview', why: '', bead: false, go: () => guest.go(id) }))
   }
   return PROFILE_MARKS.map((id) => ({
     id,
     ...MARKS[id],
+    bead: id === 'communities' && me.toName.value.length > 0,
     on: page === id || (id === 'overview' && page === 'edit'),
     locked: !markOpen(id, me.has.value),
     why: 'after your first frame',
@@ -263,11 +267,11 @@ onBeforeUnmount(() => {
           :key="m.id"
           type="button"
           class="bk__mark"
-          :class="{ 'bk__mark--on': m.on, 'bk__mark--lock': m.locked, 'bk__mark--wide': tab === 'ranks' }"
+          :class="{ 'bk__mark--on': m.on, 'bk__mark--lock': m.locked, 'bk__mark--wide': tab !== 'guest' }"
           :style="{ top: `calc(${m.top} * var(--p))` }"
           :aria-pressed="m.on"
           :aria-disabled="m.locked || undefined"
-          :aria-label="m.label"
+          :aria-label="m.bead ? `${m.label}: one waits for its name` : m.label"
           :title="m.locked && m.why ? `${m.label}: ${m.why}` : undefined"
           @click="onMark(m)"
         >
@@ -276,20 +280,21 @@ onBeforeUnmount(() => {
             <BookIcon :icon="m.locked ? 'lock' : m.icon" />
             <span class="bk__mark-text">{{ m.label }}</span>
           </span>
+          <span v-if="m.bead && !m.on" class="bk__mark-bead" aria-hidden="true" />
         </button>
 
         <canvas ref="pagesEl" class="bk__art" :width="geo.w" :height="geo.h" aria-hidden="true" />
 
         <!-- The left page. -->
         <div v-if="layout.kind === 'spread'" class="bk__page bk__page--left" :inert="turning || undefined">
-          <ProfileLeaf v-if="left?.tab === 'profile'" :page="left.page" side="left" />
+          <ProfileLeaf v-if="left?.tab === 'profile'" :page="left.page" side="left" @light="emit('light', $event)" />
           <RankLeaf v-else-if="left?.tab === 'ranks'" :page="left.page" side="left" @light="emit('light', $event)" />
           <GuestLeaf v-else-if="left" :page="left.page" side="left" />
         </div>
 
         <!-- The right page (a phone's one page). -->
         <div class="bk__page bk__page--right" :inert="turning || undefined">
-          <ProfileLeaf v-if="right?.tab === 'profile'" :page="right.page" :side="layout.kind === 'page' ? 'phone' : 'right'" />
+          <ProfileLeaf v-if="right?.tab === 'profile'" :page="right.page" :side="layout.kind === 'page' ? 'phone' : 'right'" @light="emit('light', $event)" />
           <RankLeaf v-else-if="right?.tab === 'ranks'" :page="right.page" :side="layout.kind === 'page' ? 'phone' : 'right'" @light="emit('light', $event)" />
           <GuestLeaf v-else-if="right" :page="right.page" :side="layout.kind === 'page' ? 'phone' : 'right'" />
         </div>
@@ -397,7 +402,7 @@ onBeforeUnmount(() => {
 .bk__tab--guest .bk__tab-face { padding-inline: calc(2 * var(--p)); font-family: var(--font); font-size: max(12px, calc(3.5 * var(--p))); }
 .bk__tab--on .bk__tab-icon { filter: drop-shadow(0 2px 0 #8E1F1A); }
 
-/* The bookmarks under the pages, sticking out on the right: the profile's five
+/* The bookmarks under the pages, sticking out on the right: the profile's six
    (a locked one dark, with a lock), the ranks' three or somebody's profile's. */
 .bk__mark {
   position: absolute;
@@ -436,6 +441,7 @@ onBeforeUnmount(() => {
 }
 .bk__mark-label svg { width: calc(6 * var(--p)); height: calc(6 * var(--p)); }
 .bk__mark--on .bk__mark-label { color: #FFFFFF; }
+.bk__mark-bead { position: absolute; right: calc(3 * var(--p)); top: calc(3 * var(--p)); width: calc(2 * var(--p)); height: calc(2 * var(--p)); min-width: 7px; min-height: 7px; background: #FF3B52; }
 .bk--spread .bk__mark { width: calc(36 * var(--p)); }
 /* Room for "Communities", whose letters stop shrinking at 11 px. */
 .bk--spread .bk__mark--wide { width: max(calc(43 * var(--p)), calc(20 * var(--p) + 72px)); }

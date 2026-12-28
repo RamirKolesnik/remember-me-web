@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ShownFrame } from '~/composables/useShownProfile'
+import { groupRows, groupWith } from '~/shared/myGroups'
 import { hashNum, shortDay } from '~/shared/profileBook'
 import { cardSeals } from '~/shared/tags'
 import { tierOf } from '~/shared/tiers'
@@ -8,9 +9,9 @@ import { zoneOfCell, type TagId } from '~/shared/wall'
 // Every frame of the profile shown (the visitor's own or somebody's,
 // useShownProfile), newest first, each with its seals' glyphs; the one picked
 // on the right page in its pewter frame, its note and seals and a flight to it
-// on the wall. On your own, also the community round it when it has people
-// round it or heads one (CommunityEditor, from the old My frames page) and
-// the postcard to share it (usePostcard), at any time; on somebody's, the
+// on the wall. On your own, also the way to its group, once somebody settled
+// round it or it settled in one (ProfileCommunities.vue), and the postcard to
+// share it (usePostcard), at any time; on somebody's, the
 // flight through all of them. Every frame is always on the
 // public profile too.
 defineProps<{ side: 'left' | 'right' | 'phone' }>()
@@ -18,22 +19,16 @@ const me = useMe()
 const { own, frames, flyThrough, book } = useShownProfile()
 const { milestones } = usePricing()
 const postcard = usePostcard()
+const { pickGroup } = useProfileBook()
 const ui = book.ui
 
 const list = computed(() => [...frames.value].reverse())
 const sel = computed<ShownFrame | null>(() => frames.value.find((f) => f.id === ui.frame) ?? list.value[0] ?? null)
 const zone = (f: ShownFrame) => tierOf(zoneOfCell(f.x, f.y).id).name
 const sealsOf = (f: ShownFrame) => cardSeals(f, milestones.value).map((s) => s.id).filter((id): id is TagId => id !== 'heart')
-const community = computed(() => {
-  const f = sel.value
-  if (!own || !f) return null
-  const members = f.members ?? 0
-  const headed = me.communities.value.find((c) => c.headFrameId === f.id) ?? null
-  return headed || (members > 0 && !f.inGroup) ? { members, own: headed } : null
-})
+const group = computed(() => (own && sel.value ? groupWith(groupRows(me.frames.value, me.communities.value, me.groups.value), sel.value.id) : null))
 function pick(id: number) {
   ui.frame = id
-  ui.community = false
 }
 </script>
 
@@ -57,7 +52,7 @@ function pick(id: number) {
     <p v-if="own" class="bk__small">Every frame bought with your key is here, and on your public profile.</p>
   </template>
 
-  <!-- The frame picked, or its community. -->
+  <!-- The frame picked. -->
   <template v-else-if="sel">
     <template v-if="side === 'phone'">
       <div class="bk__body">
@@ -75,21 +70,15 @@ function pick(id: number) {
             </span>
           </button>
         </div>
-        <template v-if="ui.community && community">
-          <button type="button" class="bk__link pf__back" @click="ui.community = false">← Back to the frame</button>
-          <CommunityEditor :frame="sel" :members="community.members" :community="community.own" @saved="me.setCommunity" />
-        </template>
-        <template v-else>
-          <span class="bk__label pf__head">Heartbeat <span class="bk__num">{{ hashNum(sel.number) }}</span></span>
-          <p v-if="sel.note" class="bk__people">{{ sel.note }}</p>
-        </template>
+        <span class="bk__label pf__head">Heartbeat <span class="bk__num">{{ hashNum(sel.number) }}</span></span>
+        <p v-if="sel.note" class="bk__people">{{ sel.note }}</p>
       </div>
       <!-- Under the list, however long it is. -->
-      <div v-if="!(ui.community && community)" class="pf__acts">
+      <div class="pf__acts">
         <button v-if="own" type="button" class="bk__chip" @click="postcard.open(sel)"><BookIcon icon="share" /> Share</button>
         <button type="button" class="bk__chip" @click="book.flyTo(sel)"><BookIcon icon="plane" /> Fly to it</button>
         <button v-if="flyThrough && list.length > 1" type="button" class="bk__chip" @click="flyThrough">Fly to all</button>
-        <button v-if="community" type="button" class="bk__chip" @click="ui.community = true"><BookIcon icon="people" /> {{ community.own ? community.own.name : 'Community' }}</button>
+        <button v-if="group" type="button" class="bk__chip pf__group" @click="pickGroup(group.head)"><BookIcon icon="people" /> <span>{{ group.name || 'Community' }}</span></button>
       </div>
     </template>
 
@@ -98,26 +87,20 @@ function pick(id: number) {
         <span class="bk__label">Heartbeat <span class="bk__num">{{ hashNum(sel.number) }}</span></span>
         <span class="bk__meta">{{ zone(sel) }}<template v-if="sel.beatAt"> · <span class="bk__num">{{ shortDay(sel.beatAt) }}</span></template></span>
       </div>
-      <div v-if="ui.community && community" class="bk__body">
-        <button type="button" class="bk__link pf__back" @click="ui.community = false">← Back to the frame</button>
-        <CommunityEditor :frame="sel" :members="community.members" :community="community.own" @saved="me.setCommunity" />
+      <div class="bk__body pf__one">
+        <PewterPhoto :photo="24" :src="sel.photoUrl" :initials="sel.initials" :color="sel.color" :ink="sel.ink" />
+        <b class="bk__who">{{ sel.name }}</b>
+        <p v-if="sel.note" class="bk__people pf__note">{{ sel.note }}</p>
+        <div v-if="sealsOf(sel).length" class="pf__waxes">
+          <PixelSprite v-for="t in sealsOf(sel)" :key="t" :sprite="{ kind: 'wax', id: t }" />
+        </div>
       </div>
-      <template v-else>
-        <div class="bk__body pf__one">
-          <PewterPhoto :photo="24" :src="sel.photoUrl" :initials="sel.initials" :color="sel.color" :ink="sel.ink" />
-          <b class="bk__who">{{ sel.name }}</b>
-          <p v-if="sel.note" class="bk__people pf__note">{{ sel.note }}</p>
-          <div v-if="sealsOf(sel).length" class="pf__waxes">
-            <PixelSprite v-for="t in sealsOf(sel)" :key="t" :sprite="{ kind: 'wax', id: t }" />
-          </div>
-        </div>
-        <div class="pf__acts">
-          <button v-if="own" type="button" class="bk__chip" @click="postcard.open(sel)"><BookIcon icon="share" /> Share</button>
-          <button type="button" class="bk__chip" @click="book.flyTo(sel)"><BookIcon icon="plane" /> Fly to it</button>
-          <button v-if="flyThrough && list.length > 1" type="button" class="bk__chip" @click="flyThrough">Fly through all</button>
-          <button v-if="community" type="button" class="bk__chip" @click="ui.community = true"><BookIcon icon="people" /> {{ community.own ? community.own.name : 'Community' }}</button>
-        </div>
-      </template>
+      <div class="pf__acts">
+        <button v-if="own" type="button" class="bk__chip" @click="postcard.open(sel)"><BookIcon icon="share" /> Share</button>
+        <button type="button" class="bk__chip" @click="book.flyTo(sel)"><BookIcon icon="plane" /> Fly to it</button>
+        <button v-if="flyThrough && list.length > 1" type="button" class="bk__chip" @click="flyThrough">Fly through all</button>
+        <button v-if="group" type="button" class="bk__chip pf__group" @click="pickGroup(group.head)"><BookIcon icon="people" /> <span>{{ group.name || 'Community' }}</span></button>
+      </div>
     </template>
   </template>
 </template>
@@ -148,6 +131,8 @@ function pick(id: number) {
 .pf__note { white-space: pre-line; }
 .pf__waxes { display: flex; gap: calc(4 * var(--p)); justify-content: center; }
 .pf__acts { flex: none; display: flex; flex-wrap: wrap; gap: calc(2 * var(--p)); }
-.pf__back { align-self: flex-start; }
+/* A community's name can be longer than the page is wide. */
+.pf__group { max-width: 100%; }
+.pf__group span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pf__head { margin-top: calc(2 * var(--p)); }
 </style>
