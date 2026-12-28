@@ -15,7 +15,7 @@ import { GLYPHS } from '../shared/glyphs.ts'
 import { STORY_ART, STORY_DARK, type StorySeal } from '../shared/storyCard.ts'
 
 type Ctx = CanvasRenderingContext2D
-type Rgb = readonly [number, number, number]
+export type Rgb = readonly [number, number, number]
 
 function sheet(w: number, h: number): { canvas: HTMLCanvasElement; ctx: Ctx } {
   const canvas = document.createElement('canvas')
@@ -24,12 +24,12 @@ function sheet(w: number, h: number): { canvas: HTMLCanvasElement; ctx: Ctx } {
   return { canvas, ctx: canvas.getContext('2d')! }
 }
 
-const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as unknown as Rgb
-const mix = (a: Rgb, b: Rgb, k: number): Rgb => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
-const hex = (c: Rgb) => '#' + c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')
+export const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as unknown as Rgb
+export const mix = (a: Rgb, b: Rgb, k: number): Rgb => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+export const hex = (c: Rgb) => '#' + c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')
 
 /** A stable random number 0..1 for a cell and a purpose k. */
-function hash(x: number, y: number, k: number): number {
+export function hash(x: number, y: number, k: number): number {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(k + 1, 2147483647)
   h = Math.imul(h ^ (h >>> 13), 1274126177)
   h ^= h >>> 16
@@ -43,7 +43,7 @@ const SHIRT = ['#E3A33B', '#3A5F8F', '#D9D4CC', '#4E8B5F', '#B5413C', '#2E2A38',
 const pick = (list: readonly Rgb[], v: number): Rgb => list[Math.floor(v * list.length)]!
 
 /** A made-up neighbour at (u, v) of its cell: head, hair, shoulders. No real person's photo goes on somebody else's card. */
-function neighbour(x: number, y: number, u: number, v: number): Rgb {
+export function neighbour(x: number, y: number, u: number, v: number): Rgb {
   const n = (k: number) => hash(x, y, k)
   const cx = 0.5 + (n(1) - 0.5) * 0.12
   if (((u - cx) / 0.2) ** 2 + ((v - 0.46) / 0.25) ** 2 < 1 && v > 0.33 + 0.05 * n(3)) return pick(SKIN, n(4))

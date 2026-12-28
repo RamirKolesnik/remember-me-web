@@ -8,6 +8,7 @@
 // heads, else how to start one.
 import { COMMUNITY_THRESHOLD, searchCommunities } from '~/shared/community'
 import { ordinal } from '~/shared/countries'
+import { guideLink } from '~/shared/guide'
 import { ranksLink } from '~/shared/ranks'
 import type { CommunityTopRow } from '~/composables/useCommunities'
 import { MAGNIFIER, spritePaths } from '~/canvas/folio'
@@ -193,8 +194,7 @@ function onKey(e: KeyboardEvent) {
         <span class="cm__me-text">
           <span class="cm__me-label">Your community</span>
           <b class="cm__me-main">You don't head a community yet</b>
-          <!-- TODO: lead to the page on how to start a community once it exists. -->
-          <button type="button" class="cm__me-cta">How to start one →</button>
+          <NuxtLink :to="guideLink('community')" class="cm__me-cta">How to start one →</NuxtLink>
         </span>
       </div>
 
@@ -284,7 +284,7 @@ function onKey(e: KeyboardEvent) {
 .cm__me-label { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #B3A3A7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cm__me-main { font-size: 15px; font-weight: 600; color: #EDE3E5; overflow-wrap: anywhere; }
 .cm__me-sub { font-size: 13px; color: #B3A3A7; }
-.cm__me-cta { align-self: flex-start; padding: 0; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: #EE6A55; cursor: pointer; }
+.cm__me-cta { align-self: flex-start; padding: 0; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: #EE6A55; text-decoration: none; cursor: pointer; }
 .cm__me-cta:hover { color: #FF8A75; }
 /* Show on the wall: a chip of the book's, red while lit. */
 .cm__show {

@@ -84,13 +84,19 @@ export function wornEdge(h: number, seed: number): number[] {
 /** The sheet's canvas for a deed W wide and H long: room for the rods' ends and the shadow. */
 export const sheetSize = (w: number, h: number) => ({ w: w + 2 * SCROLL.fin, h })
 
-/** The sheet: worn parchment, plain where the words are, and a fine frame round them. */
-export function paintSheet(ctx: Ctx, W: number, H: number, inset = 8) {
-  const P = painter(ctx), X = SCROLL.fin
+/**
+ * The sheet: worn parchment, plain where the words are, and a fine frame round
+ * them. A very long one (the guide's) is drawn in strips: `rows` of it from
+ * the row `from`, each strip on a canvas of its own.
+ */
+export function paintSheet(ctx: Ctx, W: number, H: number, inset = 8, from = 0, rows = H) {
+  const P = painter(ctx), X = SCROLL.fin, end = Math.min(H, from + rows)
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  ctx.save()
+  ctx.translate(0, -from)
   const left = wornEdge(H, 5), right = wornEdge(H, 12)
   const big = field(21), mid = field(22), wave = field(24)
-  for (let y = 0; y < H; y++) {
+  for (let y = from; y < end; y++) {
     const a = left[y]!, b = W - 1 - right[y]!
     for (let x = a; x <= b; x++) {
       const dl = x - a, dr = b - x, d = Math.min(dl, dr)
@@ -108,13 +114,15 @@ export function paintSheet(ctx: Ctx, W: number, H: number, inset = 8) {
     }
   }
   paintFrame(ctx, X + inset, inset, X + W - 1 - inset, H - 1 - inset)
-  outlineSides(ctx, W, H, left, right)
+  outlineSides(ctx, W, H, left, right, from, end)
+  ctx.restore()
+  dropShadow(ctx, SCROLL.shadow.x, 0, 0.5)
 }
 
-/** The sheet's dark outline and its hard shadow on the wall: down the sides only, the rods cover its ends. */
-function outlineSides(ctx: Ctx, W: number, H: number, left: number[], right: number[]) {
+/** The sheet's dark outline: down the sides only, the rods cover its ends. */
+function outlineSides(ctx: Ctx, W: number, H: number, left: number[], right: number[], from: number, end: number) {
   const P = painter(ctx), X = SCROLL.fin
-  for (let y = 0; y < H; y++) {
+  for (let y = from; y < end; y++) {
     const a = left[y]!, b = W - 1 - right[y]!
     P('#07050A', X + a - 1, y)
     P('#07050A', X + b + 1, y)
@@ -124,7 +132,6 @@ function outlineSides(ctx: Ctx, W: number, H: number, left: number[], right: num
       for (let x = W - 1 - right[n]!; x > b; x--) P('#07050A', X + x, y)
     }
   }
-  dropShadow(ctx, SCROLL.shadow.x, 0, 0.5)
 }
 
 /** The frame round the words: one fine rule with notched corners, a red knot in each. */
