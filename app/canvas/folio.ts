@@ -594,8 +594,8 @@ export function paintSheet(ctx: Ctx, g: FolioGeo, th: number): number {
   return edge
 }
 
-/** The corner's belt, art pixels: its size, where its two bosses sit along it, how far they stand above it. */
-export const BELT = { w: 42, h: 9, bosses: [7, 23], up: 2 } as const
+/** The corner's belt, art pixels: its size, where its three bosses sit along it (the guide, the sound, the settings), how far they stand above it. */
+export const BELT = { w: 58, h: 9, bosses: [7, 23, 39], up: 2 } as const
 
 /** The belt: leather stitched along both edges, riveted metal tips. Its canvas is (W + 5) × (H + 6). */
 export function paintBelt(ctx: Ctx, W: number, H: number) {
@@ -684,6 +684,8 @@ export function roundBoss(pic: readonly string[], size = 13): string[] {
 /** The pictures struck into the corner's bosses, 7 × 7. */
 export const SOUND_ON: readonly string[] = ['...#...', '..##.#.', '####..#', '####..#', '####..#', '..##.#.', '...#...']
 export const SOUND_OFF: readonly string[] = ['...#...', '..##...', '####...', '####...', '####...', '..##...', '...#...']
+/** The guide. */
+export const ASK: readonly string[] = ['..###..', '.##.##.', '....##.', '...##..', '...##..', '.......', '...##..']
 export const GEAR: readonly string[] = ['...#...', '.#####.', '.#...#.', '##...##', '.#...#.', '.#####.', '...#...']
 /** Pewter: the bosses' colours (the close boss on the corner too); the struck picture takes the button's colour. */
 export const PEWTER: Readonly<Record<string, string>> = {

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import {
-  BELT, GEAR, LEVER_COLORS, LEVER_OFF, LEVER_ON, PANEL, PEWTER, paintBelt, paintCover, paintFolioPages, panelGeo, panelLayout,
+  ASK, BELT, GEAR, LEVER_COLORS, LEVER_OFF, LEVER_ON, PANEL, PEWTER, paintBelt, paintCover, paintFolioPages, panelGeo, panelLayout,
   roundBoss, SOUND_OFF, SOUND_ON, spritePaths,
 } from '~/canvas/folio'
+import { guideLink } from '~/shared/guide'
 
-// The corner (21.12.2026): a short leather belt with two pewter bosses, the
-// heart's sound and the wall's settings. The settings open as a small folio
+// The corner (21.12.2026): a short leather belt with three pewter bosses, the
+// way to the guide (28.12.2026), the heart's sound and the wall's settings. The settings open as a small folio
 // over the belt, Zones and Effects as levers; a click anywhere else or Esc
 // (pages/index.vue) closes it. Zoom is the wheel, pinch or keyboard; the way
 // back to the heart is the logo (09.12.2026: the zoom, heart and minimap
@@ -32,6 +33,7 @@ const sprites = {
   soundOn: spritePaths(roundBoss(SOUND_ON), PEWTER),
   soundOff: spritePaths(roundBoss(SOUND_OFF), PEWTER),
   gear: spritePaths(roundBoss(GEAR), PEWTER),
+  ask: spritePaths(roundBoss(ASK), PEWTER),
   on: spritePaths(LEVER_ON, LEVER_COLORS),
   off: spritePaths(LEVER_OFF, LEVER_COLORS),
 }
@@ -114,10 +116,15 @@ onBeforeUnmount(() => {
     </div>
 
     <canvas ref="beltEl" class="belt__art" :width="BELT.w + 5" :height="BELT.h + 6" :style="beltStyle" aria-hidden="true" />
+    <NuxtLink :to="guideLink()" class="belt__boss" :style="bossStyle(0)" aria-label="The guide and the rules" title="How it works, the rules">
+      <svg viewBox="0 0 13 14" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+        <path v-for="p in sprites.ask" :key="p.fill" :d="p.d" :fill="p.fill" />
+      </svg>
+    </NuxtLink>
     <button
       type="button"
       class="belt__boss"
-      :style="bossStyle(0)"
+      :style="bossStyle(1)"
       :aria-pressed="sound"
       :aria-label="sound ? 'Mute the heart' : 'Hear the heart'"
       :title="sound ? 'Mute the heart' : 'Hear the heart beat'"
@@ -131,7 +138,7 @@ onBeforeUnmount(() => {
       type="button"
       class="belt__boss"
       :class="{ 'belt__boss--down': open }"
-      :style="bossStyle(1)"
+      :style="bossStyle(2)"
       aria-label="Wall settings"
       title="Zones, effects"
       :aria-expanded="open"

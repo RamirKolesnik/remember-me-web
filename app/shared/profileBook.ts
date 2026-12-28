@@ -146,7 +146,8 @@ export interface Seal {
 /** Every seal, in the board's order. */
 export const SEAL_ORDER: readonly TagId[] = ['founder', 'lucky', 'heart-neighbour', 'first-wave', 'first-in-zone', 'last-spot']
 
-const SEAL_WORDS: Record<TagId, { label: string; title: string }> = {
+/** What each seal is called and what it means (the guide lists them too). */
+export const SEAL_WORDS: Record<TagId, { label: string; title: string }> = {
   'founder': { label: 'Founder', title: `One of the first ${FOUNDERS.toLocaleString('en-US')} frames on the wall` },
   'lucky': { label: 'Lucky number', title: 'A number people chase, like #777, #5000 or #12345' },
   'heart-neighbour': { label: 'Heart neighbour', title: `Right next to the heart · one of ${HEART_NEIGHBOURS} spots` },

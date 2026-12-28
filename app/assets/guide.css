@@ -1,0 +1,190 @@
+/* The guide's words on its parchment (pages/guide.vue, 28.12.2026). --p is an
+   art pixel in CSS px (GuideScroll.vue). Long reading, so the words are Inter;
+   titles Texturina, labels and buttons Pixelify Sans, as on the deed. */
+/* The rods' ends run past a phone's screen: cut, not scrolled to (clip, so that sticky still works). */
+.gd { min-height: 100dvh; overflow-x: clip; background: #07050A; }
+.gd__words {
+  --ink: #2B1510;
+  --soft: #55331F;
+  --red: #8E1F1A;
+  --edge: #6B4328;
+  --slip: #F4E6CA;
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.gd__words p, .gd__words ul, .gd__words ol, .gd__words dl, .gd__words dd { margin: 0; padding: 0; list-style: none; }
+.gd__words ::selection { color: #FFF1D0; background: #8E1F1A; }
+.gd__words b { font-weight: 600; }
+
+.gd__head { padding-bottom: calc(8 * var(--p)); text-align: center; }
+.gd__title { margin: 0 0 6px; font: 700 56px/1.15 var(--font-title); color: var(--red); }
+.gd__words .gd__lead { margin-inline: auto; font-size: 19px; line-height: 1.4; color: var(--soft); text-wrap: balance; }
+
+/* A chapter: its place under the rod when a link leads to it. */
+.gd__ch { display: flex; flex-direction: column; gap: 16px; padding-bottom: calc(15 * var(--p)); scroll-margin-top: calc(26 * var(--p)); }
+.gd__ch--last { padding-bottom: calc(4 * var(--p)); }
+.gd__h { margin: 0; font: 700 34px/1.2 var(--font-title); color: var(--red); text-wrap: balance; }
+.gd__sub { margin: 0 0 6px; font: 600 20px/1.3 'Pixelify Sans', var(--font); font-variant-ligatures: none; }
+.gd__small { font-size: 14px; color: var(--soft); }
+.gd__small a { color: var(--red); }
+
+/* A picture and the words beside it, on one side and then the other. */
+.gd__row { display: grid; grid-template-columns: calc(var(--pic) * var(--p)) minmax(0, 1fr); gap: calc(var(--gap) * var(--p)); align-items: center; }
+.gd__row--flip { grid-template-columns: minmax(0, 1fr) calc(var(--pic) * var(--p)); }
+.gd__row--flip > :first-child { order: 2; }
+.gd__row > div { display: flex; flex-direction: column; gap: 12px; }
+
+.gd__do { display: grid; gap: 10px; }
+.gd__do dt { font-weight: 600; }
+.gd__do dd { line-height: 1.45; }
+.gd__list { display: grid; gap: 8px; }
+.gd__list li { position: relative; padding-left: 22px; }
+.gd__list li::before { content: ''; position: absolute; left: 4px; top: 0.6em; width: 8px; height: 8px; background: #A0503A; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.gd__steps { counter-reset: step; display: grid; gap: 12px; }
+.gd__steps li { counter-increment: step; position: relative; padding-left: 34px; line-height: 1.45; }
+.gd__steps li::before { content: counter(step); position: absolute; left: 0; top: 0; font-weight: 600; font-size: 20px; line-height: 1.2; color: var(--red); }
+
+/* What must not be missed: a slip of lighter paper. */
+.gd__words .gd__note { padding: 12px 16px 14px; border: 2px solid var(--edge); background: linear-gradient(180deg, #FFF6E2 0 2px, var(--slip) 2px); }
+
+.gd__table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.gd__table th, .gd__table td { padding: 9px 14px 9px 0; text-align: left; vertical-align: baseline; border-bottom: 2px solid #C79F73; }
+.gd__table thead th { padding-top: 0; font: 600 16px/1.3 'Pixelify Sans', var(--font); font-variant-ligatures: none; color: var(--soft); border-color: var(--edge); white-space: nowrap; }
+.gd__table tbody th { font-weight: 600; white-space: nowrap; }
+.gd__table i, .gd__points i { display: inline-block; width: 14px; height: 14px; margin-right: 10px; border: 2px solid var(--ink); vertical-align: -2px; }
+.gd__opens { font-size: 15px; line-height: 1.35; }
+
+.gd__seals { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }
+.gd__seals li { display: flex; align-items: center; gap: 14px; line-height: 1.4; font-size: 16px; }
+.gd__seals b { display: block; font-size: 17px; }
+
+.gd__points { display: grid; gap: 6px; max-width: 340px; }
+.gd__points li { display: flex; align-items: baseline; }
+.gd__points i { flex: none; align-self: center; }
+.gd__points span { flex: 1; display: flex; align-items: baseline; gap: 8px; }
+.gd__points span::after { content: ''; flex: 1; border-bottom: 2px dotted #A47C50; }
+.gd__points b { padding-left: 8px; font-variant-numeric: tabular-nums; }
+
+.gd__two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 32px; }
+.gd__ticks { display: grid; gap: 8px; }
+.gd__ticks li { position: relative; padding-left: 28px; line-height: 1.4; }
+/* A tick and a cross, 8 × 8 pixels of 2. */
+.gd__ticks li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.18em;
+  width: 16px;
+  height: 16px;
+  background: #2F6B3C;
+  clip-path: polygon(0 50%, 12.5% 50%, 12.5% 37.5%, 25% 37.5%, 25% 50%, 37.5% 50%, 37.5% 62.5%, 50% 62.5%, 50% 50%, 62.5% 50%, 62.5% 37.5%, 75% 37.5%, 75% 25%, 87.5% 25%, 87.5% 12.5%, 100% 12.5%, 100% 37.5%, 87.5% 37.5%, 87.5% 50%, 75% 50%, 75% 62.5%, 62.5% 62.5%, 62.5% 75%, 50% 75%, 50% 87.5%, 37.5% 87.5%, 37.5% 75%, 25% 75%, 25% 62.5%, 0 62.5%);
+}
+.gd__ticks--no li::before {
+  background: #A8130F;
+  clip-path: polygon(0 0, 25% 0, 25% 12.5%, 37.5% 12.5%, 37.5% 25%, 62.5% 25%, 62.5% 12.5%, 75% 12.5%, 75% 0, 100% 0, 100% 25%, 87.5% 25%, 87.5% 37.5%, 75% 37.5%, 75% 62.5%, 87.5% 62.5%, 87.5% 75%, 100% 75%, 100% 100%, 75% 100%, 75% 87.5%, 62.5% 87.5%, 62.5% 75%, 37.5% 75%, 37.5% 87.5%, 25% 87.5%, 25% 100%, 0 100%, 0 75%, 12.5% 75%, 12.5% 62.5%, 25% 62.5%, 25% 37.5%, 12.5% 37.5%, 12.5% 25%, 0 25%);
+}
+
+/* The deed's slip that can be pressed, and the site's red button at the end. */
+.gd__go {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px 3px;
+  border: 2px solid var(--ink);
+  font: 600 17px/1 'Pixelify Sans', var(--font);
+  font-variant-ligatures: none;
+  color: var(--ink);
+  text-decoration: none;
+  background: linear-gradient(180deg, #FFF6E2 0 2px, #F0DDB8 2px calc(100% - 4px), #B58B60 calc(100% - 4px));
+}
+.gd__go:hover { color: var(--ink); background: linear-gradient(180deg, #FFFFFF 0 2px, #FBECCD 2px calc(100% - 4px), #C79F73 calc(100% - 4px)); }
+.gd__go:active { transform: translateY(1px); }
+.gd__go:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.gd__go--red, .gd__go--red:hover { min-height: 52px; padding-inline: 28px; border-color: #07050A; font-size: 19px; color: #FFFFFF; text-shadow: 0 2px 0 #8E1F1A; }
+.gd__go--red { background: linear-gradient(180deg, #E8564A 0 4px, #CF312A 4px calc(100% - 6px), #8E1F1A calc(100% - 6px)); }
+.gd__go--red:hover { background: linear-gradient(180deg, #F06A5C 0 4px, #E0453A 4px calc(100% - 6px), #9E261E calc(100% - 6px)); }
+.gd__wax { margin-inline: auto; }
+.gd__words .gd__end { padding-top: 8px; text-align: center; }
+
+/* The contents, where there is no room for the bookmarks. */
+.gd__contents { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px 24px; margin-bottom: calc(12 * var(--p)); padding: 16px 0 18px; border-block: 2px solid var(--edge); scroll-margin-top: calc(26 * var(--p)); }
+.gd__contents-part { margin: 0 0 4px; font: 600 18px/1.3 'Pixelify Sans', var(--font); font-variant-ligatures: none; color: var(--soft); }
+.gd__contents a { display: block; padding: 6px 0; line-height: 1.3; color: var(--red); text-underline-offset: 3px; }
+.gd__contents a:hover { color: #B3261E; }
+.gd__contents a:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+
+/* The bookmarks: cloth from behind the sheet's left edge, its end under the torn parchment; the one being read is red. */
+.gd__marks { position: sticky; margin-right: calc(-5 * var(--p)); top: calc(20 * var(--p)); display: flex; flex-direction: column; align-items: flex-end; padding-top: calc(12 * var(--p)); }
+.gd__marks-gap { height: calc(3 * var(--p)); }
+.gd__mark {
+  --c: 3px;
+  --corners: polygon(0 calc(2 * var(--c)), var(--c) calc(2 * var(--c)), var(--c) var(--c), calc(2 * var(--c)) var(--c), calc(2 * var(--c)) 0, 100% 0, 100% 100%, calc(2 * var(--c)) 100%, calc(2 * var(--c)) calc(100% - var(--c)), var(--c) calc(100% - var(--c)), var(--c) calc(100% - 2 * var(--c)), 0 calc(100% - 2 * var(--c)));
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  width: 168px;
+  height: 36px;
+  margin-top: -1px;
+  padding: 0 10px 0 16px;
+  font: 500 16px/1 'Pixelify Sans', var(--font);
+  font-variant-ligatures: none;
+  white-space: nowrap;
+  color: #C9BABE;
+  text-decoration: none;
+  transition: width 0.16s steps(3, end);
+}
+.gd__mark::before, .gd__mark::after { content: ''; position: absolute; inset: 0; z-index: -2; background: #07050A; clip-path: var(--corners); }
+.gd__mark::after { inset: 3px 0 3px 3px; z-index: -1; background: linear-gradient(180deg, #4E363F 0 3px, #33232A 3px calc(100% - 3px), #22161B calc(100% - 3px)); }
+.gd__mark:hover { width: 174px; color: #FFFFFF; }
+.gd__mark:focus-visible { outline: 2px solid #EE6A55; outline-offset: 0; color: #FFFFFF; }
+.gd__mark--on, .gd__mark--on:hover { width: 184px; color: #FFFFFF; text-shadow: 0 2px 0 #8E1F1A; }
+.gd__mark--on::after { background: linear-gradient(180deg, #E8564A 0 3px, #CF312A 3px calc(100% - 3px), #8E1F1A calc(100% - 3px)); }
+/* A low window: closer together, so the last one shows. */
+@media (max-height: 760px) {
+  .gd__marks { padding-top: calc(4 * var(--p)); }
+  .gd__mark { height: 32px; font-size: 15px; }
+}
+
+/* Back to the contents, once they are out of sight. */
+.gd__up {
+  position: fixed;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 16px 2px;
+  border: 2px solid #07050A;
+  font: 600 16px/1 'Pixelify Sans', var(--font);
+  font-variant-ligatures: none;
+  color: #FFFFFF;
+  text-decoration: none;
+  text-shadow: 0 2px 0 #8E1F1A;
+  background: linear-gradient(180deg, #E8564A 0 3px, #CF312A 3px calc(100% - 4px), #8E1F1A calc(100% - 4px));
+}
+.gd__up:hover { color: #FFFFFF; }
+.gd__up:focus-visible { outline: 2px solid #EE6A55; outline-offset: 2px; }
+
+/* A phone: one column, the picture over its words. */
+.gd__words--phone { font-size: 16px; }
+.gd__words--phone .gd__title { font-size: 42px; }
+.gd__words--phone .gd__lead { font-size: 17px; }
+.gd__words--phone .gd__h { font-size: 28px; }
+.gd__words--phone .gd__row, .gd__words--phone .gd__two, .gd__words--phone .gd__seals, .gd__words--phone .gd__contents { grid-template-columns: minmax(0, 1fr); }
+.gd__words--phone .gd__row { gap: 16px; }
+.gd__words--phone .gd__row > :first-child { order: 0; }
+.gd__words--phone .gd__contents { gap: 14px; }
+.gd__words--phone .gd__contents a { padding: 9px 0; }
+/* The table stands on end: what opens a ring goes under it. */
+.gd__words--phone .gd__table thead th:last-child { display: none; }
+.gd__words--phone .gd__table tr { display: grid; grid-template-columns: minmax(0, 1.5fr) 1fr 1fr; padding: 9px 0; border-bottom: 2px solid #C79F73; }
+.gd__words--phone .gd__table th, .gd__words--phone .gd__table td { padding: 0; border: 0; }
+.gd__words--phone .gd__table .gd__opens { grid-column: 1 / -1; padding-left: 24px; color: var(--soft); }
+
+/* Effects off. The whole selector goes inside :global(): what follows it is dropped. */
+:global(.rm-calm .gd__mark) { transition: none; }
+@media (prefers-reduced-motion: reduce) { .gd__mark { transition: none; } }
