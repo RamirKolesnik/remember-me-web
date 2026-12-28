@@ -65,9 +65,9 @@ export function legacyBuyQuery(q: Query, spotStep: boolean): Record<string, stri
   return query
 }
 
-/** The address without the scroll and the book (a profile, shared/profileBook.ts, or the ranks, shared/ranks.ts): what closing either leaves. */
+/** The address without a scroll (the purchase, or a community's, shared/found.ts) and the book (a profile, shared/profileBook.ts, or the ranks, shared/ranks.ts): what closing any of them leaves. */
 export function withoutBuy(q: Query): Query {
-  const { buy: _b, at: _a, near: _n, join: _j, cancelled: _c, profile: _p, who: _w, page: _g, ranks: _r, ...rest } = q
+  const { buy: _b, at: _a, near: _n, join: _j, cancelled: _c, found: _f, profile: _p, who: _w, page: _g, ranks: _r, ...rest } = q
   return rest
 }
 

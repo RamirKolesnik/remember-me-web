@@ -505,7 +505,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  font: 400 26px/1 'Jacquard 12', var(--font);
+  font: 700 22px/26px var(--font-title);
   color: #EE6A55;
 }
 .fo__rule { flex: 1; min-width: 24px; display: flex; align-items: center; transform: translateY(2px); }
@@ -576,7 +576,7 @@ onBeforeUnmount(() => {
 }
 .fo__pic img, .fo__gift { width: 100%; height: 100%; object-fit: cover; display: block; }
 .fo__flag { width: 32px; height: 24px; display: block; }
-.fo__comm { width: 32px; height: 32px; display: grid; place-items: center; color: #6FE0F0; background: #183238; box-shadow: inset 2px 2px 0 #2B5158, inset -2px -2px 0 #0E1F23; }
+.fo__comm { width: 32px; height: 32px; display: grid; place-items: center; color: #EE6A55; background: #3A2830; box-shadow: inset 2px 2px 0 #5E424B, inset -2px -2px 0 #22161B; }
 .fo__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .fo__title { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fo__title--people { font: 500 16px var(--font); }

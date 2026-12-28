@@ -6,7 +6,7 @@ import { drawFrames, drawFresh, FRESH_MS, type FramesInput } from '../app/canvas
 import { drawHints, drawMarks, drawZones, ringPointNear, ZONE_TINT_FAR, ZONE_TINT_NEAR, zoneTint } from '../app/canvas/layers/overlays.ts'
 import { BEAT_PX, BEAT_SHOW, collectRings, drawRingLight, drawRings, drawSplashes, PULSE_MS, PULSE_SPEED, pulseSpent, waveSpent, type Wave } from '../app/canvas/layers/waves.ts'
 import { bloodSpent, drawBlood, drawDrops, drawHeart, drawLocket, dropSpent, heartOnScreen } from '../app/canvas/layers/heart.ts'
-import { COMMUNITY_PICK_PX, drawCommunities } from '../app/canvas/layers/communities.ts'
+import { COMMUNITY_PICK_PX, drawCommunities, drawPatches, PATCH_FROM, PATCH_TO, patchAlpha, pictureBox, type Patch, type PatchInput } from '../app/canvas/layers/communities.ts'
 import { drawCeremony } from '../app/canvas/layers/ceremony.ts'
 import { prune } from '../app/canvas/layers/scene.ts'
 import { BLOOD, PEWTER_RIM } from '../app/canvas/art.ts'
@@ -319,24 +319,69 @@ test('drops fly until they fade; not thrown yet, not drawn', () => {
   assert.equal(none.calls.length, 0)
 })
 
-test('communities: all far out, only the lit one up close', () => {
-  const shape = (id: number) => ({ id, loops: [[500, 470, 502, 470, 502, 472, 500, 472]], box: { x0: 500, y0: 470, x1: 501, y1: 471 } })
-  const list = [shape(1), shape(2)]
-  const run = (s: number, lit: number | null) => {
+/** An L of three cells at (500, 470), its picture loaded or not. */
+const patch = (id: number, over: Partial<Patch> = {}): Patch => ({
+  id, loops: [[500, 470, 502, 470, 502, 471, 501, 471, 501, 472, 500, 472]], box: { x0: 500, y0: 470, x1: 501, y1: 471 },
+  photoUrl: 'c.jpg', color: '#123456', ink: '#fff', initials: 'A', ...over,
+})
+const PIC = {} as CanvasImageSource
+const patches = (over: Partial<PatchInput> = {}): PatchInput => ({ communities: [patch(1), patch(2)], photo: () => PIC, raised: () => 0, shown: () => 1, ...over })
+const over = (s: number, at = { cx: 500, cy: 470 }) => makeScene(cam({ ...at, s }), WHOLE, 0, false)
+
+test('communities: far out each is one picture, close up the frames are themselves', () => {
+  assert.equal(patchAlpha(PATCH_FROM), 0)
+  assert.equal(patchAlpha(PATCH_TO), 1)
+  assert.ok(COMMUNITY_PICK_PX < PATCH_FROM, 'what a tap picks can be seen')
+  const run = (s: number, input = patches()) => {
     const r = recorder()
-    drawCommunities(r.ctx, makeScene(cam({ cx: 500, cy: 470, s }), WHOLE, 0, false), list, lit)
-    return r.count('stroke')
+    drawPatches(r.ctx, over(s), input)
+    return r
   }
-  assert.equal(run(COMMUNITY_PICK_PX - 1, null), 2)
-  assert.equal(run(COMMUNITY_PICK_PX, null), 0)
-  assert.equal(run(COMMUNITY_PICK_PX, 2), 1)
-  // The one picked in the panel: yellow, even with nothing else lit.
-  const spot = recorder()
-  drawCommunities(spot.ctx, makeScene(cam({ cx: 500, cy: 470, s: COMMUNITY_PICK_PX }), WHOLE, 0, false), list, null, 1)
-  assert.equal(spot.count('stroke'), 1)
+  assert.equal(run(PATCH_FROM).calls.length, 0)
+  const far = run(PATCH_TO)
+  assert.equal(far.count('drawImage'), 2)
+  assert.equal(far.count('clip'), 2, 'cut to the outline')
+  // The picture fills a whole square, though the patch is an L.
+  const [, x, y, w, h] = far.calls.find((c) => c.name === 'drawImage')!.args as [unknown, number, number, number, number]
+  const sc = over(PATCH_TO)
+  assert.deepEqual([x, y, w, h], [sc.sx(500), sc.sy(470), 2 * PATCH_TO, 2 * PATCH_TO])
+  // Longer than tall: still a square, round its middle.
+  assert.deepEqual(pictureBox({ loops: [], box: { x0: 10, y0: 20, x1: 15, y1: 21 } }), { x: 10, y: 18, side: 6 })
+  // Not loaded yet: its colour; no picture at all: the head's initials, once they can be read.
+  assert.equal(run(PATCH_TO, patches({ photo: () => null })).count('drawImage'), 0)
+  const plain = [patch(1, { photoUrl: null, loops: [[500, 470, 506, 470, 506, 476, 500, 476]], box: { x0: 500, y0: 470, x1: 505, y1: 475 } })]
+  assert.equal(run(PATCH_TO, patches({ communities: plain })).count('fillText'), 1)
+  assert.equal(run(2, patches({ communities: plain })).count('fillText'), 0)
+  // The union's finale holds a picture back; a raised one is drawn over the vessels instead; off screen nothing is.
+  assert.equal(run(PATCH_TO, patches({ shown: (id) => (id === 1 ? 0 : 1) })).count('drawImage'), 1)
+  assert.equal(run(PATCH_TO, patches({ raised: (id) => (id === 1 ? 0.4 : 0) })).count('drawImage'), 1)
   const off = recorder()
-  drawCommunities(off.ctx, makeScene(cam({ cx: 100, cy: 100, s: 2 }), WHOLE, 0, false), list, null)
-  assert.equal(off.count('stroke'), 0, 'off screen')
+  drawPatches(off.ctx, over(2, { cx: 100, cy: 100 }), patches())
+  assert.equal(off.count('drawImage'), 0)
+})
+
+test('communities: the raised one is a slab over the wall, the lit one stands out close up', () => {
+  const run = (s: number, lit: number | null, spot: number | null = null, raised: PatchInput['raised'] = () => 0) => {
+    const r = recorder()
+    drawCommunities(r.ctx, over(s), patches({ raised }), lit, spot)
+    return r
+  }
+  assert.equal(run(4, null).calls.length, 0, 'far out with nothing raised')
+  const up = run(4, null, null, (id) => (id === 2 ? 1 : 0))
+  assert.equal(up.count('drawImage'), 1)
+  const y = up.calls.find((c) => c.name === 'drawImage')!.args[2] as number
+  assert.ok(y < over(4).sy(470), 'off the wall')
+  assert.ok(up.sets.some((v) => v.name === 'fillStyle' && v.value === PEWTER_RIM.light), 'a pewter rim')
+  assert.ok(!up.sets.some((v) => v.name === 'shadowBlur'), 'and no glow')
+  // Close up: the lit one stands out in pewter, its frames as they are, no glow.
+  const near = run(30, 2, null, () => 1)
+  assert.ok(near.sets.some((v) => v.name === 'fillStyle' && v.value === PEWTER_RIM.light), 'the same pewter rim')
+  assert.ok(!near.sets.some((v) => v.name === 'shadowBlur'))
+  assert.equal(near.count('clip'), 2, 'its side only outside it, the dark line only inside')
+  assert.equal(near.count('drawImage'), 0)
+  assert.equal(run(30, null).calls.length, 0)
+  // The one picked in the panel: yellow, near and far.
+  for (const s of [3, 30]) assert.equal(run(s, null, 1).count('stroke'), 1)
 })
 
 test('ceremony: a gold rim and rings round the frame just bought', () => {

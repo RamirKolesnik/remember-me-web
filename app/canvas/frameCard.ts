@@ -11,6 +11,7 @@
 import { dropShadow, outline, painter, rng } from './book.ts'
 import { BELT, PANEL, panelLayout, snapPx } from './folio.ts'
 import { GLYPHS } from '../shared/glyphs.ts'
+import type { CardSeal } from '../shared/tags.ts'
 import type { TagId } from '../shared/wall.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -31,6 +32,8 @@ export const CARD = {
   rightPx: 82,
   topPx: PANEL.topPx,
   belowPx: PANEL.belowPx,
+  /** A wide screen as tall as this (CSS px) has 4 px art pixels, a shorter one 3. */
+  roomyPx: 700,
   /** A phone: the sheet's top edge stays this far down the screen (CSS px), under the header, with room for the seals above it. */
   phoneMinTop: 180,
   /** The photo's side: the largest, and the smallest a short screen shrinks it to. */
@@ -55,10 +58,11 @@ export interface CardLayout {
 
 /**
  * Where the card goes: by the right edge under the header, as wide as the
- * panel, or a sheet from the bottom on a phone. With seals hanging below it,
- * a wide screen keeps room for them under the folio.
+ * panel, or a sheet from the bottom on a phone. With seals hanging below it
+ * (`drop`: how far, art pixels), a wide screen keeps room for them under the
+ * folio. A wide screen shorter than `roomy` px gets smaller art pixels.
  */
-export function cardLayout(vw: number, vh: number, dpr = 1, phone = false, seals = false): CardLayout {
+export function cardLayout(vw: number, vh: number, dpr = 1, phone = false, drop = 0, roomy: number = CARD.roomyPx): CardLayout {
   if (phone) {
     const k = snapPx(Math.min(3, (vw - 6) / 128), dpr)
     const w = Math.floor((vw - 6) / k)
@@ -66,10 +70,10 @@ export function cardLayout(vw: number, vh: number, dpr = 1, phone = false, seals
     const maxH = Math.max(CARD.phoneTop + CARD.phoneBottom + 24, Math.ceil((vh - CARD.phoneMinTop) / k) + CARD.phoneUnder)
     return { k, w, left, top: 0, maxH, phone }
   }
-  const k = snapPx(vh >= 700 ? 4 : 3, dpr)
+  const k = snapPx(vh >= roomy ? 4 : 3, dpr)
   const w = Math.round(CARD.widthPx / k)
   const left = Math.round((vw - CARD.rightPx - w * k) * dpr) / dpr
-  const below = seals ? Math.max(CARD.belowPx, SEAL_DROP * k + 16) : CARD.belowPx
+  const below = drop ? Math.max(CARD.belowPx, drop * k + 16) : CARD.belowPx
   const maxH = Math.max(CARD.top + CARD.bottom + 24, Math.floor((vh - CARD.topPx - below) / k))
   return { k, w, left, top: CARD.topPx, maxH, phone }
 }
@@ -115,11 +119,20 @@ export function sheetTop(lay: CardLayout, h: number, vh: number, dpr = 1): numbe
 
 /** What a seal stands for: a tag, or the heart itself. */
 export type SealId = TagId | 'heart'
+/** What hangs from a card: those, or a community's own seal, bigger, two hearts linked in it. */
+export type CardSealId = SealId | 'community'
+/** A seal as a card hangs it (components/CardFolio.vue). */
+export type FolioSeal = Omit<CardSeal, 'id'> & { id: CardSealId }
 
-/** A seal's canvas, art pixels: the wax's width and height, the gap between two seals. */
-export const SEAL = { w: 15, wax: 15, gap: 6 } as const
-/** The furthest a seal hangs below the folio, art pixels. */
-export const SEAL_DROP = 22
+/** A seal's sizes, art pixels: its canvas's width, the wax's height, the wax's radius without its lumps, its ribbon's width, the furthest it hangs below the folio; `aside`: on a phone it stands by the sheet's left end, this far in, not in the middle. */
+export interface SealSize { w: number; wax: number; r: number; ribbon: number; drop: number; aside?: number }
+/** A tag's seal, and the gap between two of them. */
+export const SEAL = { w: 15, wax: 15, r: 6.3, ribbon: 5, drop: 22, gap: 6 } as const
+/** A community's: one of a kind, it hangs alone; on a phone to the side, so the community shows beside it. */
+export const COMMUNITY_SEAL: SealSize = { w: 23, wax: 23, r: 10.2, ribbon: 7, drop: 30, aside: 7 }
+export const sealSize = (id?: CardSealId): SealSize => (id === 'community' ? COMMUNITY_SEAL : SEAL)
+/** The furthest a tag's seal hangs below the folio, art pixels. */
+export const SEAL_DROP = SEAL.drop
 
 export interface SealSpot {
   /** The canvas's left and top, art pixels from the folio's top-left corner, and its height. */
@@ -137,24 +150,24 @@ export interface SealSpot {
  * differently (wide screens: below the folio; a phone: standing above the
  * sheet). Many seals sit closer, so the row stays within the folio.
  */
-export function sealSpots(n: number, w: number, h: number, phone: boolean, room = w): SealSpot[] {
+export function sealSpots(n: number, w: number, h: number, phone: boolean, room = w, seal: SealSize = SEAL): SealSpot[] {
   if (n <= 0) return []
   const fit = Math.min(w, room) - 4
-  const gap = n > 1 ? Math.max(1, Math.min(SEAL.gap, Math.floor((fit - n * SEAL.w) / (n - 1)))) : 0
-  const row = n * SEAL.w + (n - 1) * gap
+  const gap = n > 1 ? Math.max(1, Math.min(SEAL.gap, Math.floor((fit - n * seal.w) / (n - 1)))) : 0
+  const row = n * seal.w + (n - 1) * gap
   // Centred under the card; moved left (and closer together) when the belt is in the way.
-  const x0 = Math.max(2, Math.min(Math.round((w - row) / 2), room - 2 - row))
+  const x0 = phone && seal.aside ? seal.aside : Math.max(2, Math.min(Math.round((w - row) / 2), room - 2 - row))
   return Array.from({ length: n }, (_, i) => {
-    const x = x0 + i * (SEAL.w + gap)
+    const x = x0 + i * (seal.w + gap)
     if (phone) {
       const len = 12 + [0, 4, 2][i % 3]!
-      const sh = len + SEAL.wax
+      const sh = len + seal.wax
       return { x, y: -(sh - 6), h: sh, len, edge: 0 }
     }
     const top = h - 14
     const edge = h - 1 - top
     const len = edge + [1, 4, 0][i % 3]!
-    return { x, y: top, h: len + SEAL.wax + 4, len, edge }
+    return { x, y: top, h: len + seal.wax + 4, len, edge }
   })
 }
 
@@ -164,16 +177,16 @@ export function sealSpots(n: number, w: number, h: number, phone: boolean, room 
  * bottom-right corner) when they hang down beside it, the card's width when
  * they end above it. `h`: the folio's height.
  */
-export function sealRoom(lay: CardLayout, h: number, vw: number, vh: number, dpr = 1, gap = 16): number {
+export function sealRoom(lay: CardLayout, h: number, vw: number, vh: number, dpr = 1, drop: number = SEAL_DROP, gap = 16): number {
   if (lay.phone) return lay.w
   const bk = panelLayout(vw, vh, dpr).k
   const beltTop = vh - gap - (BELT.h + 3 + BELT.up) * bk
-  if (lay.top + (h + SEAL_DROP) * lay.k <= beltTop - 4) return lay.w
+  if (lay.top + (h + drop) * lay.k <= beltTop - 4) return lay.w
   return Math.floor((vw - gap - BELT.w * bk - 6 - lay.left) / lay.k)
 }
 
-/** Wax and ribbon for each seal: the tag's colour (shared/tags.ts), darker. */
-export const WAX: Record<SealId, { ribbon: readonly [string, string, string]; deep: string; dark: string; base: string; light: string; hi: string }> = {
+/** Wax and ribbon for each seal: the tag's colour (shared/tags.ts), darker. A community's is blood red, as the one that lands on it when it is named. */
+export const WAX: Record<CardSealId, { ribbon: readonly [string, string, string]; deep: string; dark: string; base: string; light: string; hi: string }> = {
   'founder': { ribbon: ['#E8564A', '#CF312A', '#9A231D'], deep: '#3D070B', dark: '#7A1218', base: '#A51C24', light: '#CF3A3C', hi: '#F2827A' },
   'lucky': { ribbon: ['#FFE08A', '#E8B84A', '#A87A1A'], deep: '#43300A', dark: '#7A5812', base: '#B8892A', light: '#DDAE48', hi: '#FFE49A' },
   'heart-neighbour': { ribbon: ['#FFC0CB', '#F08CA0', '#B0546A'], deep: '#421724', dark: '#7E2C44', base: '#B5476A', light: '#D86E8E', hi: '#FFB4C6' },
@@ -181,42 +194,59 @@ export const WAX: Record<SealId, { ribbon: readonly [string, string, string]; de
   'last-spot': { ribbon: ['#FFC898', '#F0954A', '#A85A1C'], deep: '#421E07', dark: '#803C10', base: '#B85A1E', light: '#E07E36', hi: '#FFC08A' },
   'first-wave': { ribbon: ['#A6F0E6', '#5ED3C4', '#2E8F84'], deep: '#0B2E2A', dark: '#1A5C55', base: '#2A857A', light: '#45AE9F', hi: '#9AE8DC' },
   'heart': { ribbon: ['#E8564A', '#CF312A', '#9A231D'], deep: '#3D070B', dark: '#7A1218', base: '#A51C24', light: '#CF3A3C', hi: '#F2827A' },
+  'community': { ribbon: ['#E8564A', '#CF312A', '#9A231D'], deep: '#3D070B', dark: '#7A1218', base: '#A51C24', light: '#CF3A3C', hi: '#F2827A' },
 }
 
+/** A community's seal: two hearts linked, one standing up from the wax ('o'), one pressed into it ('#'); each is on top at one of their crossings. */
+export const LINKED_HEARTS: readonly string[] = [
+  '.oo...oo.......',
+  'o..o.o.#o...##.',
+  'o...o.#.o#.#..#',
+  'o.....#.o.#...#',
+  '.o....#o......#',
+  '..o...o#.....#.',
+  '...o.o..#...#..',
+  '....o....#.#...',
+  '..........#....',
+]
+/** What is in a seal's wax: the tag's glyph, or the linked hearts. */
+export const pressedIn = (id: CardSealId) => (id === 'community' ? LINKED_HEARTS : GLYPHS[id])
+
 /**
- * A wax seal on a cloth ribbon, canvas SEAL.w × spot.h. Wide screens: the
+ * A wax seal on a cloth ribbon, canvas sealSize(id).w × spot.h. Wide screens: the
  * ribbon comes from under the page, in shadow where it passes the cover's
  * front edge, the seal hangs on it and its end is cut in a V below. A phone:
  * the seal stands up, its ribbon going down under the sheet. The wax is a
  * lumpy disc lit from the top left with the stamp's groove, the tag's glyph
  * pressed into it.
  */
-export function paintSeal(ctx: Ctx, id: SealId, spot: SealSpot, phone: boolean) {
+export function paintSeal(ctx: Ctx, id: CardSealId, spot: SealSpot, phone: boolean) {
   const C = WAX[id]
-  const glyph = GLYPHS[id]
-  const W = SEAL.w, D = SEAL.wax, H = spot.h, len = spot.len
+  const glyph = pressedIn(id)
+  const { w: W, wax: D, r: R, ribbon } = sealSize(id), H = spot.h, len = spot.len
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
   const img: (string | null)[][] = Array.from({ length: H }, () => new Array<string | null>(W).fill(null))
   const set = (x: number, y: number, c: string) => { if (x >= 0 && y >= 0 && x < W && y < H) img[y]![x] = c }
-  const sy = phone ? 0 : len, cx = 7, cy = sy + 7
-  const cloth = (i: number) => (i === 0 ? C.ribbon[0] : i === 4 ? C.ribbon[2] : C.ribbon[1])
+  const mid = (W - 1) / 2, left = mid - (ribbon - 1) / 2
+  const sy = phone ? 0 : len, cx = mid, cy = sy + mid
+  const cloth = (i: number) => (i === 0 ? C.ribbon[0] : i === ribbon - 1 ? C.ribbon[2] : C.ribbon[1])
   if (!phone) {
     const end = H - 1
     for (let y = 0; y <= end; y++) {
-      for (let i = 0; i < 5; i++) {
-        if (y === end && i > 0 && i < 4) continue
-        if (y === end - 1 && i === 2) continue
+      for (let i = 0; i < ribbon; i++) {
+        // Its end is cut in a V.
+        if (i > end - y && i < ribbon - 1 - (end - y)) continue
         let col = cloth(i)
         if (y > spot.edge - 4 && y <= spot.edge) col = i === 0 ? C.ribbon[1] : C.ribbon[2]
-        set(5 + i, y, col)
+        set(left + i, y, col)
       }
     }
   } else {
-    for (let y = sy + 7; y < H; y++) for (let i = 0; i < 5; i++) set(5 + i, y, cloth(i))
+    for (let y = cy; y < H; y++) for (let i = 0; i < ribbon; i++) set(left + i, y, cloth(i))
   }
   const lumps: [number, number][] = [[3.5, 1.2], [5.6, 1.0], [0.8, 1.1], [2.0, 0.7]]
   const rimR = (ang: number) => {
-    let rr = 6.3
+    let rr: number = R
     for (const [a, s] of lumps) {
       const d = Math.atan2(Math.sin(ang - a), Math.cos(ang - a))
       rr += s * Math.max(0, 1 - Math.abs(d) / 0.42)
@@ -229,19 +259,21 @@ export function paintSeal(ctx: Ctx, id: SealId, spot: SealSpot, phone: boolean) 
       if (rr > rimR(Math.atan2(dy, dx))) continue
       const lit = rr < 0.01 ? 0 : -(dx + dy) / (Math.SQRT2 * rr)
       let col = C.base
-      if (rr > 5.1) col = lit > 0.3 ? C.light : lit < -0.3 ? C.dark : C.base
-      else if (rr > 4.1) col = lit > 0 ? C.dark : C.light
+      if (rr > R - 1.2) col = lit > 0.3 ? C.light : lit < -0.3 ? C.dark : C.base
+      else if (rr > R - 2.2) col = lit > 0 ? C.dark : C.light
       set(x, y, col)
     }
   }
-  set(cx - 4, cy - 4, C.hi)
-  set(cx - 5, cy - 3, C.hi)
-  set(cx - 3, cy - 5, C.hi)
-  const on = (x: number, y: number) => x >= 0 && y >= 0 && x < 7 && y < 7 && glyph[y]![x] === '#'
+  const hi = Math.round((R - 0.6) / Math.SQRT2)
+  set(cx - hi, cy - hi, C.hi)
+  set(cx - hi - 1, cy - hi + 1, C.hi)
+  set(cx - hi + 1, cy - hi - 1, C.hi)
   // The face inside the groove is plain wax; the glyph is pressed in, its lower edge catching the light.
-  for (let y = -1; y < 8; y++) for (let x = -1; x < 8; x++) if (Math.hypot(x - 3, y - 3) <= 4) set(cx - 3 + x, cy - 3 + y, C.base)
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 7; x++) if (!on(x, y) && on(x, y - 1)) set(cx - 3 + x, cy - 3 + y, C.light)
-  for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) if (on(x, y)) set(cx - 3 + x, cy - 3 + y, C.deep)
+  const gw = glyph[0]!.length, gh = glyph.length, gx = cx - (gw >> 1), gy = cy - (gh >> 1)
+  const on = (x: number, y: number) => glyph[y]?.[x] === '#'
+  // (The linked hearts' thin lines go without that edge: it would blur them.)
+  if (id !== 'community') for (let y = 0; y <= gh; y++) for (let x = 0; x < gw; x++) if (!on(x, y) && on(x, y - 1)) set(gx + x, gy + y, C.light)
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (glyph[y]![x] !== '.') set(gx + x, gy + y, on(x, y) ? C.deep : C.hi)
   const put = painter(ctx)
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (img[y]![x]) put(img[y]![x]!, x, y)
   outline(ctx, '#07050A')
@@ -287,6 +319,13 @@ export function paintPewterFrame(ctx: Ctx, photo: number, tall = photo) {
   }
   dropShadow(ctx, 1, 2, 0.5)
 }
+
+// ---- a community's card (components/CommunityCard.vue) ----
+
+/** A community's picture gives way sooner than a photo: there is more under it (its head, the way in). */
+export const COMMUNITY_PHOTO: PhotoSizes = { max: 50, min: 24, phoneMax: 42, phoneMin: 26 }
+/** So its card takes the smaller art pixels sooner too, CSS px. */
+export const COMMUNITY_ROOMY = 860
 
 // ---- a free cell's card (components/SpotCard.vue) ----
 

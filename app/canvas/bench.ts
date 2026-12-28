@@ -211,7 +211,7 @@ function cellsOf(frames: readonly WallFrame[]): CellsAnswer {
   const base = Date.parse('2026-11-01T00:00:00Z') / 1000
   const a: CellsAnswer = {
     photoBase: PHOTO_BASE, id: [], number: [], x: [], y: [], size: [], name: [], photo: [], country: [], gift: [], community: [],
-    paidBase: base, paid: [],
+    communities: [], paidBase: base, paid: [],
   }
   frames.forEach((f, i) => {
     a.id.push(f.id); a.number.push(f.number ?? 0); a.x.push(f.x); a.y.push(f.y); a.size.push(f.size)

@@ -5,6 +5,7 @@ import type { WallHandle } from '~/composables/useWallFlights'
 import { unlockText } from '~/shared/news'
 import { tierOf } from '~/shared/tiers'
 import { runBench, watchLongTasks } from '~/canvas/bench'
+import type { Room } from '~/canvas/camera'
 import { openedQuery } from '~/shared/demo'
 import type { Cell } from '~/shared/nearby'
 import { guestOf } from '~/shared/profileBook'
@@ -15,8 +16,8 @@ import { ranksOf, type RankLight } from '~/shared/ranks'
 // open, one at a time), useWallFilter (the yellow light), useMine (the
 // visitor's frames), useWallSettings (the switches), useWallFlights (flights
 // and the page's query), useUnwrapped (gifts opened while the wall is open),
-// usePurchase (the purchase, a deed on a scroll over all of it, /?buy=…). The
-// book over the wall is the profile's, /?profile=…, the ranks', /?ranks=…, and
+// usePurchase (the purchase, a deed on a scroll over all of it, /?buy=…),
+// useFounding (a community's charter on another, /?found=…). The book over the wall is the profile's, /?profile=…, the ranks', /?ranks=…, and
 // somebody else's profile's, /?who=…
 const { frames, frameAt, status, load, byNumber } = useWall()
 const wall = ref<WallHandle | null>(null)
@@ -65,11 +66,26 @@ function onScrollGone() {
   if (!scrollOpen.value) scrollShown.value = false
 }
 // The book: the profile (?profile=…), the ranks (?ranks=…) or somebody's
-// profile (?who=…). While it or the scroll is open nothing else is: no panel,
+// profile (?who=…). While it or a scroll is open nothing else is: no panel,
 // card or Find; rolled up at the edge, the scroll leaves the wall to pick the cell.
 const { page: profilePage, close: closeBook } = useProfileBook()
 const bookOpen = computed(() => guestOpen.value || profilePage.value !== null || ranksOf(route.query) !== null)
-const covered = computed(() => bookOpen.value || scrollShown.value)
+const covered = computed(() => bookOpen.value || scrollShown.value || charterShown.value)
+// The other scroll: a community's charter (?found=<frame>, useFounding). It
+// unrolls by itself once enough people settled round a frame of the visitor's
+// and nothing else is going on.
+const charterShown = ref(false)
+const founding = useFounding(wall, panels, () => !covered.value && !scrollOpen.value && !postcard.value && !findOpen.value && !moving.value)
+const { open: charterOpen, uniting } = founding
+onMounted(() => watch(charterOpen, (o) => { if (o) charterShown.value = true }, { immediate: true }))
+/** The community whose charter is being sealed is not on the wall yet: the blood brings it. */
+const shapesNow = computed(() => {
+  const id = founding.signed.value?.named.id
+  return id ? communityShapes.value.filter((c) => c.id !== id) : communityShapes.value
+})
+function onCharterGone() {
+  if (!charterOpen.value) charterShown.value = false
+}
 /** Picked on the ranks: the book closes; a country lights up all over the wall, a community is flown to. */
 function lightFromBook(l: RankLight) {
   closeBook()
@@ -81,7 +97,7 @@ const NO_CELLS: Cell[] = []
 // the profile's Frames, over the book. It goes when the book opens or closes, and when the scroll comes.
 const { frame: postcard, fresh: postcardFresh, close: closePostcard } = usePostcard()
 watch(bookOpen, closePostcard)
-watch(scrollOpen, (o) => { if (o) closePostcard() })
+watch([scrollOpen, charterOpen], ([o, c]) => { if (o || c) closePostcard() })
 onBeforeUnmount(closePostcard)
 // Somebody's profile opened from a frame's card or a community's plate keeps
 // it: it is there again once the book closes.
@@ -126,11 +142,19 @@ function fitZone(id: number) {
     highlightTimer = setTimeout(() => { highlightZone.value = null }, 4000)
   }
 }
+/** The header's height over the wall, px. */
+const HEADER = 76
+// A community may reach under its card: the wall glides until all of it shows
+// in the room the card leaves.
+function onRoom(room: Partial<Room>) {
+  const box = communityShapes.value.find((c) => c.id === litCommunity.value)?.box
+  if (box) wall.value?.revealBox(box, { top: HEADER, ...room })
+}
 // A phone's card covers the bottom of the screen: its frame (or its free
 // cell) glides up into the room between the header and the sheet.
 function onSheet(top: number) {
   const f = selected.value ?? (emptyCell.value && { ...emptyCell.value, size: 1 })
-  if (f) wall.value?.reveal(f.x, f.y, f.size, 76, top)
+  if (f) wall.value?.reveal(f.x, f.y, f.size, HEADER, top)
 }
 const heartActive = computed(() => heartOpen.value || (!!selected.value && selected.value.x === HEART.x && selected.value.y === HEART.y))
 
@@ -175,7 +199,7 @@ watch([status, wall], ([s, w]) => {
 </script>
 
 <template>
-  <div class="page" :class="{ 'page--moving': moving, 'page--covered': covered }">
+  <div class="page" :class="{ 'page--moving': moving, 'page--covered': covered || uniting }">
     <main class="stage">
       <ClientOnly>
         <WallCanvas
@@ -199,7 +223,7 @@ watch([status, wall], ([s, w]) => {
           :spotlight="spotlight"
           :ghost="placing ? buyGhost : null"
           :picked-cell="placing ? null : emptyCell"
-          :communities="communityShapes"
+          :communities="shapesNow"
           :community-id="placing ? buyCommunity : litCommunity"
           :spot-community="communityFilter"
           @community="openCommunity($event)"
@@ -276,13 +300,11 @@ watch([status, wall], ([s, w]) => {
 
       <!-- One card, out of the way while the book, the scroll or the postcard is open. -->
       <template v-if="!covered && !postcard">
-        <div v-if="communityOpen && litCommunity" class="selected">
-          <CommunityCard :id="litCommunity" @close="closeCommunity" @head="openHead" />
-        </div>
+        <CommunityCard v-if="communityOpen && litCommunity" :id="litCommunity" :mobile="mobile" @close="closeCommunity" @head="openHead" @room="onRoom" />
         <div v-else-if="heartOpen" class="selected">
           <HeartCard @close="heartOpen = false" />
         </div>
-        <!-- A free cell's card, a wrapped gift's and a frame's: a leather folio of its own by the right edge (a phone: a sheet). -->
+        <!-- A free cell's card, a wrapped gift's and a frame's, as a community's above: a leather folio of its own by the right edge (a phone: a sheet). -->
         <SpotCard v-else-if="emptyCell" :cell="emptyCell" :mobile="mobile" @close="emptyCell = null" @sheet="onSheet" />
         <GiftCard
           v-else-if="selected?.gift === 'wrapped'"
@@ -316,6 +338,7 @@ watch([status, wall], ([s, w]) => {
       </Transition>
 
       <PurchaseScroll v-if="scrollShown" :buy="buy" :open="scrollOpen" @closed="onScrollGone" @sound="wall?.deedSound($event)" />
+      <CommunityScroll v-if="charterShown" :of="founding" :open="charterOpen" @closed="onCharterGone" @sound="wall?.deedSound($event)" />
 
       <Transition name="pc" :duration="{ enter: 620, leave: 260 }">
         <SharePostcard v-if="postcard" :key="postcard.id" :frame="postcard" :fresh="postcardFresh" :mobile="mobile" @close="closePostcard" />
@@ -402,7 +425,7 @@ watch([status, wall], ([s, w]) => {
     align-items: stretch;
     z-index: var(--z-sheet);
   }
-  .selected :deep(.heart), .selected :deep(.comm) {
+  .selected :deep(.heart) {
     width: 100%;
     border-radius: var(--r-sheet) var(--r-sheet) 0 0;
     padding-bottom: max(16px, env(safe-area-inset-bottom));

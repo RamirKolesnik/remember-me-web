@@ -17,7 +17,7 @@ export interface ShownProfile {
   /** The flight to every frame in turn; null on the visitor's own. */
   flyThrough: (() => void) | null
   book: {
-    ui: { seal: TagId | null; frame: number | null; community: boolean }
+    ui: { seal: TagId | null; frame: number | null }
     go: (page: GuestPage) => void
     pickSeal: (id: TagId) => void
     pickFrame: (id: number) => void

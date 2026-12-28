@@ -14,10 +14,7 @@ const { ui } = useProfileBook()
 onMounted(() => {
   const hash = (window as { __rmMeHash?: string }).__rmMeHash || route.hash || window.location.hash
   const community = /^#community-(\d+)$/.exec(hash)
-  if (community) {
-    ui.frame = Number(community[1])
-    ui.community = true
-  }
+  if (community) ui.group = Number(community[1])
   navigateTo(meLink(meLegacyPage(hash)), { replace: true })
 })
 </script>

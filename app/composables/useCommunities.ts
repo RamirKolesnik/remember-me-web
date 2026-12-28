@@ -9,8 +9,14 @@ export type { CommunityTop, CommunityTopRow }
 /** What a community's plate shows: the answer, with the head as a wall frame. */
 export type CommunityInfo = Omit<CommunityAnswer, 'head'> & { head: WallFrame }
 
-/** A community on the loaded wall: its outline and box. */
-export interface CommunityShape extends Outline { id: number }
+/** A community on the loaded wall: its outline and box, its picture (its own, else its head's photo) and, without one, its head's face. */
+export interface CommunityShape extends Outline {
+  id: number
+  photoUrl: string | null
+  color: string
+  ink: string
+  initials: string
+}
 
 const INFO_TTL_MS = 30_000
 
@@ -21,13 +27,13 @@ const state = {
 /**
  * Communities: the top (from the shared poll, useLive, once a minute while
  * the tab is visible), a community's plate (GET /communities/:id, kept half a
- * minute) and the outlines of those on the loaded wall, from their frames.
- * Demo: the crowded wall (`?demo=N`) has communities in its first zone; the
- * top and the plates are worked out from its frames (shared/demo.ts).
+ * minute) and those on the loaded wall as shapes, from their frames: outlines
+ * with the pictures the far view covers them with. Demo: the top and the
+ * plates are worked out from the demo wall's frames (shared/demo.ts).
  */
 export function useCommunities() {
   const api = useApi()
-  const { frames } = useWall()
+  const { frames, communities: onWall, byId } = useWall()
   const { communities: liveTop } = useLive()
   const top = computed<CommunityTop | null>(() => (api.live ? liveTop.value : demoCommunityTop(frames.value)))
 
@@ -44,20 +50,29 @@ export function useCommunities() {
   }
 
   // Outlines of the communities on the wall, from the frames that carry them.
-  const shapes = computed<CommunityShape[]>(() => {
-    const cells = new Map<number, { x: number; y: number }[]>()
+  const outlines = computed(() => {
+    const cells = new Map<number, WallFrame[]>()
     for (const f of frames.value) {
       if (!f.community) continue
       const list = cells.get(f.community)
-      if (list) list.push({ x: f.x, y: f.y })
-      else cells.set(f.community, [{ x: f.x, y: f.y }])
+      if (list) list.push(f)
+      else cells.set(f.community, [f])
     }
-    const out: CommunityShape[] = []
+    const out: (Outline & { id: number; first: WallFrame })[] = []
     for (const [id, list] of cells) {
       const o = outlineOf(list)
-      if (o) out.push({ id, ...o })
+      if (o) out.push({ id, first: list[0]!, ...o })
     }
     return out
+  })
+  const shapes = computed<CommunityShape[]>(() => {
+    const known = new Map(onWall.value.map((c) => [c.id, c]))
+    return outlines.value.map(({ first, ...o }) => {
+      const c = known.get(o.id)
+      // One named since the wall loaded is not on its list yet: its first frame stands in for the head.
+      const head = (c && byId(c.head)) ?? first
+      return { ...o, photoUrl: c?.photoUrl ?? head.photoUrl, color: head.color, ink: head.ink, initials: head.initials }
+    })
   })
 
   /** Communities by name, wherever they stand (GET /communities?q); demo: from its top. Null if the API failed. */

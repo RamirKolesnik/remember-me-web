@@ -4,19 +4,20 @@ import { meLink } from '~/shared/profileBook'
 // The header's way into the profile, where "My frames" was (25.12.2026): the
 // profile's photo in a small pewter frame on leather, a bust before the
 // first frame, and a red dot when a new seal came that the owner has not
-// seen on the Seals page yet. It opens the book at the Profile tab.
+// seen on the Seals page yet, or a group round a frame of theirs waits for its
+// name (useFounding). It opens the book at the Profile tab.
 const me = useMe()
 onMounted(() => { void me.load() })
 const photo = computed(() => me.profile.value?.photoUrl ?? null)
-const dot = computed(() => me.newSeal.value)
+const word = computed(() => (me.toName.value.length ? 'a community waits for its name' : me.newSeal.value ? 'a new seal' : ''))
 </script>
 
 <template>
-  <NuxtLink :to="meLink()" class="pb" :aria-label="dot ? 'Your profile: a new seal' : 'Your profile'" title="Your profile">
+  <NuxtLink :to="meLink()" class="pb" :aria-label="word ? `Your profile: ${word}` : 'Your profile'" title="Your profile">
     <span class="pb__face" aria-hidden="true" />
     <span v-if="photo" class="pb__pic" aria-hidden="true"><img :src="photo" alt=""></span>
     <svg v-else class="pb__bust" viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 0h3v1h1v3H6v1H3V4H2V1h1zM1 6h7v1h1v2H0V7h1z" fill="currentColor" /></svg>
-    <span v-if="dot" class="pb__dot" aria-hidden="true" />
+    <span v-if="word" class="pb__dot" aria-hidden="true" />
   </NuxtLink>
 </template>
 

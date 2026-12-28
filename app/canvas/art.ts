@@ -96,10 +96,14 @@ export function drawPewterRim(ctx: CanvasRenderingContext2D, x: number, y: numbe
  * corners (owner, 09.12.2026), centred at x, its title's baseline at y.
  */
 export function drawCongrats(ctx: CanvasRenderingContext2D, x: number, y: number, maxW: number, narrow: boolean, num: number, line: string) {
+  drawPlate(ctx, x, y, maxW, narrow, `Heartbeat #${num.toLocaleString('en-US')}`, PIXEL_FONT.replace('14px', `${narrow ? 28 : 40}px`), line)
+}
+
+/** A finale's plate, in screen px: a title in its font and a line under it, on a dark card; the title's baseline is at y. */
+export function drawPlate(ctx: CanvasRenderingContext2D, x: number, y: number, maxW: number, narrow: boolean, title: string, font: string, line: string) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
-  const title = `Heartbeat #${num.toLocaleString('en-US')}`
-  ctx.font = PIXEL_FONT.replace('14px', `${narrow ? 28 : 40}px`)
+  ctx.font = font
   const pw = Math.min(maxW, Math.max(ctx.measureText(title).width, narrow ? 300 : 340) + 48)
   const ph = narrow ? 76 : 92, py = y - (narrow ? 40 : 52)
   // Solid, like a widget card: --paper with a --line rim.
@@ -110,7 +114,7 @@ export function drawCongrats(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.lineWidth = 2
   ctx.stroke()
   ctx.fillStyle = '#FFE9A8'
-  ctx.fillText(title, x, y)
+  ctx.fillText(title, x, y, pw - 32)
   ctx.fillStyle = '#F3E9EA'
   ctx.font = `500 ${narrow ? 13 : 16}px Inter, system-ui, sans-serif`
   ctx.fillText(line, x, y + 28)

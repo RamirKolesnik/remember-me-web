@@ -1,5 +1,5 @@
 import type {
-  ApiErrorBody, ApiFrame, ApiFrameCard, ApiProfile, BuyersTop, CellsAnswer, CommunityAnswer, CommunityRequest, CommunityTop, CountryAnswer, FrameProfile,
+  ApiErrorBody, ApiFrame, ApiFrameCard, ApiProfile, BuyersTop, CellsAnswer, CommunityAnswer, CommunityRequest, CommunityTop, CountryAnswer, FrameProfile, NamedCommunity,
   HandleAnswer, HoldsAnswer, LiveAnswer, MyFramesAnswer, MyProfileAnswer, MyRankAnswer, PhotoAnswer, ProfileRequest,
   ReserveAnswer, ReserveRequest, UnwrapRequest,
 } from '~/shared/api'
@@ -98,7 +98,7 @@ export function useApi() {
       rank: () => get<MyRankAnswer>('/me/rank', ownerIfAny()),
       saveProfile: (body: ProfileRequest) => put<MyProfileAnswer>('/me/profile', body, owner()),
       /** Name (or rename) the community a frame of yours heads. */
-      nameCommunity: (body: CommunityRequest) => put<CommunityAnswer>('/me/communities', body, owner()),
+      nameCommunity: (body: CommunityRequest) => put<NamedCommunity>('/me/communities', body, owner()),
     },
     profiles: {
       get: (handle: string) => get<ApiProfile>(`/profiles/${handle}`),

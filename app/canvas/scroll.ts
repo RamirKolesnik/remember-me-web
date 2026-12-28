@@ -1,5 +1,5 @@
 /**
- * The deed's pixel art (components/PurchaseScroll.vue, 27.12.2026): the
+ * The scroll's pixel art (components/ParchmentScroll.vue, 27.12.2026): the
  * purchase is an old contract, a sheet of parchment between two turned rods.
  * The sheet unrolls from the lower rod and rolls up again; on a small screen
  * it runs from one rod to the other as the page scrolls. Drawn like the book
@@ -228,21 +228,21 @@ export interface ScrollLayout {
 }
 
 /** The sheet's width on screen, CSS px; the lowest screen the one-column deed fits on, and the lowest one for the big art pixel. */
-export const DEED = { tallPx: 700, widePx: 1040, tallFrom: 896, bigFrom: 690 } as const
+export const DEED = { tallPx: 700, widePx: 1040, tallFrom: 896, bigFrom: 690, shortFrom: 780 } as const
 
 /** Above the upper axis and below the lower one, art pixels: the rolls, the turned ends, the shadow. `low`: below the lower axis when it lies at the edge of the screen. */
 export const RODS = { above: 9, below: 15, low: 12 } as const
 
-/** How big the scroll can be on this screen. */
-export function scrollLayout(vw: number, vh: number, dpr = 1): ScrollLayout {
+/** How big the scroll can be on this screen. `short`: little is written on it (a community's charter), one column fits on a low screen too. */
+export function scrollLayout(vw: number, vh: number, dpr = 1, short = false): ScrollLayout {
   const rods = RODS.above + RODS.below
   if (vw < 760) {
     const k = snapPx(Math.min(3, vw / 134), dpr)
     // The turned ends run off the sides of the screen.
     return { kind: 'phone', k, w: Math.floor(vw / k) - 2 * 6, maxH: Math.floor((vh - 8) / k) - rods }
   }
-  const tall = vh >= DEED.tallFrom || vw < 1000
-  const k = snapPx(vh >= DEED.bigFrom ? 4 : 3, dpr)
+  const tall = short || vh >= DEED.tallFrom || vw < 1000
+  const k = snapPx(vh >= (short ? DEED.shortFrom : DEED.bigFrom) ? 4 : 3, dpr)
   const w = Math.min(Math.round((tall ? DEED.tallPx : DEED.widePx) / k), Math.floor((vw - 24) / k) - 2 * SCROLL.fin)
   return { kind: tall ? 'tall' : 'wide', k, w, maxH: Math.floor((vh - 16) / k) - rods }
 }

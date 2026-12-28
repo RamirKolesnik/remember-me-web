@@ -96,7 +96,7 @@ if (own) {
 <style scoped>
 .ps__one { gap: calc(2.5 * var(--p)); }
 /* Vue drops the space before it: the gap is a margin. */
-.ps__count { margin-left: 0.3em; font-size: 0.6em; color: #FFD27A; }
+.ps__count { margin-left: 0.3em; font-size: 0.7em; color: #FFD27A; }
 .ps__line { max-width: calc(80 * var(--p)); }
 .ps__frames { justify-content: center; }
 .ps__not { color: #8A7880; }
@@ -130,5 +130,5 @@ if (own) {
 .ps__seal--miss .ps__times { opacity: 0.55; }
 .ps__seal--on::after { content: ''; position: absolute; left: calc(3 * var(--p)); right: calc(3 * var(--p)); bottom: 0; height: var(--p); background: #EE6A55; }
 .ps__under { gap: calc(2 * var(--p)); padding-top: calc(2 * var(--p)); border-top: 2px dotted rgba(238, 106, 85, 0.3); }
-.ps__title-s { font-size: max(22px, calc(7.5 * var(--p))); }
+.ps__title-s { font-size: max(19px, calc(6.5 * var(--p))); }
 </style>

@@ -148,7 +148,7 @@ const sprites = {
   transform: translate(-50%, -50%) rotate(-8deg);
   padding: 3px 8px 2px;
   border: 2px solid #EE6A55;
-  font: 400 24px/1 'Jacquard 12', var(--font);
+  font: 700 21px/24px var(--font-title);
   letter-spacing: 0.04em;
   white-space: nowrap;
   color: #EE6A55;

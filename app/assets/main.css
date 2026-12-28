@@ -24,9 +24,6 @@
   --mine: #FFD27A;
   /* The tag filter's rim on the wall (SPOTLIGHT_COLOR in shared/tags.ts). */
   --spot: #FFE14D;
-  /* Communities: the outline on the wall, their plate and list. Same as COMMUNITY_COLOR in WallCanvas.vue. */
-  --community: #6FE0F0;
-  --community-soft: rgba(111, 224, 240, 0.14);
   --ok: #8BDB96;
   --ok-soft: rgba(139, 219, 150, 0.14);
   --danger: #FF8A8A;
@@ -71,6 +68,9 @@
   --dur: 0.22s;
   --font: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Space Grotesk', Inter, system-ui, sans-serif;
+  /* The red titles of the book, the cards, the panels and the scroll (27.12.2026):
+     a book face with a hint of blackletter. Always 700, the one weight loaded. */
+  --font-title: 'Texturina', Georgia, serif;
   /* Pixel accents (08.12.2026): a dot-matrix face for numbers and our own
      short headings only — never for names, notes or anything people type.
      DotGothic16 would cover Cyrillic and Japanese if the UI is translated. */

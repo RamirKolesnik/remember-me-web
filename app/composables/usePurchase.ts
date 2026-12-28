@@ -4,6 +4,7 @@ import { nearestFree, ringPick, type Cell } from '~/shared/nearby'
 import { cellsAround } from '~/shared/perimeter'
 import { touches } from '~/shared/community'
 import { cellChoice, deedGaps } from '~/shared/deed'
+import { neighbourOf } from '~/shared/found'
 import { nameError as nameErrorOf, noteError as noteErrorOf, spotProblem } from '~/shared/draft'
 import { isSigned, type Stroke } from '~/shared/signature'
 import { buyOf, withoutBuy, type BuyAsk, type BuyMode } from '~/shared/buy'
@@ -11,6 +12,7 @@ import { unlockText } from '~/shared/news'
 import type { Ghost } from '~/components/WallCanvas.vue'
 import type { WallHandle } from '~/composables/useWallFlights'
 import type { CommunityInfo } from '~/composables/useCommunities'
+import type { WallFrame } from '~/composables/useWall'
 import type { ReserveSource } from '~/composables/useReserve'
 
 /**
@@ -194,11 +196,31 @@ export function usePurchase(wall: Ref<WallHandle | null>) {
     return p ? { x: p.x, y: p.y, size: FRAME_SIZE, valid: freeOpen(p.x, p.y) } : null
   })
 
-  // Where the buyer came from: the community's head ("Join") or the frame next to it ("nearby").
+  // "Settle with": the cell chosen touches somebody's frame, and no link says
+  // whom the buyer came to. They join that frame's group only by ticking it
+  // (the owner's pick, 27.12.2026: nobody merges by accident); another cell asks again.
+  const neighbour = computed<WallFrame | null>(() => {
+    void frames.value
+    const p = spot.value
+    if (!p || problem.value || mode.value === 'gift' || joinId.value || near.value || status.value !== 'ready') return null
+    return neighbourOf(p, frameAt)
+  })
+  /** Whom it says: the community's name, or the frame's. */
+  const settleName = ref('')
+  watch(neighbour, async (f) => {
+    settleName.value = f?.name ?? ''
+    if (!f?.community) return
+    const c = await communityInfo(f.community)
+    if (c && neighbour.value?.id === f.id) settleName.value = c.name
+  }, { immediate: true })
+  const settle = ref(false)
+  watch(() => neighbour.value?.id, () => { settle.value = false })
+
+  // Where the buyer came from: the community's head ("Join"), the frame next to it ("nearby"), or the neighbour they settle with.
   const source = computed<ReserveSource | null>(() => {
     if (joinId.value && community.value) return { kind: 'community', frameId: community.value.head.id }
     if (nearFrame.value) return { kind: 'nearby', frameId: nearFrame.value.id }
-    return null
+    return settle.value && neighbour.value ? { kind: 'nearby', frameId: neighbour.value.id } : null
   })
   // The signature stands in for a ticked box: a gesture of the buyer's own before the payment.
   const signature = computed<Stroke[]>({ get: () => draft.value.signature, set: (s) => { draft.value.signature = s } })
@@ -223,6 +245,7 @@ export function usePurchase(wall: Ref<WallHandle | null>) {
     draft, photo, nameError, noteError, signature,
     spot, hover, placing, ghost, suggestions, choose, pickRing, fold, unfold, nudge,
     nearFrame, joinId, communityId, community, joins,
+    neighbour, settle, settleName,
     zone, problem, price, pricing, choice, lost,
     gaps, pay, busy, payError, heldCheckout, demoHeld,
     wallReady: computed(() => status.value === 'ready'),

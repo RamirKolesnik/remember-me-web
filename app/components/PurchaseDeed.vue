@@ -40,7 +40,7 @@ const buy = props.buy
 const {
   asked, open, mode, draft, photo, nameError, noteError, signature,
   spot, zone, problem, price, pricing, choice, lost, suggestions,
-  nearFrame, joinId, community, joins, gaps, busy, payError, heldCheckout, demoHeld, wallReady,
+  nearFrame, joinId, community, joins, neighbour, settle, settleName, gaps, busy, payError, heldCheckout, demoHeld, wallReady,
 } = buy
 const { state: photoState, error: photoError, onPhoto } = photo
 
@@ -124,6 +124,12 @@ const beside = computed<string>((last) => {
   }
   const n = nearFrame.value
   return n && suggestions.value.some((q) => q.x === s.x && q.y === s.y) ? `next to ${n.name}` : ''
+})
+
+/** "Settle with": whom, and whether it is ticked. Paid for, it stays as it was: nothing on the sheet moves. */
+const settling = computed<{ name: string; community: boolean; on: boolean } | null>((last) => {
+  if (props.signed) return last ?? null
+  return neighbour.value ? { name: settleName.value, community: !!neighbour.value.community, on: settle.value } : null
 })
 
 // ---- paying ----
@@ -308,6 +314,12 @@ defineExpose({
         </li>
       </ul>
       <p v-if="cellBad" class="deed__small deed__small--bad deed__lost" role="alert"><NumText :text="cellBad" /></p>
+      <!-- Somebody is right beside it: their group is joined only if this is ticked. -->
+      <label v-if="settling" class="deed__settle" :class="{ 'deed__settle--not': signed && !settling.on }">
+        <input :checked="settling.on" type="checkbox" class="sr-only" @change="settle = ($event.target as HTMLInputElement).checked">
+        <span class="deed__box" aria-hidden="true"><svg v-if="settling.on" viewBox="0 0 7 6" shape-rendering="crispEdges"><path d="M6 0h1v1h-1zM5 1h2v1h-2zM0 2h1v1h-1zM4 2h2v1h-2zM0 3h2v1h-2zM3 3h2v1h-2zM1 4h3v1h-3zM2 5h1v1h-1z" fill="currentColor" /></svg></span>
+        <span class="deed__settle-word">{{ signed ? 'Settled with' : 'Settle with' }} <b>{{ settling.name }}</b><small v-if="!signed">{{ settling.community ? 'you join their community' : 'you count as one of their group' }}</small></span>
+      </label>
       <button v-if="choosable" type="button" class="deed__chip deed__choose" :class="{ 'deed__choose--first': !says.spot }" @click="buy.fold()">
         {{ says.spot ? 'Choose another cell' : 'Choose a cell on the wall' }}
       </button>
@@ -344,251 +356,4 @@ defineExpose({
   </div>
 </template>
 
-<style scoped>
-/* Measured in art pixels: --p is one of them in CSS px (canvas/scroll.ts), --m
-   the sheet's margin, --pad the column that is written in, --photo the one next
-   to it, --cell the rings', --gap the room between them, --t the size of the
-   words. What is filled in or pressed is a slip of lighter paper with an ink
-   edge; what people write is Inter. */
-.deed {
-  --ink: #2B1510;
-  --soft: #55331F;
-  --red: #8E1F1A;
-  --edge: #6B4328;
-  --slip: #F4E6CA;
-  --t: max(15px, calc(4 * var(--p)));
-  position: relative;
-  display: grid;
-  gap: calc(7 * var(--p)) calc(var(--gap) * var(--p));
-  padding: calc(8 * var(--p)) calc(var(--m) * var(--p)) calc(13 * var(--p));
-  font-family: 'Pixelify Sans', var(--font);
-  /* Its "fi" reads as an "A". */
-  font-variant-ligatures: none;
-  font-size: var(--t);
-  line-height: 1.4;
-  color: var(--ink);
-}
-.deed--tall { grid-template: 'head head' auto 'who who' auto 'cell cell' auto 'sign seal' auto / calc(var(--pad) * var(--p)) minmax(0, 1fr); }
-.deed--wide { grid-template: 'head head head' auto 'who who cell' auto 'sign seal seal' auto / calc(var(--pad) * var(--p)) minmax(0, 1fr) calc(var(--cell) * var(--p)); }
-.deed--signed { align-content: start; }
-.deed--signed .deed__choose { visibility: hidden; }
-.deed--phone { --t: 15px; grid-template: 'head' auto 'who' auto 'cell' auto 'sign' auto 'seal' auto / minmax(0, 1fr); row-gap: 24px; }
-.deed p, .deed ol, .deed ul { margin: 0; padding: 0; list-style: none; }
-.deed ::selection { color: #FFF1D0; background: #8E1F1A; }
-
-/* The ribbons: from under the rod, one in each corner. */
-.deed__sides { position: absolute; inset: 0 calc(10 * var(--p)) auto; height: 0; display: flex; justify-content: space-between; }
-.deed--phone .deed__sides { inset-inline: calc(8 * var(--p)); }
-.deed__side { position: relative; flex: none; align-self: flex-start; padding: 0; border: 0; color: #C9BABE; background: none; cursor: pointer; transition: transform 0.16s steps(2, end); }
-.deed__side--on { color: #FFFFFF; text-shadow: 0 2px 0 #8E1F1A; }
-.deed__side:hover { color: #FFFFFF; }
-.deed__side:not(.deed__side--on):hover { transform: translateY(var(--p)); }
-.deed__side-word {
-  position: absolute;
-  left: 0;
-  top: calc(7 * var(--p));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: max(14px, calc(3.75 * var(--p)));
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-}
-.deed__side--on .deed__side-word { top: calc(8.5 * var(--p)); }
-.deed__side-word svg { flex: none; width: max(14px, calc(4 * var(--p))); height: max(14px, calc(4 * var(--p))); }
-.deed__side:focus-visible { outline: 2px solid #8E1F1A; outline-offset: 2px; }
-
-.deed__head { grid-area: head; display: flex; flex-direction: column; align-items: center; gap: var(--p); min-height: calc(15 * var(--p)); text-align: center; }
-.deed--phone .deed__head { padding-top: calc(17 * var(--p)); min-height: 0; }
-.deed__title { margin: 0; font-family: 'Jacquard 12', var(--font); font-weight: 400; font-size: max(34px, calc(12 * var(--p))); line-height: 1.05; color: var(--red); }
-.deed__notice { max-width: calc(100% - 62 * var(--p)); font-size: max(14px, calc(3.6 * var(--p))); color: var(--soft); }
-.deed--phone .deed__notice { max-width: none; }
-
-/* A label on the left, what else can be done with the field on the right. */
-.deed__bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-height: 1.4em; margin-bottom: var(--p); }
-.deed__label { margin: 0; font: inherit; font-weight: 600; font-size: 1.06em; color: var(--ink); }
-.deed__label small { font-size: max(13px, 0.8em); font-weight: 400; color: var(--soft); }
-.deed__small { font-size: max(13px, calc(3.5 * var(--p))); line-height: 1.35; color: var(--soft); }
-.deed__small--bad { color: #A8130F; font-weight: 500; }
-.deed__link { padding: 0; border: 0; font: inherit; font-size: max(13px, calc(3.5 * var(--p))); color: #7A1A16; text-decoration: underline; text-underline-offset: 3px; background: none; cursor: pointer; }
-.deed__link:hover { color: #B3261E; }
-.deed__link:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
-/* A finger needs more room than the word takes. */
-.deed__link { position: relative; }
-.deed__link::after { content: ''; position: absolute; inset: -6px -4px -12px; }
-
-/* The part just asked for. */
-.deed__led { animation: deed-led 0.9s steps(1, end); }
-@keyframes deed-led {
-  0%, 50% { outline: 4px solid #CF312A; outline-offset: 0; }
-  25%, 75%, 100% { outline: 0 solid transparent; }
-}
-
-/* Who. */
-.deed__who { grid-area: who; min-width: 0; display: grid; align-content: start; column-gap: calc(var(--gap) * var(--p)); row-gap: calc(2.5 * var(--p)); grid-template: 'name photo' auto 'note photo' 1fr / calc(var(--pad) * var(--p)) calc(var(--photo) * var(--p)); }
-.deed--phone .deed__who { grid-template: 'photo name' auto 'note note' auto / calc(var(--photo) * var(--p)) minmax(0, 1fr); column-gap: 14px; row-gap: 12px; }
-.deed__name { grid-area: name; min-width: 0; }
-.deed__note { grid-area: note; min-width: 0; display: flex; flex-direction: column; }
-.deed__photo { grid-area: photo; }
-.deed__oops { grid-column: 1 / -1; }
-.deed__field {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  border: 2px solid var(--edge);
-  border-radius: 0;
-  padding: 0 10px;
-  font-family: var(--font);
-  font-size: max(16px, var(--t));
-  color: var(--ink);
-  caret-color: var(--red);
-  background: linear-gradient(180deg, #D9C096 0 2px, var(--slip) 2px);
-  outline: none;
-}
-.deed__field::placeholder { font-weight: 400; color: #8A6340; opacity: 1; }
-.deed__field:hover { border-color: var(--ink); }
-/* The one being written in: brighter paper, a thicker line of ink. Red is only for what is wrong. */
-.deed__field:focus { border-color: var(--ink); outline: 2px solid var(--ink); background: linear-gradient(180deg, #E6D3AE 0 2px, #FFF6E2 2px); }
-.deed__field--bad, .deed__field--bad:hover, .deed__field--bad:focus { border-color: #B3140F; outline-color: #B3140F; }
-.deed__field--name { height: max(38px, calc(10 * var(--p))); font-weight: 600; }
-.deed--phone .deed__field--name { height: 44px; }
-.deed__field--note { flex: 1 0 auto; height: calc(4 * 1.35em + 12px); padding-block: 4px; line-height: 1.35; resize: none; scrollbar-width: thin; scrollbar-color: #A0503A transparent; }
-/* Paid for: the same words, now part of the sheet. */
-.deed__said { padding: 7px 0 0; font-family: var(--font); font-size: max(16px, var(--t)); line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
-.deed__said--name { padding-top: 5px; font-weight: 600; font-size: calc(max(16px, var(--t)) * 1.2); }
-
-.deed__pic { position: relative; display: block; width: calc(var(--photo) * var(--p)); height: calc(var(--photo) * var(--p)); box-sizing: border-box; border: 2px solid var(--ink); overflow: hidden; background: var(--slip); }
-.deed__pic > img, .deed__pic > svg { display: block; width: 100%; height: 100%; object-fit: cover; }
-.deed__pic--pick { cursor: pointer; }
-.deed__pic--pick:not(.deed__pic--full) { border: 2px dashed var(--edge); }
-.deed__pic--pick:not(.deed__pic--full):hover { border-color: var(--ink); background: #FFF6E2; }
-.deed__pic--pick.deed__field--bad { border: 2px solid #B3140F; }
-#deed-photo:focus-visible + .deed__pic { outline: 2px solid var(--red); outline-offset: 2px; }
-.deed__add { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-weight: 500; }
-.deed__nobody { display: grid; place-items: center; width: 100%; height: 100%; font-family: var(--font); font-weight: 600; font-size: calc(14 * var(--p)); }
-.deed__checking { position: absolute; inset: auto 0 0; padding: 4px 0 5px; font-size: max(13px, calc(3.5 * var(--p))); line-height: 1.1; text-align: center; color: #FFF1D0; background: rgba(43, 10, 9, 0.86); }
-
-/* A gift: how it works, in three steps. */
-.deed__who--gift { grid-template: 'how photo' auto / calc(var(--pad) * var(--p)) calc(var(--photo) * var(--p)); }
-.deed--phone .deed__who--gift { grid-template: 'photo how' auto / calc(var(--photo) * var(--p)) minmax(0, 1fr); }
-.deed__how { grid-area: how; }
-.deed__how ol { counter-reset: step; display: grid; gap: calc(2.5 * var(--p)); padding-top: var(--p); }
-.deed__how li { counter-increment: step; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 10px; }
-.deed__how li::before { content: counter(step); font-family: var(--font); font-weight: 600; color: var(--red); }
-.deed__pic--gift { grid-area: photo; }
-
-/* The cell. */
-.deed__cell { grid-area: cell; min-width: 0; }
-.deed__zones { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(2 * var(--p)); }
-.deed--wide .deed__zones, .deed--phone .deed__zones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.deed--phone .deed__zones { gap: 8px; }
-.deed__zone {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 7px 8px 6px;
-  border: 2px solid transparent;
-  font: inherit;
-  text-align: left;
-  color: var(--ink);
-  background: none;
-}
-.deed__zone-name { display: flex; align-items: center; gap: 7px; line-height: 18px; white-space: nowrap; }
-.deed__zone b { padding-left: 25px; font-weight: 600; font-size: 1.12em; line-height: 1.25; }
-.deed__box { flex: none; display: grid; place-items: center; width: 18px; height: 18px; box-sizing: border-box; border: 2px solid var(--ink); color: #FFFFFF; background: var(--zone); }
-.deed__box svg { width: 14px; height: 12px; }
-.deed__lock { flex: none; width: 12px; height: 12px; margin: 0 3px; }
-.deed__zone--pick { border-color: var(--edge); background: linear-gradient(180deg, #FFF6E2 0 2px, var(--slip) 2px calc(100% - 4px), #C9A877 calc(100% - 4px)); cursor: pointer; }
-.deed__zone--pick:hover { border-color: var(--ink); background: linear-gradient(180deg, #FFFFFF 0 2px, #FFF6E2 2px calc(100% - 4px), #D9BC8D calc(100% - 4px)); }
-.deed__zone:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
-.deed__zone--dim { opacity: 0.62; }
-.deed__zone--dim b { font-weight: 400; }
-.deed__zone--on, .deed__zone--on:hover { border-color: var(--ink); background: color-mix(in srgb, var(--zone) 30%, #FFF3D9); }
-.deed__cell .deed__bar { justify-content: flex-start; flex-wrap: wrap; }
-.deed__xy { min-width: 0; color: var(--soft); }
-.deed .deed__lost { margin-top: calc(1.5 * var(--p)); }
-
-/* A slip of lighter paper that can be pressed. */
-.deed__chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: max(32px, calc(9 * var(--p)));
-  padding: 0 12px 3px;
-  box-sizing: border-box;
-  border: 2px solid var(--ink);
-  font: inherit;
-  color: var(--ink);
-  text-decoration: none;
-  white-space: nowrap;
-  background: linear-gradient(180deg, #FFF6E2 0 2px, #F0DDB8 2px calc(100% - 4px), #B58B60 calc(100% - 4px));
-  cursor: pointer;
-}
-.deed__chip:hover { background: linear-gradient(180deg, #FFFFFF 0 2px, #FBECCD 2px calc(100% - 4px), #C79F73 calc(100% - 4px)); }
-.deed__chip:active { transform: translateY(1px); }
-.deed__chip:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
-/* One place and one size with a cell and without: the sheet does not jump when it is chosen. */
-.deed__choose { display: flex; width: 100%; margin-top: calc(2 * var(--p)); min-height: max(36px, calc(10 * var(--p))); }
-.deed__choose--first { font-weight: 600; }
-.deed--phone .deed__choose { min-height: 46px; margin-top: 8px; }
-
-/* The signature and "Pay". */
-.deed__sign { grid-area: sign; min-width: 0; display: flex; flex-direction: column; gap: calc(2.5 * var(--p)); }
-.deed__do { display: flex; flex-direction: column; gap: calc(1.5 * var(--p)); }
-.deed__do .deed__small { min-height: 1.35em; text-align: center; }
-.deed__do .deed__chip { align-self: center; }
-.deed__sealed { font-family: 'Jacquard 12', var(--font); font-size: max(30px, calc(10 * var(--p))); line-height: 1.1; color: var(--red); opacity: 0; }
-.deed__sealed--on { opacity: 1; transition: opacity 0.3s steps(4, end); }
-
-/* The place of the seal. */
-.deed__seal { grid-area: seal; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: calc(2.5 * var(--p)); text-align: center; }
-.deed__place { flex: none; }
-.deed__held { max-width: 24ch; text-wrap: balance; }
-/* Paid for: its room stays, the wax is wider than the circle. */
-.deed--signed .deed__held { visibility: hidden; }
-
-/* The site's red button; plain parchment until the deed is complete. */
-.deed__cta {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: max(46px, calc(12 * var(--p)));
-  padding: 0 12px 2px;
-  border: 2px solid #07050A;
-  font: inherit;
-  font-size: max(18px, calc(4.8 * var(--p)));
-  font-weight: 600;
-  color: #FFFFFF;
-  text-shadow: 0 2px 0 #8E1F1A;
-  background: linear-gradient(180deg, #E8564A 0 4px, #CF312A 4px calc(100% - 6px), #8E1F1A calc(100% - 6px));
-  cursor: pointer;
-}
-.deed__cta:enabled { animation: deed-lit 0.5s steps(5, end); }
-/* Nothing is missing any more: it lights up. */
-@keyframes deed-lit {
-  0% { transform: translateY(0); filter: brightness(1.9); }
-  40% { transform: translateY(-4px); filter: brightness(1.3); }
-  100% { transform: translateY(0); filter: none; }
-}
-.deed__cta:hover { background: linear-gradient(180deg, #F06A5C 0 4px, #E0453A 4px calc(100% - 6px), #9E261E calc(100% - 6px)); }
-.deed__cta:active { transform: translateY(2px); }
-.deed__cta:disabled { border-color: #8A6340; color: #7A5638; text-shadow: none; background: #C9A67B; transform: none; cursor: not-allowed; }
-.deed__cta--busy:disabled { border-color: #07050A; color: #FFD9CF; background: #A3271F; cursor: progress; }
-.deed__cta:focus-visible { outline: 2px solid #07050A; outline-offset: 2px; }
-.deed--phone .deed__cta { min-height: 52px; }
-
-/* Effects off. The whole selector goes inside :global(): what follows it is dropped. */
-:global(.rm-calm .deed__side), :global(.rm-calm .deed__sealed--on) { transition: none; }
-:global(.rm-calm .deed__led) { animation: none; outline: 4px solid #CF312A; }
-:global(.rm-calm .deed__cta:enabled) { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  .deed__side, .deed__sealed--on { transition: none; }
-  .deed__cta:enabled { animation: none; }
-  .deed__led { animation: none; outline: 4px solid #CF312A; }
-}
-</style>
+<style scoped src="../assets/deed.css"></style>

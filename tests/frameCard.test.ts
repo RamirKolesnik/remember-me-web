@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CARD, cardFit, cardLayout, cardPad, paintEmptySlot, photoFrameSize, SEAL, SEAL_DROP, sealRoom, sealSpots, sheetTop, signSpot,
-  SPOT_PHOTO, SPOT_SIGNS, spotKind, WAX, type SealId, type SpotKind,
+  CARD, cardFit, cardLayout, cardPad, COMMUNITY_PHOTO, COMMUNITY_ROOMY, COMMUNITY_SEAL, LINKED_HEARTS, paintEmptySlot, paintSeal, photoFrameSize,
+  SEAL, SEAL_DROP, sealRoom, sealSize, sealSpots, sheetTop, signSpot, SPOT_PHOTO, SPOT_SIGNS, spotKind, WAX, type SealId, type SpotKind,
 } from '../app/canvas/frameCard.ts'
 import { GLYPHS } from '../app/shared/glyphs.ts'
 import { TAG_STYLE } from '../app/shared/tags.ts'
@@ -14,7 +14,7 @@ test('a wide screen: the card is as wide as the panel, left of its bookmarks, un
   assert.deepEqual([l.k, l.w, l.left, l.top, l.phone], [4, 106, 1440 - 82 - 424, 84, false])
   assert.equal(l.maxH, Math.floor((900 - 84 - 88) / 4))
   // Seals hang below it: room for them is kept under the folio.
-  const s = cardLayout(1440, 900, 1, false, true)
+  const s = cardLayout(1440, 900, 1, false, SEAL_DROP)
   assert.ok((84 + s.maxH * s.k) + SEAL_DROP * s.k <= 900 - 16, String(s.maxH))
   // A short screen: smaller art pixels, the same width.
   const short = cardLayout(1280, 680)
@@ -91,10 +91,10 @@ test('seals: a row in the middle; wide screens hang them from under the page, a 
 
 test('on a short laptop screen the seals keep clear of the belt in the corner', () => {
   // 1440 × 900: the card ends high enough, the seals hang above the belt.
-  const big = cardLayout(1440, 900, 1, false, true)
+  const big = cardLayout(1440, 900, 1, false, SEAL_DROP)
   assert.equal(sealRoom(big, 147, 1440, 900), big.w)
   // 1366 × 768, the card as tall as it may be: the seals reach down beside the belt.
-  const l = cardLayout(1366, 768, 1, false, true)
+  const l = cardLayout(1366, 768, 1, false, SEAL_DROP)
   const room = sealRoom(l, l.maxH, 1366, 768)
   assert.ok(room < l.w, String(room))
   const beltLeft = 1366 - 16 - 42 * 4
@@ -108,7 +108,7 @@ test('on a short laptop screen the seals keep clear of the belt in the corner', 
   const one = sealSpots(1, l.w, l.maxH, false, room)[0]!
   assert.ok(Math.abs(one.x + SEAL.w / 2 - l.w / 2) <= 1)
   // A phone: no belt beside the sheet.
-  const p = cardLayout(390, 844, 3, true, true)
+  const p = cardLayout(390, 844, 3, true, SEAL_DROP)
   assert.equal(sealRoom(p, 160, 390, 844, 3), p.w)
 })
 
@@ -120,6 +120,58 @@ test('every tag and the heart has its wax and glyph', () => {
     assert.equal(GLYPHS[id].length, 7, id)
   }
   assert.deepEqual(photoFrameSize(50), { w: 50 + 2 * CARD.rail + 2, h: 50 + 2 * CARD.rail + 3 })
+})
+
+test('a community\'s seal: one, bigger, in the middle; on a phone by the sheet\'s left end', () => {
+  assert.equal(sealSize('community'), COMMUNITY_SEAL)
+  assert.equal(sealSize('founder'), SEAL)
+  assert.equal(sealSize(), SEAL)
+  const W = 106, H = 160
+  const [s] = sealSpots(1, W, H, false, W, COMMUNITY_SEAL)
+  assert.ok(Math.abs(s!.x + COMMUNITY_SEAL.w / 2 - W / 2) <= 1, 'centred')
+  assert.ok(s!.y + s!.h > H && s!.y + s!.h - H <= COMMUNITY_SEAL.drop)
+  const [p] = sealSpots(1, 128, 150, true, 128, COMMUNITY_SEAL)
+  assert.equal(p!.x, COMMUNITY_SEAL.aside)
+  assert.equal(p!.y + p!.h, 6, 'its foot under the page')
+  // Room for it is kept under the folio.
+  const l = cardLayout(1440, 900, 1, false, COMMUNITY_SEAL.drop, COMMUNITY_ROOMY)
+  assert.ok(l.top + (l.maxH + COMMUNITY_SEAL.drop) * l.k <= 900 - 16)
+  // Two hearts linked: one raised, one pressed in, symmetrical enough to fit inside the groove.
+  const w = LINKED_HEARTS[0]!.length
+  for (const row of LINKED_HEARTS) assert.match(row, new RegExp(`^[.o#]{${w}}$`))
+  assert.ok(Math.hypot(w / 2, 1) < COMMUNITY_SEAL.r - 1.2 && w % 2 === 1)
+  // Painted: both hearts are there, nothing outside its canvas.
+  const at = new Map<string, string>()
+  let fill = ''
+  const ctx = {
+    canvas: { width: COMMUNITY_SEAL.w, height: s!.h },
+    clearRect() {},
+    set fillStyle(v: string) { fill = v },
+    get fillStyle() { return fill },
+    fillRect(x: number, y: number) { at.set(`${x},${y}`, fill) },
+    getImageData: () => ({ data: new Uint8ClampedArray(COMMUNITY_SEAL.w * s!.h * 4) }),
+    putImageData() {},
+  } as unknown as CanvasRenderingContext2D
+  paintSeal(ctx, 'community', s!, false)
+  const count = (c: string) => [...at.values()].filter((v) => v === c).length
+  const cells = (ch: string) => LINKED_HEARTS.join('').split(ch).length - 1
+  assert.equal(count(WAX.community.deep), cells('#'))
+  assert.equal(count(WAX.community.hi), cells('o') + 3, 'and the light on the rim')
+  for (const k of at.keys()) {
+    const [x, y] = k.split(',').map(Number) as [number, number]
+    assert.ok(x >= 0 && y >= 0 && x < COMMUNITY_SEAL.w && y < s!.h, k)
+  }
+})
+
+test('a community\'s card: smaller art pixels on a laptop, so all of it fits', () => {
+  // Its words and buttons with two lines about it, 3 px a pixel.
+  const l = cardLayout(1366, 768, 1, false, COMMUNITY_SEAL.drop, COMMUNITY_ROOMY)
+  assert.equal(l.k, 3)
+  assert.equal(cardLayout(1366, 768, 1, false, SEAL_DROP).k, 4, 'a frame\'s card is as it was')
+  assert.equal(cardLayout(1440, 900, 1, false, COMMUNITY_SEAL.drop, COMMUNITY_ROOMY).k, 4)
+  const fit = cardFit(l, 340, 0, COMMUNITY_PHOTO)
+  assert.ok(fit.photo >= COMMUNITY_PHOTO.min && fit.h <= l.maxH)
+  assert.ok(CARD.top + 340 / 3 + fit.photo + 2 * CARD.rail + CARD.bottom <= l.maxH + 1e-9, 'nothing to scroll')
 })
 
 test('a free cell\'s card: the empty frame is smaller than a photo\'s, and shrinks on a short screen too', () => {

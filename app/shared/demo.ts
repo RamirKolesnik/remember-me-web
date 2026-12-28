@@ -1,6 +1,7 @@
 // The demo wall, used when no API is configured. Two shapes:
 // - the default: about 1800 frames scattered around the heart, the same on
-//   every visit (what the owner looks at with `npm run dev`);
+//   every visit (what the owner looks at with `npm run dev`), and a few groups
+//   settled among them (PATCHES);
 // - `?demo=N`: a crowded wall of N frames filling outward from the heart, for
 //   load tests (`?demo=200000&bench`, see app/canvas/bench.ts). Its first zone
 //   comes first and whole, cut into named communities (demoCommunities).
@@ -9,6 +10,8 @@ import type { WallFrame } from '../composables/useWall.ts'
 import type { CommunityAnswer, CommunityTop } from './api.ts'
 import { COMMUNITY_THRESHOLD } from './community.ts'
 import { demoCountry } from './countries.ts'
+import { readDemoGroups, type DemoCommunity, type Roots } from './demoGroups.ts'
+import { DEMO_PICTURES } from './demoPictures.ts'
 import { GIFT_NAME } from './gifts.ts'
 import { PLAIN_SWATCHES, swatchOf } from './swatches.ts'
 import { isHeartArea, overlapsHeart, WALL_SIZE, ZONES, type FrameSize } from './wall.ts'
@@ -47,7 +50,19 @@ export function buildDemoFrames(count?: number | null): WallFrame[] {
   return count ? crowdedWall(count) : scatteredWall()
 }
 
-/** The default demo wall: about 1800 frames around the heart. */
+/** A group of the default demo wall: its head's cell, how many settled there (the head counted), its name once it has one. */
+interface Patch { id: number; x: number; y: number; size: number; name: string | null; about: string; picture: string | null }
+/** The unnamed one is big enough to be named: the sample profile (demoMe.ts) heads it. */
+const PATCHES: readonly Patch[] = [
+  { id: 901, x: 461, y: 486, size: 46, name: 'Night Owls', about: 'We met here by accident and stayed on purpose.', picture: DEMO_PICTURES[0]! },
+  { id: 902, x: 541, y: 478, size: 30, name: 'Mountain People', about: 'Every Saturday, 7 am, rain or shine. Join us on the wall.', picture: DEMO_PICTURES[1]! },
+  { id: 903, x: 480, y: 545, size: 21, name: 'Coffee Before Code', about: 'For everyone who stayed up too late building something.', picture: DEMO_PICTURES[2]! },
+  { id: 904, x: 531, y: 541, size: 15, name: 'The Quiet Ones', about: '', picture: null },
+  { id: 0, x: 458, y: 524, size: 17, name: null, about: '', picture: null },
+]
+let patchRoots: Map<number, number> | null = null
+
+/** The default demo wall: about 1800 frames around the heart, then the groups. */
 function scatteredWall(): WallFrame[] {
   let seed = 20261122
   const rnd = () => {
@@ -87,7 +102,57 @@ function scatteredWall(): WallFrame[] {
       community: null,
     })
   }
+  settle(frames)
   return frames
+}
+
+/**
+ * The default wall's groups: each grows round its head, the nearest cell
+ * first, not quite evenly; whoever is already there joins (a gift never does,
+ * and leaves a hole).
+ */
+function settle(frames: WallFrame[]) {
+  let seed = 20261227
+  const rnd = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed / 2147483648
+  }
+  const at = new Map(frames.map((f) => [f.y * WALL_SIZE + f.x, f]))
+  const roots = new Map<number, number>()
+  for (const p of PATCHES) {
+    const edge = new Map([[p.y * WALL_SIZE + p.x, 0]])
+    const seen = new Set(edge.keys())
+    let head: WallFrame | null = null
+    for (let n = 0; n < p.size && edge.size;) {
+      const k = [...edge].reduce((a, b) => (b[1] < a[1] ? b : a))[0]
+      edge.delete(k)
+      const x = k % WALL_SIZE, y = Math.floor(k / WALL_SIZE)
+      let f = at.get(k)
+      if (f?.gift) continue
+      if (!f) {
+        const id = frames.length + 1
+        const [color, ink] = swatchOf(id, x, y)
+        const first = FIRST[Math.floor(rnd() * FIRST.length)]!, last = LAST[Math.floor(rnd() * LAST.length)]!
+        f = {
+          id, number: id, x, y, size: 1, name: `${first} ${last}`, note: NOTES[Math.floor(rnd() * NOTES.length)]!.replace('{h}', `${first.toLowerCase()}.${10 + (id % 90)}`).replace('{n}', first),
+          color, ink, initials: first[0]! + last[0]!, placedAt: 'Nov 2026', liveAt: null, photoUrl: null, country: demoCountry(id), gift: null, community: null,
+        }
+        frames.push(f)
+        at.set(k, f)
+      }
+      n++
+      if (p.name) f.community = p.id
+      if (head) roots.set(f.id, head.id)
+      else head = f
+      for (const [dx, dy] of SIDES) {
+        const nk = (y + dy) * WALL_SIZE + x + dx
+        if (seen.has(nk) || isHeartArea(x + dx, y + dy)) continue
+        seen.add(nk)
+        edge.set(nk, Math.hypot(x + dx - p.x, y + dy - p.y) + rnd() * 1.6)
+      }
+    }
+  }
+  patchRoots = roots
 }
 
 /** A few tiny pictures, so the photo path of the drawing loop runs too (one in six frames). */
@@ -144,6 +209,7 @@ function crowdedWall(count: number): WallFrame[] {
     if (r >= 0) order[counts[r]!++] = c
   }
 
+  patchRoots = null
   const n = Math.min(count, order.length)
   const frames: WallFrame[] = new Array(n)
   const months = ['Sep', 'Oct', 'Nov']
@@ -203,15 +269,6 @@ const SEED_GAP = 7
 /** Smaller than this (head counted) and a community could not be named: it merges into a neighbour. */
 const COMMUNITY_MIN = COMMUNITY_THRESHOLD + 2
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
-
-/** A community of the crowded demo wall. */
-export interface DemoCommunity {
-  id: number
-  name: string
-  description: string
-  /** Its head's cell. */
-  head: { x: number; y: number }
-}
 
 type DemoCommunities = { list: DemoCommunity[]; at: (x: number, y: number) => number }
 let communitiesCache: DemoCommunities | null = null
@@ -324,6 +381,8 @@ export function demoCommunities(): DemoCommunities {
       id,
       name: COMMUNITY_NAMES[(id - 1) % COMMUNITY_NAMES.length]!,
       description: COMMUNITY_ABOUT[(id - 1) % COMMUNITY_ABOUT.length]!,
+      // A picture of its own, its head's photo, or neither.
+      photo: id % 5 < 3 ? DEMO_PICTURES[id % 5]! : id % 5 === 3 ? DEMO_PHOTOS[id % DEMO_PHOTOS.length]! : null,
       head: { x: zone.min + (s.k % S), y: zone.min + Math.floor(s.k / S) },
     })
   })
@@ -335,19 +394,63 @@ export function demoCommunities(): DemoCommunities {
   return communitiesCache
 }
 
-const headOf = (frames: readonly WallFrame[], c: DemoCommunity) =>
-  frames.find((f) => f.community === c.id && f.x === c.head.x && f.y === c.head.y) ?? null
+/** Every community a demo wall can have: the default one's, the crowded one's, and those named in this tab. */
+export function demoCommunityList(): DemoCommunity[] {
+  return [
+    ...PATCHES.filter((p) => p.name).map((p) => ({ id: p.id, name: p.name!, description: p.about, photo: p.picture, head: { x: p.x, y: p.y } })),
+    ...demoCommunities().list,
+    ...readDemoGroups().named,
+  ]
+}
+
+/** The communities on the loaded demo wall, each with its head. */
+function onWall(frames: readonly WallFrame[]): (DemoCommunity & { frame: WallFrame })[] {
+  const at = new Map<number, WallFrame>()
+  const list = demoCommunityList(), byId = new Map(list.map((c) => [c.id, c]))
+  for (const f of frames) {
+    const c = f.community ? byId.get(f.community) : null
+    if (c && c.head.x === f.x && c.head.y === f.y) at.set(c.id, f)
+  }
+  return list.flatMap((c) => {
+    const frame = at.get(c.id)
+    return frame ? [{ ...c, frame }] : []
+  })
+}
+
+/** The wall's communities as the wall draws them: the head's frame and the community's own picture. */
+export const demoWallCommunities = (frames: readonly WallFrame[]) => onWall(frames).map((c) => ({ id: c.id, head: c.frame.id, photoUrl: c.photo }))
+
+/** Who settled round whom on the loaded demo wall: its own groups, and what this tab bought. */
+export function demoRoots(frames: readonly WallFrame[]): Roots {
+  const roots = new Map(patchRoots ?? [])
+  const heads = new Map(onWall(frames).map((c) => [c.id, c.frame.id]))
+  for (const f of frames) {
+    const head = f.community ? heads.get(f.community) : undefined
+    if (head !== undefined && head !== f.id) roots.set(f.id, head)
+  }
+  for (const [id, root] of readDemoGroups().roots) roots.set(id, root)
+  return roots
+}
+
+/** Two frames for the sample profile (demoMe.ts): the head of a group that can be named, and a member of a named one. */
+export function demoSampleIds(frames: readonly WallFrame[]): number[] {
+  const at = (x: number, y: number) => frames.find((f) => f.x === x && f.y === y)?.id
+  const named = onWall(frames)[0]
+  const ready = PATCHES.find((p) => !p.name)!
+  const head = frames.some((f) => f.community === PATCHES[0]!.id) ? at(ready.x, ready.y) : undefined
+  const member = named ? frames.find((f) => f.community === named.id && f.id !== named.frame.id)?.id : undefined
+  return [head, member].filter((id) => id !== undefined)
+}
 
 /** The communities' top, worked out from the loaded demo frames. */
 export function demoCommunityTop(frames: readonly WallFrame[]): CommunityTop {
   const members = new Map<number, number>()
   for (const f of frames) if (f.community) members.set(f.community, (members.get(f.community) ?? 0) + 1)
-  const rows = demoCommunities().list
+  const rows = onWall(frames)
     .flatMap((c) => {
-      const head = headOf(frames, c)
-      if (!head) return []
+      const head = c.frame
       return [{
-        id: c.id, name: c.name, members: members.get(c.id)!, place: 0,
+        id: c.id, name: c.name, members: members.get(c.id)!, place: 0, photoUrl: c.photo ?? head.photoUrl,
         head: { id: head.id, number: head.number, name: head.name, photoUrl: head.photoUrl },
       }]
     })
@@ -359,13 +462,14 @@ export function demoCommunityTop(frames: readonly WallFrame[]): CommunityTop {
 
 /** A community's plate on the demo wall, from the loaded frames; null when its head is not there. */
 export function demoCommunityInfo(frames: readonly WallFrame[], id: number): (Omit<CommunityAnswer, 'head'> & { head: WallFrame }) | null {
-  const c = demoCommunities().list.find((x) => x.id === id)
-  const head = c ? headOf(frames, c) : null
-  if (!c || !head) return null
+  const c = onWall(frames).find((x) => x.id === id)
+  if (!c) return null
+  const head = c.frame
   const top = demoCommunityTop(frames)
   const row = top.communities.find((r) => r.id === id)!
   return {
     id, name: c.name, description: c.description, createdAt: '2026-11-20T12:00:00.000Z',
+    photoUrl: c.photo ?? head.photoUrl, ownPhoto: !!c.photo,
     members: row.members, place: row.place, of: top.total, head, headHandle: null,
   }
 }

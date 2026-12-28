@@ -132,7 +132,7 @@ const idOf = (s: string) => `po-key-${props.side}-${s}`
 .po__handle:hover { color: #EE6A55; text-decoration: underline; text-underline-offset: 3px; }
 .po__bio { text-align: center; }
 .po__who-s { font-size: max(15px, calc(4.75 * var(--p))); }
-.po__title-s { font-size: max(20px, calc(7 * var(--p))); }
+.po__title-s { font-size: max(17px, calc(6 * var(--p))); }
 .po__link { flex: none; font-size: 13px; }
 .po__foot { flex: none; }
 .po__acts { justify-content: flex-start; margin-top: var(--p); }

@@ -53,7 +53,7 @@ test('the flight through all the frames needs two of them', () => {
 test('old My frames addresses land on the profile', () => {
   assert.equal(meLegacyPage(''), 'overview')
   assert.equal(meLegacyPage('#profile'), 'edit')
-  assert.equal(meLegacyPage('#community-12'), 'frames')
+  assert.equal(meLegacyPage('#community-12'), 'communities')
 })
 
 test('the book turns forward along the bookmarks and from tab to tab', () => {
@@ -81,9 +81,9 @@ test('locked bookmarks: no frames, only gifts, frames', () => {
   const none = { frames: false, gifts: false }
   const gifts = { frames: false, gifts: true }
   const frames = { frames: true, gifts: false }
-  assert.deepEqual(PROFILE_MARKS.map((m) => markOpen(m, none)), [true, false, false, false, false])
-  assert.deepEqual(PROFILE_MARKS.map((m) => markOpen(m, gifts)), [true, false, false, true, true])
-  assert.deepEqual(PROFILE_MARKS.map((m) => markOpen(m, frames)), [true, true, true, true, true])
+  assert.deepEqual(PROFILE_MARKS.map((m) => markOpen(m, none)), [true, false, false, false, false, false])
+  assert.deepEqual(PROFILE_MARKS.map((m) => markOpen(m, gifts)), [true, false, false, false, true, true])
+  assert.deepEqual(PROFILE_MARKS.map((m) => markOpen(m, frames)), [true, true, true, true, true, true])
   assert.equal(shownPage('medals', none), 'overview')
   assert.equal(shownPage('edit', gifts), 'overview')
   assert.equal(shownPage('gifts', gifts), 'gifts')

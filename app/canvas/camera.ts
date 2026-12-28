@@ -48,6 +48,29 @@ export function revealAbove(cam: Camera, y: number, size: number, top: number, b
   return y + size / 2 - ((top + bottom) / 2 - cam.height / 2) / cam.s
 }
 
+/** A part of the screen, px. */
+export interface Room { left: number; top: number; right: number; bottom: number }
+
+/**
+ * A card covers part of the screen: the view that brings a box of cells
+ * (inclusive) into the middle of the `room` it leaves, further out if the box
+ * does not fit there; null when it shows there whole already.
+ */
+export function boxInRoom(cam: Camera, b: { x0: number; y0: number; x1: number; y1: number }, room: Room): { x: number; y: number; s: number } | null {
+  const margin = 12
+  const left = room.left + margin, right = room.right - margin, top = room.top + margin, bottom = room.bottom - margin
+  if (screenX(cam, b.x0) >= left && screenX(cam, b.x1 + 1) <= right && screenY(cam, b.y0) >= top && screenY(cam, b.y1 + 1) <= bottom) return null
+  // No room to speak of (a phone on its side): the wall stays.
+  if (right - left < 40 || bottom - top < 40) return null
+  const w = b.x1 - b.x0 + 1, h = b.y1 - b.y0 + 1
+  const s = clampScale(Math.min(cam.s, (right - left) / w, (bottom - top) / h))
+  return {
+    x: b.x0 + w / 2 - ((left + right) / 2 - cam.width / 2) / s,
+    y: b.y0 + h / 2 - ((top + bottom) / 2 - cam.height / 2) / s,
+    s,
+  }
+}
+
 /** Keeps the center on the wall, give or take a margin. */
 export function clampCenter(cam: Camera) {
   cam.cx = clamp(cam.cx, -EDGE, WALL_SIZE + EDGE)

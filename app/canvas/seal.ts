@@ -1,5 +1,5 @@
 /**
- * The deed's seal (components/PurchaseScroll.vue, 27.12.2026): once the deed
+ * The seal on a scroll (components/ParchmentScroll.vue, 27.12.2026): once the deed
  * is paid for, red wax drips on it from a stick, a stamp comes down, and the
  * wall's heart is left pressed in the wax; the wax cools and the heart beats
  * once. Pure: sealAt(t) says how one moment looks (tests/seal.test.ts). The
@@ -146,6 +146,36 @@ const RELIEF: readonly string[] = [
   '........ooo2222222o..',
   '...........ooooooo...',
 ]
+/** What the die leaves in the wax: the wall's heart (a purchase), or two hearts linked (a community, 27.12.2026). */
+export type Relief = 'heart' | 'hearts'
+
+/** The two hearts as ropes of wax, art px: how far each one's middle is from the seal's, its size, its lean (radians), the rope's half width. */
+const LINKED = { x: 6.2, y: 0.2, size: 0.61, lean: 0.2, rope: 2 } as const
+let links: { a: Float32Array; b: Float32Array } | null = null
+/** How far each pixel of the seal's canvas is from the line of either heart. */
+function linkedHearts() {
+  if (links) return links
+  const { n } = SEAL_ART, c = (n - 1) / 2
+  const line = (side: 1 | -1) => {
+    const out = new Float32Array(n * n)
+    const pts = Array.from({ length: 260 }, (_, i) => {
+      const t = (i / 260) * 2 * Math.PI, turn = side * LINKED.lean
+      const x = 16 * Math.sin(t) ** 3 * LINKED.size, y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * LINKED.size
+      return [c + side * LINKED.x + x * Math.cos(turn) - y * Math.sin(turn), c + LINKED.y + x * Math.sin(turn) + y * Math.cos(turn)] as const
+    })
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) out[y * n + x] = Math.min(...pts.map(([a, b]) => Math.hypot(a - x, b - y)))
+    return out
+  }
+  links = { a: line(-1), b: line(1) }
+  return links
+}
+/** Which heart's rope is on top at a pixel, and how far its line is: over at one crossing, under at the other, so they hold each other. */
+function ropeAt(i: number): { d: number; under: number } {
+  const { a, b } = linkedHearts(), { n } = SEAL_ART
+  const first = Math.floor(i / n) < (n - 1) / 2, over = first ? a[i]! : b[i]!, under = first ? b[i]! : a[i]!
+  return over <= LINKED.rope + 0.9 ? { d: over, under } : { d: under, under: over }
+}
+
 /** Where the heart sits in the seal's canvas. */
 const RELIEF_AT = { x: Math.round((SEAL_ART.n - 21) / 2), y: Math.round((SEAL_ART.n - 32) / 2) } as const
 /** Its tones in the wax: the outline where the light falls on it, the grooves, the four heights, the shadow it throws. */
@@ -180,9 +210,10 @@ function waxEdge(a: number, R: number, uneven = 1): number {
 const poolEdge = (a: number, R: number) => R * (1 + 0.045 * Math.sin(2 * a + 0.6) + 0.035 * Math.sin(3 * a + 2.1) + 0.02 * Math.sin(5 * a + 4))
 
 /** The pressed seal's surface: a height for each pixel, −1 where there is no wax. */
-let pressed: Float32Array | null = null
-function pressedHeights(): Float32Array {
-  if (pressed) return pressed
+const pressed: Partial<Record<Relief, Float32Array>> = {}
+function pressedHeights(relief: Relief): Float32Array {
+  const known = pressed[relief]
+  if (known) return known
   const { n, die, wax } = SEAL_ART
   const c = (n - 1) / 2, out = new Float32Array(n * n).fill(-1)
   for (let y = 0; y < n; y++) {
@@ -199,11 +230,15 @@ function pressedHeights(): Float32Array {
         h = 1.2 + 0.5 * (d / die) ** 3
         const bead = Math.abs(d - (die - 1.9))
         if (bead < 0.95) h += 1.1 * Math.max(0, Math.cos(Math.atan2(dy, dx) * 32)) ** 0.6 * Math.sqrt(1 - (bead / 0.95) ** 2)
+        if (relief === 'hearts') {
+          const rope = ropeAt(y * n + x)
+          if (rope.d < LINKED.rope) h += 2.5 * Math.sqrt(1 - (rope.d / LINKED.rope) ** 2)
+        }
       }
       out[y * n + x] = h
     }
   }
-  pressed = out
+  pressed[relief] = out
   return out
 }
 
@@ -248,8 +283,8 @@ function paintWaxOutline(ctx: Ctx, h: Float32Array, n: number, x0: number, y0: n
 }
 
 /** The finished seal, its middle at (cx, cy); `heat` 1 just pressed, 0 cold; `glow`: its heart beating. */
-export function paintSealed(ctx: Ctx, cx: number, cy: number, heat = 0, glow = 0) {
-  const { n } = SEAL_ART, h = pressedHeights()
+export function paintSealed(ctx: Ctx, cx: number, cy: number, heat = 0, glow = 0, relief: Relief = 'heart') {
+  const { n } = SEAL_ART, h = pressedHeights(relief)
   const x0 = Math.round(cx - (n - 1) / 2), y0 = Math.round(cy - (n - 1) / 2)
   paintWaxShadow(ctx, h, n, x0, y0)
   paintWaxOutline(ctx, h, n, x0, y0, '#1C0508')
@@ -257,7 +292,7 @@ export function paintSealed(ctx: Ctx, cx: number, cy: number, heat = 0, glow = 0
   paintSurface(ctx, h, n, x0, y0, ramp, glow * 0.5)
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
-      const t = reliefTone(x, y)
+      const t = relief === 'heart' ? reliefTone(x, y) : linkedTone(x, y, h)
       if (t === null) continue
       ctx.fillStyle = shade(ramp, t + glow * (t > 0.2 ? 1 : 0.2), x, y, 0.25)
       ctx.fillRect(x0 + x, y0 + y, 1, 1)
@@ -265,8 +300,18 @@ export function paintSealed(ctx: Ctx, cx: number, cy: number, heat = 0, glow = 0
   }
 }
 
-/** The place of the seal while there is none: a dotted circle and the lines of the heart, as big as the wax will have it. Canvas: SEAL_ART.place square. */
-export function paintSealPlace(ctx: Ctx) {
+/** The tone of the two hearts at a pixel: the lit back of each rope, the dark round it where it lies on the wax or on the other; null beside them. */
+function linkedTone(x: number, y: number, h: Float32Array): number | null {
+  const { n } = SEAL_ART, i = y * n + x, at = (a: number, b: number) => h[b * n + a] ?? 0
+  const rope = ropeAt(i)
+  if (rope.d >= LINKED.rope + 0.9) return null
+  if (rope.d >= LINKED.rope) return RAISED.groove
+  const slope = (at(x - 1, y) - at(x + 1, y) + at(x, y - 1) - at(x, y + 1)) / 2
+  return clamp(0.52 - slope * 0.26, 0.24, 0.84)
+}
+
+/** The place of the seal while there is none: a dotted circle and the lines of the heart (or the two), as big as the wax will have it. Canvas: SEAL_ART.place square. */
+export function paintSealPlace(ctx: Ctx, relief: Relief = 'heart') {
   const n = SEAL_ART.place, c = n / 2, r = c - 0.5, dots = 40
   ctx.clearRect(0, 0, n, n)
   ctx.fillStyle = 'rgba(142, 31, 26, 0.5)'
@@ -274,6 +319,11 @@ export function paintSealPlace(ctx: Ctx) {
   for (let i = 0; i < dots; i++) {
     const a = ((i + 0.5) / dots) * 2 * Math.PI
     ctx.fillRect(Math.floor(c + r * Math.cos(a)), Math.floor(c + r * Math.sin(a)), 1, 1)
+  }
+  if (relief === 'hearts') {
+    const off = (SEAL_ART.n - n) / 2
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (ropeAt((y + off) * SEAL_ART.n + x + off).d < 0.62) ctx.fillRect(x, y, 1, 1)
+    return
   }
   RELIEF.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) if (row[x] === 'o') ctx.fillRect(c - 10 + x, c - 16 + y, 1, 1)
@@ -415,10 +465,10 @@ export function waxKey(l: SealLook): string {
 }
 
 /** What lies on the sheet at one moment of the sealing, its middle at (cx, cy): the pool, then the seal and the specks of wax round it. */
-export function paintWax(ctx: Ctx, cx: number, cy: number, l: SealLook) {
+export function paintWax(ctx: Ctx, cx: number, cy: number, l: SealLook, relief: Relief = 'heart') {
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
   if (l.pool > 0) paintPool(ctx, cx, cy, l.pool)
-  if (l.pressed) paintSealed(ctx, cx, cy, l.heat, 0.16 * beatGlow(l.beat))
+  if (l.pressed) paintSealed(ctx, cx, cy, l.heat, 0.16 * beatGlow(l.beat), relief)
   if (l.hit !== null) paintSplash(ctx, cx, cy, l.hit, l.heat)
 }
 

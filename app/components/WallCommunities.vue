@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // The top communities, most members first: the Communities tab of the wall
 // panel. Laid out like the Countries tab (the total, the search, the plaque,
-// then the top 5 rows; since 21.12.2026 on the leather folio's page, the
-// ribbons in the communities' cyan). Picking one lights its whole outline on the wall in
+// then the top 5 rows; since 21.12.2026 on the leather folio's page). Picking one lights its whole outline on the wall in
 // yellow, like a country; picking it again (or Hide) turns it off. `active`
 // is the one lit now, `yours` the ones the visitor heads, biggest first.
 // The plaque shows the lit community, else the biggest one the visitor
@@ -30,14 +29,14 @@ watch(shown, async (id) => {
   if (!id || top.value?.communities.some((c) => c.id === id)) return
   const c = await info(id)
   if (c && shown.value === id) {
-    plate.value = { id, name: c.name, members: c.members, place: c.place, of: c.of, photoUrl: c.head.photoUrl, headName: c.head.name }
+    plate.value = { id, name: c.name, members: c.members, place: c.place, of: c.of, photoUrl: c.photoUrl, headName: c.head.name }
   }
 }, { immediate: true })
 const plaque = computed<Plaque | null>(() => {
   const id = shown.value
   if (!id) return null
   const row = top.value?.communities.find((c) => c.id === id)
-  if (row) return { id, name: row.name, members: row.members, place: row.place, of: top.value!.total, photoUrl: row.head.photoUrl, headName: row.head.name }
+  if (row) return { id, name: row.name, members: row.members, place: row.place, of: top.value!.total, photoUrl: row.photoUrl, headName: row.head.name }
   return plate.value?.id === id ? plate.value : null
 })
 // Always the top 5; "Show more" opens the book's ranks.
@@ -152,7 +151,7 @@ function onKey(e: KeyboardEvent) {
             @mouseenter="cursor = i"
           >
             <span class="cm__pic">
-              <img v-if="c.head.photoUrl" :src="c.head.photoUrl" alt="">
+              <img v-if="c.photoUrl" :src="c.photoUrl" alt="">
               <template v-else>{{ initials(c.head.name) }}</template>
             </span>
             <span class="cm__name">{{ c.name }}</span>
@@ -211,7 +210,7 @@ function onKey(e: KeyboardEvent) {
           >
             <span class="cm__rank">{{ c.place }}</span>
             <span class="cm__pic">
-              <img v-if="c.head.photoUrl" :src="c.head.photoUrl" alt="">
+              <img v-if="c.photoUrl" :src="c.photoUrl" alt="">
               <template v-else>{{ initials(c.head.name) }}</template>
             </span>
             <span class="cm__name">{{ c.name }}</span>
@@ -234,12 +233,12 @@ function onKey(e: KeyboardEvent) {
 <style scoped>
 /* Mirrors the Countries tab (WallCountries.vue) on the panel's page
    (WallPanel.vue, 21.12.2026): the folio's words in Pixelify Sans, names and
-   numbers in Inter, the members as cyan ribbons in grooves (PixelBar). */
+   numbers in Inter, the members as red ribbons in grooves (PixelBar). */
 .cm { display: flex; flex-direction: column; gap: 14px; }
 .cm__empty { margin: 0; font-size: 15px; line-height: 1.45; color: #B3A3A7; }
 /* "12 communities on the wall". */
 .cm__sum { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; color: #B3A3A7; }
-.cm__sum-icon { flex: none; color: #6FE0F0; }
+.cm__sum-icon { flex: none; color: #EE6A55; }
 .cm__sum-n { font: 600 15px var(--font); color: #EE6A55; }
 .cm__n { font: 600 14px var(--font); color: #EDE3E5; }
 .cm__n--sm { font-size: 13px; }
@@ -253,7 +252,7 @@ function onKey(e: KeyboardEvent) {
 .cm__x { flex: none; width: 28px; height: 28px; padding: 0; border: 0; display: grid; place-items: center; color: #B3A3A7; background: transparent; cursor: pointer; }
 .cm__x:hover { color: #EDE3E5; }
 .cm__x:focus-visible { outline: 2px solid #EE6A55; }
-/* The head's photo or initials on a cyan tile, in a black frame. */
+/* The head's photo or initials on a leather tile, in a black frame. */
 .cm__pic {
   width: 36px;
   height: 36px;
@@ -262,12 +261,12 @@ function onKey(e: KeyboardEvent) {
   overflow: hidden;
   border: 2px solid #07050A;
   font: 600 12px var(--font);
-  color: #BFF3FA;
-  background: #183238;
-  box-shadow: inset 2px 2px 0 #2B5158, inset -2px -2px 0 #0E1F23;
+  color: #EDE3E5;
+  background: #3A2830;
+  box-shadow: inset 2px 2px 0 #5E424B, inset -2px -2px 0 #22161B;
 }
 .cm__pic img { width: 100%; height: 100%; object-fit: cover; }
-.cm__pic--none { color: #6FE0F0; }
+.cm__pic--none { color: #EE6A55; }
 /* The plaque: the lit community, the visitor's own, or how to start one. */
 .cm__me {
   display: flex;
@@ -331,7 +330,7 @@ function onKey(e: KeyboardEvent) {
 .cm__rank { grid-row: 1 / 3; font: 600 13px var(--font); color: #8F7D84; text-align: right; }
 .cm__row .cm__pic, .cm__hit .cm__pic { grid-row: 1 / 3; }
 .cm__name { min-width: 0; font: 500 14px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cm__bar { grid-row: 2; grid-column: 3 / 5; --bar-fill: #3FC6D6; }
+.cm__bar { grid-row: 2; grid-column: 3 / 5; }
 .cm__bar.cm__bar--hit { grid-column: 2 / 4; }
 .cm__row--me .cm__name { font-weight: 600; }
 .cm__row--me .cm__rank, .cm__row--lit .cm__rank { color: #EE6A55; }

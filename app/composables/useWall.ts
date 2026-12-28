@@ -1,5 +1,6 @@
-import { buildDemoFrames, demoCount, openedQuery } from '~/shared/demo'
+import { buildDemoFrames, demoCount, demoRoots, demoWallCommunities, openedQuery } from '~/shared/demo'
 import { readDemoBuys } from '~/shared/demoBuys'
+import { readDemoGroups } from '~/shared/demoGroups'
 import type { ApiFrame } from '~/shared/api'
 import { GIFT_NAME, type GiftState } from '~/shared/gifts'
 import { fromApi, fromCells } from '~/shared/frames'
@@ -37,9 +38,13 @@ export interface WallFrame {
   light?: true
 }
 
+/** A named community on the wall: its head's frame and its own picture (null: the head's photo stands for it). */
+export interface WallCommunity { id: number; head: number; photoUrl: string | null }
+
 // One wall per browser tab, shared by every page.
 const state = {
   frames: shallowRef<WallFrame[]>([]),
+  communities: shallowRef<WallCommunity[]>([]),
   status: ref<'idle' | 'loading' | 'ready' | 'error'>('idle'),
   occupancy: null as Int32Array | null,
   /** Cells on hold by other buyers: taken for the spot picker, invisible on the wall. */
@@ -97,6 +102,15 @@ function updateFrames(incoming: WallFrame[]): WallFrame[] {
   return changed
 }
 
+/** A community was named (`frameIds`: every frame in it) or its picture changed: the wall shows it from now on. */
+function setCommunity(c: WallCommunity, frameIds: readonly number[] = []) {
+  state.communities.value = [...state.communities.value.filter((x) => x.id !== c.id), c]
+  updateFrames(frameIds.flatMap((id) => {
+    const f = state.ids.get(id)
+    return f && f.community !== c.id ? [{ ...f, community: c.id }] : []
+  }))
+}
+
 export function useWall() {
   const api = useApi()
 
@@ -118,13 +132,29 @@ export function useWall() {
           ids.add(f.id)
           taken.add(`${f.x},${f.y}`)
         }
+        // The communities named in this tab.
+        const { named } = readDemoGroups()
+        if (named.length) {
+          const roots = demoRoots(frames)
+          const heads = new Map(frames.flatMap((f) => {
+            const c = named.find((n) => n.head.x === f.x && n.head.y === f.y)
+            return c ? [[f.id, c.id] as const] : []
+          }))
+          frames.forEach((f, i) => {
+            const c = heads.get(roots.get(f.id) ?? f.id)
+            if (c && f.community !== c) frames[i] = { ...f, community: c }
+          })
+        }
         performance.mark('rm:wall:fetched')
+        state.communities.value = demoWallCommunities(frames)
         index(frames, [])
       } else {
         // The whole wall in one light answer: notes come with the card.
         const [cells, { holds }] = await Promise.all([api.wall.cells(), api.wall.holds()])
         const frames = fromCells(cells)
         performance.mark('rm:wall:fetched')
+        // An API a step behind this site sends none: the far view stands in for them (useCommunities).
+        state.communities.value = (cells.communities ?? []).map((c) => ({ id: c.id, head: c.head, photoUrl: c.photo ? cells.photoBase + c.photo : null }))
         index(frames, holds)
       }
       performance.mark('rm:wall:indexed')
@@ -157,7 +187,7 @@ export function useWall() {
   const byNumber = (n: number) => state.frames.value.find((f) => f.number === n) ?? null
 
   return {
-    frames: state.frames, status: state.status, load, frameAt, isFree, cellsTaken, byId, byNumber, addFrames, updateFrames,
+    frames: state.frames, communities: state.communities, status: state.status, load, frameAt, isFree, cellsTaken, byId, byNumber, addFrames, updateFrames, setCommunity,
     isDemo: !api.live,
   }
 }

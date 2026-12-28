@@ -142,7 +142,7 @@ const nearby = () => navigateTo(buyLink({ near: { x: props.frame.x, y: props.fra
 
 <style scoped>
 /* "A gift": our own word, in the book's heading face, red ink. */
-.gc__title { margin: 12px 0 0; font: 400 36px/1 'Jacquard 12', var(--font); color: #EE6A55; }
+.gc__title { margin: 12px 0 0; font: 700 31px/1.16 var(--font-title); color: #EE6A55; }
 .gc__words { margin: 0; font: 400 15px/1.45 'Pixelify Sans', var(--font); color: #C9B9BE; }
 
 /* The link: an ink line on the page, as Find's. */

@@ -3,6 +3,7 @@ import { cellsOf, HEART, isHeart, isHeartArea, WALL_SIZE, ZONES, zoneOfCell } fr
 import { readMine } from '~/shared/mine'
 import type { WallFrame } from '~/composables/useWall'
 import type { CommunityShape } from '~/composables/useCommunities'
+import { outlineOf } from '~/shared/perimeter'
 import { beatShape, smooth } from '~/canvas/motion'
 import { COLORS, PIXEL_FONT } from '~/canvas/art'
 import { lap, type View } from '~/canvas/bench'
@@ -11,19 +12,22 @@ import { createPhotos } from '~/canvas/photos'
 import { framesNear, indexFrames, type CellBox, type FrameIndex } from '~/canvas/chunks'
 import { createTiles } from '~/canvas/tiles'
 import { createHeartFx, type HeartFrame } from '~/canvas/heartFx'
-import { boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, revealAbove, toCell, viewOf, zoomAt as zoomCam, type Camera } from '~/canvas/camera'
+import { boxInRoom, boxView, centerOn as centerCam, clampCenter, clampScale, createCamera, fitSquarePx, heartFitPx, panBy, revealAbove, toCell, viewOf, zoomAt as zoomCam, type Camera, type Room } from '~/canvas/camera'
 import { makeScene, prune, type Ring } from '~/canvas/layers/scene'
 import { drawClosed, drawEdge, drawFence, drawGround, drawVessels, drawVesselsOver, openArea } from '~/canvas/layers/grid'
 import { drawFrames, drawFresh, FRESH_MS, type Face } from '~/canvas/layers/frames'
 import { drawHints, drawMarks, drawZones } from '~/canvas/layers/overlays'
 import { bloodSpent, drawBlood, drawBoomFlash, drawDrops, drawHeart, drawHoldEdge, drawLocket, dropSpent, heartOnScreen } from '~/canvas/layers/heart'
 import { BEAT_SHOW, collectRings, drawRingLight, drawRings, drawSplashes, pulseSpent, waveSpent, type Pulse } from '~/canvas/layers/waves'
-import { COMMUNITY_PICK_PX, drawCommunities } from '~/canvas/layers/communities'
+import { createLifts } from '~/canvas/lifts'
+import { COMMUNITY_LOOSE_PX, COMMUNITY_PICK_PX, drawCommunities, drawPatches, type PatchInput } from '~/canvas/layers/communities'
 import { CEREMONY_MS, drawCeremony, drawJoy, JOY_MS } from '~/canvas/layers/ceremony'
 import { createFlights, type Finale, type FlightTarget } from '~/canvas/flight'
 import { drawFlight, drawFlightGlow } from '~/canvas/layers/flight'
 import { createMonument } from '~/canvas/monument'
 import { drawMonument, drawMonumentHud, drawMonumentPlate, drawTileFace } from '~/canvas/layers/monument'
+import { createUnion, type UnionGroup } from '~/canvas/union'
+import { drawUnion, drawUnionTop, pictureShown } from '~/canvas/layers/union'
 import type { StageGeo, StageLook } from '~/canvas/stage'
 
 export interface Ghost { x: number; y: number; size: number; valid: boolean }
@@ -73,11 +77,12 @@ const props = withDefaults(defineProps<{
   /** Open on the heart, zoomed so all of it fits on screen (the wall's front page). */
   fitHeart?: boolean
   /**
-   * Named communities: their outlines. Far out (no faces to see) each shows
-   * faintly and a tap on one picks the whole community.
+   * Named communities: their outlines and pictures. Far out (no faces to see)
+   * each is one picture, raised under the pointer, and a tap on one picks the
+   * whole community.
    */
   communities?: CommunityShape[]
-  /** The community lit on the wall (a member's card or its plate is open): its whole edge glows. */
+  /** The community lit on the wall (a member's card or its plate is open): its whole edge glows; far out it is raised. */
   communityId?: number | null
   /** The community picked in the Communities panel: its whole edge in the spotlight yellow. */
   spotCommunity?: number | null
@@ -154,7 +159,7 @@ const fx = createHeartFx({
   cellPx: () => cam.s,
   sound: () => props.sound,
   ceremonySound: () => props.ceremonySound,
-  finaleLive: () => monument.active,
+  finaleLive: () => monument.active || union.active,
   redraw: () => requestDraw(),
   hidden: () => document.hidden,
   newAudio: import.meta.client ? () => new AudioContext() : undefined,
@@ -190,6 +195,9 @@ function draw() {
   const now = performance.now()
   flights.step(now)
   monument.step(now)
+  union.step(now)
+  // Far out the community under the pointer rises off the wall, and the lit one.
+  const lifting = lifts.step([hoveredCommunity(), props.communityId], now, still())
   // The heart's beats, glow, shake and pump for this frame (canvas/heartFx.ts).
   const hf = fx.step(now)
   const dt = (now - fx.lastBeat) / 1000
@@ -214,7 +222,7 @@ function draw() {
   }
   if (benching) {
     // The load test asks for every frame itself.
-  } else if (flights.active || monument.active) {
+  } else if (flights.active || monument.active || union.active || lifting) {
     requestDraw()
   } else if (still()) {
     if ((!calm() && fresh.size) || ceremony || zoneTip) sleepTimer = setTimeout(requestDraw, 1000)
@@ -247,6 +255,8 @@ function paintFlat(ctx: CanvasRenderingContext2D, now: number, hf: HeartFrame, d
   // "Heartbeat #N" at the end of the purchase finale, over everything (canvas/layers/monument.ts).
   const look = monument.look
   if (look) drawMonumentPlate(ctx, look.t, width, height, faceNumber, monument.plan?.finale === 'gift')
+  // The union finale's seal and the community's name (canvas/layers/union.ts).
+  if (union.look && union.plan) drawUnionTop(ctx, sc, { plan: union.plan, look: union.look })
   lap('top')
   return heartOnScreen(sc)
 }
@@ -316,7 +326,7 @@ const planeCam = createCamera(1)
  */
 function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, now: number, hf: HeartFrame, dt: number) {
   // The heart still beats once for a flight or the finale with the effects off.
-  const b = still() && !flights.active && !monument.active ? 0 : beatShape(dt)
+  const b = still() && !flights.active && !monument.active && !union.active ? 0 : beatShape(dt)
   const sc = makeScene(view, openArea(new Set(props.closed.map((c) => c.id))), b, calm())
   const hasClosed = props.closed.length > 0
 
@@ -388,6 +398,15 @@ function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, no
     : null
   const inLocket = !!mPlan && isHeart(mPlan.x, mPlan.y, mPlan.size)
   if (mInput && !inLocket) drawMonument(ctx, sc, mInput)
+  // Far out each community is one picture over its frames (canvas/layers/communities.ts); a filter needs the frames themselves.
+  const uPlan = union.plan, uLook = union.look
+  const patches: PatchInput = {
+    communities: spot ? [] : props.communities,
+    photo: (url) => photos.get(url),
+    raised: lifts.of,
+    shown: (id) => (uPlan && uLook && uPlan.id === id ? pictureShown(uPlan, uLook.t) : 1),
+  }
+  drawPatches(ctx, sc, patches)
   lap('frames')
 
   // Far out the frames cover the seams: the vessels, the blood, the beat's
@@ -409,8 +428,8 @@ function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, no
   drawHints(ctx, sc, { frames: spot ? [...spot.ids].flatMap((id) => idx.byId.get(id) ?? []) : [], suggest: props.suggest, spot })
   lap('hints')
 
-  // Communities: faint far out, the lit one glows (canvas/layers/communities.ts).
-  drawCommunities(ctx, sc, props.communities, props.communityId, props.spotCommunity)
+  // Communities: the raised ones far out, the lit one's outline close up (canvas/layers/communities.ts).
+  drawCommunities(ctx, sc, uPlan ? { ...patches, communities: [] } : { ...patches, communities: props.communities, raised: spot ? () => 0 : lifts.of }, props.communityId, props.spotCommunity)
   lap('communities')
 
   drawFresh(ctx, sc, lit)
@@ -432,6 +451,10 @@ function paintWall(ctx: CanvasRenderingContext2D, view: Camera, pdpr: number, no
   // A frame this visitor just bought: a gold rim and rings (canvas/layers/ceremony.ts).
   if (ceremony && now - ceremony.at > CEREMONY_MS) ceremony = null
   drawCeremony(ctx, sc, { frames: props.frames, ceremony, spot, still: still(), now })
+  // A community just named: the blood joins its frames, all else in the dark (canvas/layers/union.ts).
+  if (uPlan && uLook) {
+    drawUnion(ctx, sc, { plan: uPlan, look: uLook, loops: unionLoops, frame: (id) => idx.byId.get(id) ?? null, photo: (url) => photos.get(url), still: still() })
+  }
   lap('ceremony')
 
   // Closed-ring labels (only on demand), the free cell whose card is open and
@@ -528,6 +551,31 @@ const monument = createMonument({
   },
 })
 
+/** A community of the visitor's has its name: the blood joins its frames, a seal comes down on it (canvas/union.ts). */
+const union = createUnion({
+  cam,
+  heart: fx,
+  still,
+  reduced: () => prefersStill,
+  redraw: () => requestDraw(),
+  listen(on) {
+    if (on) {
+      window.addEventListener('keydown', union.onKey, true)
+      window.addEventListener('pointerdown', union.onPress, true)
+    } else {
+      window.removeEventListener('keydown', union.onKey, true)
+      window.removeEventListener('pointerdown', union.onPress, true)
+    }
+  },
+})
+let unionLoops: readonly number[][] = []
+/** Plays it for a group, its head first; true once it is over. */
+function unite(group: UnionGroup): Promise<boolean> {
+  skipFlights(false)
+  unionLoops = outlineOf(group.cells)?.loops ?? []
+  return union.play(group)
+}
+
 /** The frame that falls in the finale: its face on the stage's tile (a gift: its chest), again once its photo has come. */
 function paintTile() {
   const plan = monument.plan
@@ -543,6 +591,7 @@ type FlyTarget = FlightTarget & Partial<Pick<WallFrame, 'number' | 'color' | 'in
 
 function flyTo(target: FlyTarget, finale: Finale = 'select'): Promise<boolean> {
   stopGlide()
+  union.skip(false)
   if (finale === 'select') {
     monument.skip(false)
     return flights.flyTo(target)
@@ -561,10 +610,12 @@ function skipFlights(arrived = true) {
   stopGlide()
   flights.skip(arrived)
   monument.skip(arrived)
+  union.skip(arrived)
 }
 
-// A phone's card covers the bottom of the screen: the view glides (a third of
-// a second; at once when still) so its frame shows in the room above it.
+// A card covers part of the screen, a phone's its bottom, a wide screen's its
+// right side: the view glides (a third of a second; at once when still) so what
+// the card is about, a frame or a whole community, shows in the room left.
 let glideRaf = 0
 function stopGlide() {
   if (glideRaf) cancelAnimationFrame(glideRaf)
@@ -572,18 +623,25 @@ function stopGlide() {
 }
 function reveal(x: number, y: number, size: number, top: number, bottom: number) {
   const to = revealAbove(cam, y, size, top, bottom)
-  if (to === null || flights.flight || monument.active) return
+  if (to !== null) glideTo(cam.cx, to)
+}
+function revealBox(box: { x0: number; y0: number; x1: number; y1: number }, room: Partial<Room>) {
+  const to = boxInRoom(cam, box, { left: 0, top: 0, right: cam.width, bottom: cam.height, ...room })
+  if (to) glideTo(to.x, to.y, to.s)
+}
+function glideTo(x: number, y: number, s = cam.s) {
+  if (flights.flight || monument.active || union.active) return
   stopGlide()
-  const from = cam.cy
+  const { cx, cy, s: s0 } = cam
   if (still()) {
-    centerCam(cam, cam.cx, to)
+    centerCam(cam, x, y, s)
     requestDraw()
     return
   }
   const t0 = performance.now()
   const step = (now: number) => {
-    const t = Math.min(1, (now - t0) / 320)
-    centerCam(cam, cam.cx, from + (to - from) * smooth(t))
+    const t = Math.min(1, (now - t0) / 320), k = smooth(t)
+    centerCam(cam, cx + (x - cx) * k, cy + (y - cy) * k, s0 + (s - s0) * k)
     requestDraw()
     glideRaf = t < 1 ? requestAnimationFrame(step) : 0
   }
@@ -614,10 +672,13 @@ function fitBox(bx0: number, by0: number, bx1: number, by1: number) {
 }
 
 /**
- * The community a far-out tap meant: the one under it, or the nearest within
- * a few screen pixels (cells are tiny there). Null when there is none.
+ * The community a far-out tap meant: the one under it, or with tiny cells the
+ * nearest within a few screen pixels. Null when there is none. With a filter on
+ * the pictures are away: a tap picks one only where no frame can be told apart.
  */
 function communityNear(fx: number, fy: number): number | null {
+  if (cam.s >= (props.spotlight ? COMMUNITY_LOOSE_PX : COMMUNITY_PICK_PX) || !props.communities.length) return null
+  if (cam.s >= COMMUNITY_LOOSE_PX) return props.frameAt(Math.floor(fx), Math.floor(fy))?.community ?? null
   const r = Math.min(12, Math.ceil(10 / cam.s))
   let best: number | null = null
   let bestD = Infinity
@@ -631,6 +692,16 @@ function communityNear(fx: number, fy: number): number | null {
     }
   }
   return best
+}
+
+/** Communities rising off the wall and lying down again (canvas/lifts.ts). */
+const lifts = createLifts()
+/** The community a click under the mouse would pick, far out. */
+function hoveredCommunity(): number | null {
+  const p = pointerAt
+  if (!p || props.placing || props.spotlight || gestures.count) return null
+  const { fx, fy } = toCell(cam, p.x, p.y)
+  return isHeartArea(Math.floor(fx), Math.floor(fy)) ? null : communityNear(fx, fy)
 }
 
 /**
@@ -655,7 +726,7 @@ function benchRender(v: View | null): number {
 
 const viewport = () => ({ w: cam.width, h: cam.height })
 
-defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, fitBox, flyTo, reveal, deedSound: fx.deedSound, benchRender, viewport })
+defineExpose({ zoomBy, centerOn, centerOnHeart, fitZone, fitBox, flyTo, unite, reveal, revealBox, deedSound: fx.deedSound, benchRender, viewport })
 
 // Pointer input (canvas/input.ts): one pointer pans, two pinch-zoom, a short
 // tap selects. What a press, a tap or a release means is decided here.
@@ -708,8 +779,13 @@ function onPointerMove(e: PointerEvent) {
       emit('hover', topLeftFor(fx, fy))
     } else if (canvas.value) {
       const x = Math.floor(fx), y = Math.floor(fy)
-      canvas.value.style.cursor = props.frameAt(x, y) || isHeartArea(x, y) ? 'pointer' : 'grab'
       updateHover(p, x, y)
+      const community = hoveredCommunity()
+      canvas.value.style.cursor = community || props.frameAt(x, y) || isHeartArea(x, y) ? 'pointer' : 'grab'
+      if (community !== overCommunity) {
+        overCommunity = community
+        requestDraw()
+      }
     }
     return
   }
@@ -721,6 +797,18 @@ function onPointerUp(e: PointerEvent) {
   gestures.up(e.pointerId, localPos(e))
 }
 
+/**
+ * A finger lifted. Phones send a click after it, wherever it was: by then a
+ * card's sheet may have come up right there, and its button would be pressed.
+ * The pointer events have done it all, so there is no click; a field being
+ * typed in still lets go, as it would have.
+ */
+function onTouchEnd(e: TouchEvent) {
+  if (e.cancelable) e.preventDefault()
+  const el = document.activeElement
+  if (el instanceof HTMLElement && el !== canvas.value) el.blur()
+}
+
 /** A pointer went up. True when a heart hold took the gesture. */
 function onRelease(p: { x: number; y: number }, wasTap: boolean): boolean {
   // The heart, tapped or let go after a hold (canvas/heartFx.ts): a hold is
@@ -728,11 +816,12 @@ function onRelease(p: { x: number; y: number }, wasTap: boolean): boolean {
   if (fx.release(wasTap)) return true
   if (wasTap) {
     const { fx, fy } = toCell(cam, p.x, p.y)
+    const community = props.placing ? null : communityNear(fx, fy)
     if (props.placing) {
       emit('pick', topLeftFor(fx, fy))
-    } else if (cam.s < COMMUNITY_PICK_PX && props.communities.length && communityNear(fx, fy) !== null) {
-      // Far out, no faces to see: a tap on a community picks all of it.
-      emit('community', communityNear(fx, fy)!)
+    } else if (community !== null) {
+      // Far out a community is one picture: a tap on it picks all of it.
+      emit('community', community)
     } else {
       const cell = { x: Math.floor(fx), y: Math.floor(fy) }
       const onHeart = isHeartArea(cell.x, cell.y)
@@ -768,9 +857,13 @@ function updateHover(p: { x: number; y: number }, x: number, y: number) {
   if (closedId || before !== `${fx.hover}|${zoneTip?.id ?? ''}`) requestDraw()
 }
 
+/** The community under the pointer at its last move: a new one is drawn raised. */
+let overCommunity: number | null = null
+
 function onPointerLeave() {
   if (pointerAt) {
     pointerAt = null
+    overCommunity = null
     fx.hover = false
     zoneTip = null
     requestDraw()
@@ -792,7 +885,7 @@ function onWheel(e: WheelEvent) {
 }
 
 function onKey(e: KeyboardEvent) {
-  if (flights.flight || monument.active) {
+  if (flights.flight || monument.active || union.active) {
     skipFlights()
     if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') return
   }
@@ -951,6 +1044,7 @@ watch(
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
+      @touchend="onTouchEnd"
       @pointerleave="onPointerLeave"
       @contextmenu.prevent
       @keydown="onKey"

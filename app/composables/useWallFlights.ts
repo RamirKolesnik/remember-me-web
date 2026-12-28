@@ -3,8 +3,10 @@ import { isHeart } from '~/shared/wall'
 import { fromApi, type WallFrame } from '~/composables/useWall'
 import type { WallView } from '~/components/WallCanvas.vue'
 import type { Finale } from '~/canvas/flight'
+import type { UnionGroup } from '~/canvas/union'
 import type { DeedSound } from '~/canvas/heartFx'
 import type { View } from '~/canvas/bench'
+import type { Room } from '~/canvas/camera'
 import { afterFinale, finaleOf, tourNumbers } from '~/shared/wallPage'
 import type { Panels } from '~/composables/usePanels'
 
@@ -17,8 +19,12 @@ export type WallHandle = {
   fitBox: (x0: number, y0: number, x1: number, y1: number) => void
   /** The finale also takes the frame's face (a frame bought a moment ago may not be on the wall's list yet). */
   flyTo: (f: { id?: number | null; x: number; y: number; size: number } & Partial<Pick<WallFrame, 'number' | 'color' | 'ink' | 'initials' | 'photoUrl'>>, finale?: Finale) => Promise<boolean>
+  /** The finale of a community just named (canvas/union.ts), its frames with the head's first; true once it is over. */
+  unite: (group: UnionGroup) => Promise<boolean>
   /** A phone's card covers the screen from `bottom` px down: the frame glides into the room above it (below `top`). */
   reveal: (x: number, y: number, size: number, top: number, bottom: number) => void
+  /** A card leaves this room on the screen (px; the whole screen where not said): the box of cells (a community) glides into it, further out if it does not fit. */
+  revealBox: (box: { x0: number; y0: number; x1: number; y1: number }, room: Partial<Room>) => void
   /** The deed's sounds and its seal's beat (PurchaseScroll.vue): the wall has the one audio and the one heart. */
   deedSound: (kind: DeedSound) => void
   benchRender: (v: View | null) => number

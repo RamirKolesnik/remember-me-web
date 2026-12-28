@@ -67,7 +67,7 @@ watch(() => props.frame.id, async (id) => {
 }, { immediate: true })
 const own = computed(() => !!profile.value && me.profile.value?.handle === profile.value.handle)
 
-// The community this frame is in (as a member or its head): a line that opens its plate.
+// The community this frame is in (as a member or its head): a line that opens its card.
 const { info } = useCommunities()
 const community = ref<CommunityInfo | null>(null)
 watch(() => [props.frame.id, props.frame.community] as const, async ([id, cid]) => {
@@ -137,9 +137,7 @@ const seals = computed(() => cardSeals(props.frame, milestones.value))
 <style scoped src="../assets/charter.css"></style>
 
 <style scoped>
-.fc__initials { display: flex; align-items: center; justify-content: center; font: 600 calc(8 * var(--p)) var(--font-display); }
-
-/* The community: one quiet line that opens its plate. */
+/* The community: one quiet line that opens its card. */
 .fc__comm {
   margin-top: 12px;
   display: inline-flex;
@@ -153,7 +151,7 @@ const seals = computed(() => cardSeals(props.frame, milestones.value))
   color: #B3A3A7;
   cursor: pointer;
 }
-.fc__comm svg { flex: none; color: var(--community); }
+.fc__comm svg { flex: none; color: #EE6A55; }
 .fc__comm b { font: 600 14px var(--font); color: #EDE3E5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fc__comm > span { white-space: nowrap; }
 .fc__comm :deep(.num) { font-weight: 500; font-size: 13px; }

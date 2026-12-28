@@ -72,7 +72,7 @@ export function countryRows(stats: CountryStats, mine: string | null): RankRow[]
 export function communityRows(top: readonly CommunityTopRow[], mine: ReadonlySet<number>): RankRow[] {
   return top.map((c) => ({
     key: String(c.id), place: c.place, name: c.name, value: c.members, mine: mine.has(c.id),
-    photoUrl: c.head.photoUrl, initials: initialsOf(c.head.name), light: { community: c.id },
+    photoUrl: c.photoUrl, initials: initialsOf(c.head.name), light: { community: c.id },
   }))
 }
 
